@@ -2,7 +2,7 @@
 
 Ton carnet de cocktails : un catalogue de classiques, tes propres créations avec photo, ton bar, et ce que tu peux préparer avec.
 
-Zeste est une application web installable (PWA). Elle fonctionne hors ligne et garde toutes les données sur l'appareil, dans le navigateur. Rien n'est envoyé en ligne.
+Zeste est une application web installable (PWA). Elle fonctionne hors ligne et garde les données de l'utilisateur sur l'appareil, dans le navigateur : rien n'est envoyé en ligne. Le catalogue de départ est lu dans une base Supabase.
 
 ## Contenu du dépôt
 
@@ -30,6 +30,11 @@ Les appareils qui ont déjà l'appli affichent alors « Une nouvelle version de 
 
 ## Données
 
+- Catalogue de départ (ingrédients, recettes, collections, préparations) : base Supabase du projet, lue au démarrage
+  (lecture publique, écriture réservée à l'admin par les règles RLS de la base). Seules les nouveautés sont téléchargées
+  (empreinte : dernière modification et nombre de lignes de chaque table) ; le dernier catalogue reçu est gardé sur l'appareil.
+  `data.js` reste la copie de secours, utilisée tant qu'aucun catalogue n'a été reçu.
+- Les collections calculées (`filter` dans `COLLECTIONS`) gardent leur filtre dans `data.js`.
 - Stockage : IndexedDB, sur l'appareil.
 - Sauvegarde et restauration : onglet **Données**, avec un fichier `.json` qui inclut les photos.
 

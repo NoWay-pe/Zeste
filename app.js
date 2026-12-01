@@ -1,7 +1,7 @@
 /* Zeste : logique de l'application. Les données de départ sont dans data.js. */
 'use strict';
 
-const APP_VERSION = '0.46.1';
+const APP_VERSION = '0.47.0';
 const KEY = 'zeste-v1';
 const UNITS = ['ml', 'cl', ['oz', 'oz (→ ml)'], ['cup', 'cup (→ ml)'], 'g', ['', 'sans unité'], 'trait', 'goutte', 'c. de bar', 'c. à café', 'c. à soupe', 'pièce', 'feuille', 'brin', 'quartier', 'tranche', 'pincée', 'à compléter'];
 const PLURAL_UNITS = ['trait', 'goutte', 'pièce', 'feuille', 'brin', 'quartier', 'tranche', 'pincée'];
@@ -95,7 +95,7 @@ function upgrade(d) {
     });
     d.v = 2; d.dataVersion = 0;
   }
-  if (d.dataVersion !== DATA_VERSION) {
+  if (d.dataVersion !== DATA_VERSION || (d.catStamp || '') !== CAT_STAMP) {
     // Les recettes du catalogue ne se suppriment plus : celles supprimées avant reviennent (sauf celles retirées du catalogue).
     d.removed = [];
     // Ingrédients remplacés (ING_RENAMED dans data.js) : recettes, préparations, bar et liste d'ingrédients.
@@ -176,7 +176,7 @@ function upgrade(d) {
     d.recipes.forEach(r => { if (r.src === 'builtin') { if (Array.isArray(r.steps)) r.steps = r.steps.map(shk); r.note = shk(r.note); } });
     // Étape de garniture des recettes de départ : ajoutée aussi aux recettes modifiées dont les étapes n'en parlent pas.
     d.recipes.forEach(r => { if (r.src === 'builtin') addGarnishStep(r); });
-    d.dataVersion = DATA_VERSION;
+    d.dataVersion = DATA_VERSION; d.catStamp = CAT_STAMP;
   }
   /* Version publique : une recette de départ déjà enregistrée sur l'appareil ne garde pas une photo du dossier photos/ dont la licence n'est pas validée.
      Les photos ajoutées par l'utilisateur (données enregistrées dans la sauvegarde) ne sont pas concernées. */
@@ -197,7 +197,7 @@ function idbSet(k, v) { return new Promise((res, rej) => { const tx = IDB.db.tra
 const validData = d => !!(d && (d.v === 1 || d.v === 2) && Array.isArray(d.recipes) && d.ings && typeof d.ings === 'object');
 async function load() {
   try {
-    IDB.db = await idbOpen();
+    IDB.db = IDB.db || await idbOpen();
     const d = await idbGet('state');
     if (validData(d)) { const u = upgrade(d); await idbSet('state', u); return u; }
     try { const o = JSON.parse(localStorage.getItem(KEY) || 'null'); if (validData(o)) { const n = upgrade(o); await idbSet('state', n); return n; } } catch (e) { }
@@ -213,6 +213,85 @@ async function flushSave() {
 }
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden' && saveT) flushSave(); });
 window.addEventListener('pagehide', () => { if (saveT) flushSave(); });
+
+/* ---------- catalogue en ligne (Supabase) ----------
+   Le catalogue de départ (ingrédients, recettes, collections, préparations) vient de la base Supabase du projet.
+   Lecture publique ; l'écriture est réservée à l'admin par les règles de la base (RLS), pas par l'appli.
+   Le dernier catalogue reçu est gardé sur l'appareil (IndexedDB, clé 'catalog') : l'appli marche hors ligne avec.
+   data.js reste la copie de secours, utilisée tant qu'aucun catalogue n'a été reçu.
+   La clé « publishable » est publique par nature : elle ne donne que les droits accordés par les règles de la base. */
+const SB = { url: 'https://wrmmhvtteqqrawtqviaq.supabase.co', key: 'sb_publishable__6ibx6J7Ay9FBJLO-ScceA_fYMK97yh' };
+const CAT_TABLES = ['ingredients', 'recipes', 'collections', 'preps'];
+let CAT_STAMP = '', CAT_AT = 0, catChecking = null, catCheckedAt = 0;
+/* Collections calculées (« Sans shaker », « Cocktails Zeste ») : leur filtre est du code, qui ne se range pas dans la base.
+   Il reste défini dans data.js et est rattaché à la collection du même id. */
+const COLL_FILTERS = Object.fromEntries(COLLECTIONS.filter(c => typeof c.filter === 'function').map(c => [c.id, c.filter]));
+async function sbGet(path, headers) {
+  const res = await fetch(`${SB.url}/rest/v1/${path}`, { headers: { apikey: SB.key, ...(headers || {}) }, cache: 'no-store' });
+  if (!res.ok) throw new Error('Supabase ' + res.status);
+  return res;
+}
+/* Empreinte du catalogue en ligne : dernière modification et nombre de lignes de chaque table
+   (une ligne supprimée change le nombre ; une modification change la date). */
+async function remoteStamp() {
+  const parts = await Promise.all(CAT_TABLES.map(async tb => {
+    const res = await sbGet(`${tb}?select=updated_at&order=updated_at.desc&limit=1`, { Prefer: 'count=exact' });
+    const rows = await res.json(), total = (res.headers.get('content-range') || '').split('/')[1] || '?';
+    return `${tb}:${rows[0] ? rows[0].updated_at : ''}:${total}`;
+  }));
+  return parts.join('|');
+}
+const validCatalog = c => !!(c && c.stamp && CAT_TABLES.every(tb => Array.isArray(c[tb])) && c.recipes.length && c.ingredients.length);
+/* Remplace le catalogue de data.js par celui de la base (mêmes tableaux, modifiés sur place). */
+function applyCatalog(c) {
+  const byPos = (a, b) => (a.position == null ? 1e9 : a.position) - (b.position == null ? 1e9 : b.position) || String(a.id).localeCompare(String(b.id));
+  const rows = tb => c[tb].slice().sort(byPos);
+  INGREDIENTS.splice(0, INGREDIENTS.length, ...rows('ingredients').map(i => [i.id, i.name, i.base || i.name, i.family || 'Mes ingrédients', i.subfamily || '', i.abv == null ? 0 : +i.abv]));
+  Object.keys(PHOTO_STATUS).forEach(k => delete PHOTO_STATUS[k]);
+  const recs = rows('recipes');
+  RECIPES.splice(0, RECIPES.length, ...recs.filter(r => !r.retired).map(r => {
+    const x = { ...(r.data || {}), id: r.id, name: r.name, src: 'builtin' };
+    if (x.photoStatus) PHOTO_STATUS[r.id] = x.photoStatus;
+    delete x.photoStatus; x.tags = normTags(x.tags); if (!Array.isArray(x.ings)) x.ings = []; if (!Array.isArray(x.steps)) x.steps = [];
+    return x;
+  }));
+  recs.filter(r => r.retired && !RETIRED_IDS.includes(r.id)).forEach(r => RETIRED_IDS.push(r.id));
+  COLLECTIONS.splice(0, COLLECTIONS.length, ...rows('collections').filter(x => !x.retired).map(x => { const o = { ...(x.data || {}), id: x.id }; if (COLL_FILTERS[x.id]) o.filter = COLL_FILTERS[x.id]; return o; }));
+  PREPS.splice(0, PREPS.length, ...rows('preps').filter(x => !x.retired).map(x => ({ ...(x.data || {}), id: x.id, src: 'builtin' })));
+  Object.keys(PHOTOS).forEach(k => delete PHOTOS[k]);
+  RECIPES.forEach(r => { if (typeof r.photo === 'string' && r.photo.startsWith('photos/')) PHOTOS[r.id] = r.photo; });
+  if (PUBLIC_RELEASE) RECIPES.forEach(r => { if (r.photo && photoState(r.id) !== 'ok') { r.photo = ''; delete r.photoCredit; } });
+  BUILTIN.clear(); RECIPES.forEach(r => BUILTIN.set(r.id, r));
+  CAT_STAMP = c.stamp; CAT_AT = c.at || 0;
+}
+/* Au démarrage, avant de charger les données de l'appareil : dernier catalogue reçu. */
+async function loadCachedCatalog() {
+  try { IDB.db = IDB.db || await idbOpen(); const c = await idbGet('catalog'); if (validCatalog(c)) applyCatalog(c); } catch (e) { }
+}
+/* En arrière-plan : si le catalogue en ligne a changé, il est téléchargé, gardé et appliqué
+   (les recettes modifiées par l'utilisateur et ses créations ne sont pas touchées, comme pour une nouvelle version de data.js). */
+function refreshCatalog(manual) {
+  if (catChecking) return catChecking;
+  catChecking = (async () => {
+    try {
+      if (!navigator.onLine) throw new Error('offline');
+      const stamp = await remoteStamp(); catCheckedAt = Date.now();
+      if (stamp === CAT_STAMP) { if (manual) toast('Le catalogue est à jour'); return; }
+      const [ingredients, recipes, collections, preps] = await Promise.all(CAT_TABLES.map(tb => sbGet(`${tb}?select=*&order=position.asc.nullslast`).then(r => r.json())));
+      const c = { stamp, at: Date.now(), ingredients, recipes, collections, preps };
+      if (!validCatalog(c)) throw new Error('catalogue vide');
+      const first = !CAT_STAMP;
+      applyCatalog(c);
+      try { await idbSet('catalog', c); } catch (e) { }
+      S = upgrade(S); save();
+      if (!sheetState) render();
+      if (manual || !first) toast('Catalogue mis à jour');
+    } catch (e) { if (manual) toast('Catalogue en ligne injoignable : le catalogue actuel est conservé'); }
+    finally { catChecking = null; }
+  })();
+  return catChecking;
+}
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && S && Date.now() - catCheckedAt > 10 * 60 * 1000) refreshCatalog(); });
 
 /* ---------- appli installable et mises à jour ---------- */
 let deferredInstall = null, swReg = null;
@@ -963,7 +1042,7 @@ function descendantIds(id) {
 }
 function collBlocks(c) {
   if (c.blocks && c.blocks.length) return c.blocks;
-  const ids = c.ids || S.recipes.filter(c.filter).sort(byRecName).map(r => r.id);
+  const ids = c.ids || (typeof c.filter === 'function' ? S.recipes.filter(c.filter).sort(byRecName).map(r => r.id) : []);
   return [{ type: 'recipes', title: '', ids, cols: 3 }];
 }
 function collRecipes(c) {
@@ -1105,7 +1184,7 @@ function renderData(m) {
     <p class="hint" id="st-size">Calcul de l'espace utilisé…</p>
     ${storageOK ? '' : `<p class="warn">Ce navigateur bloque l'enregistrement : les modifications seront perdues à la fermeture. Penser à télécharger une sauvegarde ci-dessous.</p>`}
   </section>
-  <section class="panel"><h2>Appli</h2>${installBlock()}<p class="hint">Version ${APP_VERSION} · ${S.recipes.length} recettes, ${Object.keys(S.ings).length} ingrédients</p></section>
+  <section class="panel"><h2>Appli</h2>${installBlock()}<p class="hint">Version ${APP_VERSION} · ${S.recipes.length} recettes, ${Object.keys(S.ings).length} ingrédients</p><p class="hint">Catalogue : ${CAT_STAMP ? `en ligne, reçu le ${new Date(CAT_AT).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' })}` : 'copie intégrée à l\'appli'}. <button type="button" class="btn small" data-act="cat-refresh">Vérifier les nouveautés</button></p></section>
   <section class="panel"><h2>À propos</h2><p class="hint">Sources des recettes, crédits des photos, polices et mentions.</p><div class="row-btns"><button class="btn small" data-act="view" data-v="about">Crédits et mentions</button></div></section>
   ${photoReviewPanel()}
   <section class="panel"><h2>Sauvegarder</h2>
@@ -1159,7 +1238,7 @@ function renderAbout(m) {
   </section>
   ${photos}
   <section class="panel"><h2>Polices</h2><p>Big Shoulders Display, Figtree et IBM Plex Mono, sous licence SIL Open Font License.</p></section>
-  <section class="panel"><h2>Appli</h2><p class="hint">Zeste, version ${APP_VERSION}. Les données restent sur l'appareil : rien n'est envoyé en ligne.</p>
+  <section class="panel"><h2>Appli</h2><p class="hint">Zeste, version ${APP_VERSION}. Les données restent sur l'appareil : rien n'est envoyé en ligne. Seul le catalogue de recettes est téléchargé depuis la base en ligne de Zeste (Supabase).</p>
     <div class="row-btns"><button class="btn small" data-act="view" data-v="data">← Données</button></div></section>
   </div>`;
 }
@@ -2020,6 +2099,7 @@ document.addEventListener('click', async e => {
     case 'pick-garn': $('#rf-gcut').value = b.dataset.v; pickIn(b.parentElement, b, '.gt'); $('#gfruits').hidden = !CUT_KEYS.includes(b.dataset.v); updatePrev(); break;
     case 'taste-set': { const k = b.dataset.k, val = b.dataset.v; $('#uk-' + k).checked = val === ''; if (val !== '') $('#rf-' + k).value = val;
       b.parentElement.querySelectorAll('.tsg').forEach(x => { const on = x === b; x.classList.toggle('on', on); x.setAttribute('aria-pressed', on); }); break; }
+    case 'cat-refresh': refreshCatalog(true).then(() => { if (UI.view === 'data' && !sheetState) render(); }); break;
     case 'pick-gfruit': $('#rf-gfruit').value = b.dataset.v; pickIn(b.parentElement, b, '.chip'); updatePrev(); break;
     case 'form-save': saveForm(); break;
     case 'orig': $('#rf-origin').value = b.dataset.v; pickIn(b.parentElement, b, 'button'); syncOrig(); break;
@@ -2241,6 +2321,8 @@ function syncTopbarH() { const t = document.querySelector('.topbar'); if (t) doc
 window.addEventListener('resize', syncTopbarH);
 new MutationObserver(enhanceSelects).observe(document.body, { childList: true, subtree: true });
 (async () => {
+  await loadCachedCatalog();
   S = await load(); render(); enhanceSelects(); replaceNav(); syncTopbarH(); openLinked();
+  refreshCatalog();
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => { });
 })();
