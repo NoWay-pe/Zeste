@@ -1930,10 +1930,11 @@ const CROP = { ptr: new Map() };
 function cropGeo() {
   const W = CROP.W, H = CROP.H;
   if (!CROP.cross) return { bw: W, bh: H, ph: H, pw: W, dx: 0, by: 0, L: 0, R: W, T: 0, B: H, BT: 0, outH: 600 };
-  /* Le portrait est centré dans le cadre ; le paysage peut monter ou descendre à l'intérieur du portrait (pyRel),
-     le portrait glisser à gauche ou à droite à l'intérieur du paysage (pxRel). */
-  const hr = CROP.hr, bw = Math.min(W * .9, H * .9 / hr), bh = .75 * bw, ph = hr * bw, pw = .75 * ph, dx = CROP.pxRel * (bw - pw) / 2, by = -CROP.pyRel * (ph - bh) / 2; // portrait vers le haut = paysage plus bas dans le portrait
-  return { bw, bh, ph, pw, dx, by, L: (W - bw) / 2, R: (W + bw) / 2, T: (H - ph) / 2, B: (H + ph) / 2, BT: (H - bh) / 2 + by, outH: Math.round(800 * hr) };
+  /* Le paysage est centré dans le cadre ; le portrait peut monter ou descendre (pyRel, -1 = vers le haut)
+     et glisser à gauche ou à droite (pxRel) autour de lui. Taille calculée pour que le portrait tienne dans le cadre
+     même décalé au maximum : rien ne bouge d'autre quand on déplace le portrait. */
+  const hr = CROP.hr, bw = Math.min(W * .9, H * .9 / (2 * hr - .75)), bh = .75 * bw, ph = hr * bw, pw = .75 * ph, dx = CROP.pxRel * (bw - pw) / 2, dy = CROP.pyRel * (ph - bh) / 2;
+  return { bw, bh, ph, pw, dx, dy, L: (W - bw) / 2, R: (W + bw) / 2, T: (H - ph) / 2 + dy, B: (H + ph) / 2 + dy, BT: (H - bh) / 2, outH: Math.round(800 * hr) };
 }
 function openCrop(src, st) {
   const img = new Image();
