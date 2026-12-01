@@ -1,7 +1,7 @@
 /* Zeste : logique de l'application. Les données de départ sont dans data.js. */
 'use strict';
 
-const APP_VERSION = '0.49.1';
+const APP_VERSION = '0.49.2';
 const KEY = 'zeste-v1';
 const UNITS = ['ml', 'cl', ['oz', 'oz (→ ml)'], ['cup', 'cup (→ ml)'], 'g', ['', 'sans unité'], 'trait', 'goutte', 'c. de bar', 'c. à café', 'c. à soupe', 'pièce', 'feuille', 'brin', 'quartier', 'tranche', 'pincée', 'à compléter'];
 const PLURAL_UNITS = ['trait', 'goutte', 'pièce', 'feuille', 'brin', 'quartier', 'tranche', 'pincée'];
@@ -1923,8 +1923,7 @@ function closePick() { $('#pick').hidden = true; unlockScroll(); const b = PICK.
 const CROP = { ptr: new Map() };
 /* Recadrage : le cadre reste fixe au centre, la photo se déplace (un doigt) et se zoome (deux doigts, molette ou curseur).
    La photo couvre toujours le cadre : on ne peut pas laisser de vide.
-   Sans mode admin : cadre 4:3, fichier 800 × 600.
-   Mode admin, format « en croix » des photos du catalogue (voir README) : bande paysage 800 × 600 au centre
+   Toutes les photos (catalogue en mode admin, ou gardées sur l'appareil) au format « en croix » (voir README) : bande paysage 800 × 600 au centre
    et colonne portrait (3:4) de 600 à 1000 px de haut, qui peut glisser à gauche ou à droite à l'intérieur du paysage
    pour un verre décentré (décalage gardé dans la recette : photoPx), et le paysage monter ou descendre dans le portrait (photoPy). Coins hors des deux cadres : couleur unie.
    La photo d'origine et le réglage restent en mémoire tant que la recette n'est pas enregistrée (« Recadrer »). */
@@ -1940,7 +1939,8 @@ function openCrop(src, st) {
   const img = new Image();
   if (/^https?:/.test(src)) img.crossOrigin = 'anonymous';
   img.onload = () => {
-    CROP.cross = ADMIN.ok; CROP.src = src; CROP.img = img; CROP.ptr.clear();
+    // Format en croix pour toutes les photos, publiées ou gardées sur l'appareil.
+    CROP.cross = true; CROP.src = src; CROP.img = img; CROP.ptr.clear();
     CROP.hr = st && st.hr ? st.hr : 1.25; CROP.pxRel = st && st.pxRel ? st.pxRel : 0; CROP.pyRel = st && st.pyRel ? st.pyRel : 0;
     const f = $('#crop-frame'); f.classList.toggle('cross', CROP.cross); $('#crop-cross-rows').hidden = !CROP.cross;
     $('#crop-ch').value = Math.round(800 * CROP.hr); $('#crop-px').value = CROP.pxRel; $('#crop-py').value = CROP.pyRel;
@@ -2288,7 +2288,7 @@ document.addEventListener('click', async e => {
       tags = normTags(tags.includes(t) ? tags.filter(x => x !== t) : [...tags, t]); inp.value = tags.join(', '); b.classList.toggle('on', tags.includes(t)); break;
     }
     case 'photo-pick': $('#rf-photo').click(); break;
-    case 'photo-crop': if (sheetState && sheetState.photo) { const st = sheetState.cropSt; if (sheetState.photoSrc && st && st.cross === ADMIN.ok) openCrop(sheetState.photoSrc, st); else openCrop(sheetState.photo); } break;
+    case 'photo-crop': if (sheetState && sheetState.photo) { const st = sheetState.cropSt; if (sheetState.photoSrc && st) openCrop(sheetState.photoSrc, st); else openCrop(sheetState.photo); } break;
     case 'photo-del': sheetState.photo = ''; sheetState.photoSrc = ''; sheetState.cropSt = null; sheetState.photoPx = 0; sheetState.photoPy = 0; $('#rf-photo').value = ''; updatePrev(); break;
     case 'crop-ok': finishCrop(); break;
     case 'crop-cancel': closeCrop(); break;

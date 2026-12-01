@@ -51,17 +51,7 @@
     <label class="slider" for="crop-px"><span>Gauche, droite</span><input type="range" id="crop-px" min="-1" max="1" step="0.01" value="0"><span></span></label>
     <label class="slider" for="crop-py"><span>Haut, bas</span><input type="range" id="crop-py" min="-1" max="1" step="0.01" value="0"><span></span></label>
   </div>
-  <p class="hint" id="crop-hint">Faire glisser la photo pour choisir le cadrage. Elle sera enregistrée au format 4:3.</p>
-  <div class="row-btns"><button class="btn" data-act="crop-cancel">Annuler</button><button class="btn primary" data-act="crop-ok">Valider le recadrage</button></div>
-</div></div>
-  <div class="crop-frame" id="crop-frame"><img id="crop-img" alt="" draggable="false"><svg class="crop-ov" id="crop-ov" aria-hidden="true"></svg></div>
-  <label class="slider" for="crop-zoom" id="crop-zoom-row"><span>Zoom</span><input type="range" id="crop-zoom" min="1" max="3" step="0.01" value="1"><span></span></label>
-  <div id="crop-cross-rows" class="crop-rows" hidden>
-    <p class="flabel">Cadre portrait</p>
-    <label class="slider" for="crop-cw"><span>Taille de la croix</span><input type="range" id="crop-cw" min="0.2" max="2" step="0.01" value="1"><span></span></label>
-    <label class="slider" for="crop-ch"><span>Hauteur</span><input type="range" id="crop-ch" min="600" max="1000" step="10" value="1000"><span></span></label>
-  </div>
-  <p class="hint" id="crop-hint">Faire glisser la photo pour choisir le cadrage. Elle sera enregistrée au format 4:3.</p>
+  <p class="hint" id="crop-hint"></p>
   <div class="row-btns"><button class="btn" data-act="crop-cancel">Annuler</button><button class="btn primary" data-act="crop-ok">Valider le recadrage</button></div>
 </div></div>
 <div class="share" id="share" hidden role="dialog" aria-modal="true" aria-labelledby="share-t"><div class="share-in"></div></div>
