@@ -149,7 +149,7 @@ main{padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px
 }
 
 /* ---------- contrôles ---------- */
-input[type=text],input[type=search],input[type=number],input[type=url],select,textarea{font:inherit;font-size:15px;color:var(--fg);background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:9px 11px;width:100%;min-width:0}
+input[type=text],input[type=search],input[type=number],input[type=url],input[type=email],input[type=password],select,textarea{font:inherit;font-size:15px;color:var(--fg);background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:9px 11px;width:100%;min-width:0}
 textarea{resize:vertical;line-height:1.45}
 input[type=range]{accent-color:var(--accent);width:100%;min-width:0}
 input[type=checkbox]{accent-color:var(--ok)}
@@ -267,6 +267,8 @@ input[type=radio]{accent-color:var(--accent)}
 .cv,.dhero,.photo-prev,.lthumb,.mosaic>span,.moment-v{container-type:size}
 .cv img,.dhero img,.photo-prev img,.lthumb img,.mosaic img,.moment-v img{position:absolute;inset:auto;top:50%;left:50%;transform:translate(-50%,-50%);max-width:none;height:auto;object-fit:fill;display:block;
   width:min(max(100cqw,133.334cqh),max(calc(133.334cqw * var(--r,1.3334)),calc(100cqh * var(--r,1.3334))))}
+/* Cadres en hauteur (cartes portrait) : la colonne portrait peut être décalée dans le fichier (--px, fraction de la largeur). */
+@container (aspect-ratio < 1){.cv img,.dhero img,.photo-prev img,.lthumb img,.mosaic img,.moment-v img{transform:translate(calc(-50% - var(--px,0) * 100%),-50%)}}
 @supports not (width:1cqw){.cv img,.dhero img,.photo-prev img,.lthumb img,.mosaic img,.moment-v img{inset:0;left:0;top:0;transform:none;width:100%;height:100%;object-fit:cover}}
 .pill{position:absolute;top:8px;left:8px;font:600 11px var(--font-body);padding:3px 8px;border-radius:99px;background:var(--surface);border:1px solid var(--line);color:var(--muted)}
 .pill.ok{background:var(--ok);border-color:var(--ok);color:var(--surface)}
@@ -385,9 +387,15 @@ input[type=radio]{accent-color:var(--accent)}
 .obys label{display:inline-flex;align-items:center;gap:6px;cursor:pointer}
 .frows{display:flex;flex-direction:column;gap:10px}
 .frow{border:1px solid var(--line);border-radius:10px;padding:10px;display:flex;flex-direction:column;gap:8px;background:var(--surface)}
-.frow-main{display:grid;grid-template-columns:minmax(0,1fr) 72px 128px 38px;gap:6px}
-@media (max-width:440px){.frow-main{grid-template-columns:minmax(0,1fr) 58px 100px 34px}}
+.frow-main{display:grid;grid-template-columns:minmax(0,1fr) 64px auto 38px;gap:6px}
+@media (max-width:440px){.frow-main{grid-template-columns:minmax(0,1fr) 54px auto 34px}}
+/* Unité : la case prend la largeur de l'unité choisie (« g », « ml », « à compléter »…), ni plus ni moins. */
+.frow-main .csel{width:auto;gap:4px}
 .frow-main input{padding:8px}
+/* Champs avec suggestions (datalist) : Chrome réserve à droite une flèche invisible qui masquait la fin du texte ;
+   l'appli a ses propres suggestions, la flèche native est retirée. */
+input[list]::-webkit-calendar-picker-indicator{display:none !important}
+input[list]::-webkit-list-button{display:none !important}
 .frow-new{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr) 84px;gap:6px;padding:8px;border-radius:8px;background:var(--surface-2)}
 .frow-new .hint-new{grid-column:1/-1;font-size:12px;font-weight:600;color:var(--accent)}
 @media (max-width:440px){.frow-new{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.frow-new .f-abv{grid-column:1/-1}}
@@ -422,12 +430,15 @@ input[type=radio]{accent-color:var(--accent)}
 .crop-in{background:var(--bg);border-radius:12px;padding:16px;width:min(560px,100%);display:flex;flex-direction:column;gap:12px}
 .crop-frame{position:relative;width:100%;aspect-ratio:4/3;overflow:hidden;border-radius:8px;background:var(--surface-2);touch-action:none;cursor:grab}
 .crop-frame:active{cursor:grabbing}
-/* Format en croix (mode admin) : photo entière visible, croix dessinée en SVG par-dessus. */
-.crop-frame.cross{aspect-ratio:4/5;width:min(100%,calc(56vh * 4 / 5));margin-inline:auto;background:#222}
+/* Recadrage : la fenêtre tient dans l'écran (boutons toujours visibles), le cadre s'adapte à la hauteur disponible. */
+.crop-in{max-height:calc(100dvh - 32px);overflow-y:auto;overscroll-behavior:contain}
+.crop-frame{max-width:calc((100dvh - 300px) * 4 / 3);margin-inline:auto}
+/* Format en croix (mode admin) : cadre 4:5, croix dessinée en SVG par-dessus. */
+.crop-frame.cross{aspect-ratio:4/5;width:min(100%,calc((100dvh - 380px) * 4 / 5));max-width:none;background:#222}
 .crop-frame.cross::after{display:none}
 .crop-ov{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
-.crop-steps{margin-bottom:10px}
 .admin-box summary{cursor:pointer;font-weight:600}
+.admin-fields{display:flex;flex-direction:column;gap:10px;margin-top:12px}
 .admin-pub .pub-credit{display:grid;gap:8px;grid-template-columns:repeat(auto-fit,minmax(200px,1fr))}
 .chk-line{display:flex;align-items:center;gap:8px;font-weight:600}
 .crop-frame img{position:absolute;left:0;top:0;max-width:none;user-select:none;pointer-events:none}
