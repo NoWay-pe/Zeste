@@ -174,6 +174,7 @@ input[type=radio]{accent-color:var(--accent)}
 .seg.tabs{max-width:420px}
 .chips{display:flex;flex-wrap:wrap;gap:6px}
 .chip{appearance:none;border:1px solid var(--line);background:var(--surface);color:var(--fg);font:500 13px var(--font-body);padding:6px 12px;border-radius:99px;cursor:pointer}
+.chip-chk{display:inline-flex;align-items:center;gap:6px;font-size:13px;color:var(--muted);padding:6px 4px 6px 8px;cursor:pointer}
 .chip.on{background:var(--fg);color:var(--bg);border-color:var(--fg)}
 .field{display:flex;flex-direction:column;gap:6px;min-width:0}
 .fgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}
@@ -395,6 +396,25 @@ input[type=radio]{accent-color:var(--accent)}
 @media (max-width:440px){.alt-row{grid-template-columns:minmax(0,1fr) 58px 96px 34px}}
 .alt-row input,.alt-row select{padding:7px 8px;font-size:13px}
 .sliders{display:flex;flex-direction:column;gap:6px}
+/* Profil de goût du formulaire : cases à toucher (— puis 0 à 5) */
+.tsl{display:grid;grid-template-columns:92px minmax(0,1fr) auto;gap:10px;align-items:center;font-size:14px}
+.tseg{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;max-width:360px}
+.tsg{appearance:none;min-height:40px;border:1px solid var(--line);background:var(--surface);color:var(--fg);font:500 15px var(--font-mono);border-radius:8px;cursor:pointer;padding:0;touch-action:manipulation}
+.tsg.unk-b{color:var(--muted)}
+.tsg.on{background:var(--accent);border-color:var(--accent);color:var(--accent-fg)}
+.tsg.unk-b.on{background:var(--surface-2);border-color:var(--line);color:var(--fg)}
+.tsg:disabled{cursor:default;opacity:.55}
+.tsg.on:disabled{opacity:.8}
+.tsl .unk-l{font-size:12px;color:var(--muted)}
+@media (max-width:480px){.tsl{grid-template-columns:1fr auto}.tsl .tseg{grid-column:1/-1;grid-row:2;max-width:none}}
+/* Écrans tactiles : champs à 16 px (sinon Safari sur iPhone zoome la page à chaque saisie), curseurs du filtre plus faciles à attraper */
+@media (pointer:coarse){
+  input[type=text],input[type=search],input[type=number],input[type=url],input[type=email],input[type=password],select,textarea,.frow-tip input,.alt-row input,.alt-row select,.panel textarea{font-size:16px}
+  .dual,.dual input{height:36px}
+  .dual input::-webkit-slider-runnable-track{height:36px}
+  .dual input::-webkit-slider-thumb{width:28px;height:28px;margin-top:4px}
+  .dual input::-moz-range-thumb{width:24px;height:24px}
+}
 
 /* recadrage 4:3 */
 .crop{position:fixed;inset:0;z-index:55;background:rgb(0 0 0 / .62);display:grid;place-items:center;padding:max(16px,env(safe-area-inset-top,0px)) max(16px,env(safe-area-inset-right,0px)) max(16px,env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px))}

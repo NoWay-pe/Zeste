@@ -2,7 +2,7 @@
    Les étapes sont rédigées pour Zeste. */
 'use strict';
 
-const DATA_VERSION = 29;
+const DATA_VERSION = 30;
 
 /* Familles du bar, dans l'ordre d'affichage. Les sous-familles s'affichent en volets dépliables. */
 const FAMILIES = [
@@ -204,8 +204,9 @@ const INGREDIENTS = [
   ['citronnade', 'Citronnade', 'Citronnade', 'Softs & eaux', '', 0],
   ['soda-coco', 'Soda à la noix de coco', 'Soda coco', 'Softs & eaux', '', 0],
   // Épicerie
-  ['blanc-oeuf', "Blanc d'œuf", "Blanc d'œuf", 'Épicerie', '', 0],
-  ['aquafaba', 'Aquafaba (eau de pois chiches)', 'Aquafaba', 'Épicerie', '', 0],
+  ['blanc-oeuf', "Blanc d'œuf", 'Émulsifiant', 'Épicerie', '', 0],
+  ['aquafaba', 'Aquafaba (eau de pois chiches)', 'Émulsifiant', 'Épicerie', '', 0],
+  ['fee-foamer', 'Fee Foamer (émulsifiant végétal)', 'Émulsifiant', 'Épicerie', '', 0],
   ['jaune-oeuf', "Jaune d'œuf", "Jaune d'œuf", 'Épicerie', '', 0],
   ['creme-liquide', 'Crème liquide', 'Crème', 'Épicerie', '', 0],
   ['maizena', 'Maïzena (fécule de maïs)', 'Fécule', 'Épicerie', '', 0],
@@ -300,7 +301,7 @@ const RECIPES = [
     [['gin-old-tom', 40, 'ml', 's'], ['marasquin', 10], ['citron', 10], ['orange-bitters', 2, 'trait']],
     ['Shaker tous les ingrédients avec des glaçons.', 'Filtrer dans un verre old fashioned rempli de glace.', 'Décorer d’un zeste de citron et d’une cerise.']),
   R('clover-club', 'Clover Club', 'S', 'Coupe', 'berry', 'Framboises', '', '#E07A8C', '33003', 'Fruité,Festif',
-    [['gin', 45], ['sirop-framboise', 15], ['citron', 15], ['blanc-oeuf', 10]],
+    [['gin', 45], ['sirop-framboise', 15], ['citron', 15], ['blanc-oeuf', 10, 'ml', 's']],
     ['Shaker tous les ingrédients sans glace pour monter le blanc d’œuf.', 'Ajouter des glaçons et shaker de nouveau.', 'Filtrer dans une coupe refroidie et décorer de framboises.']),
   R('daiquiri', 'Daiquiri', 'S', 'Coupe', 'wheel-lime', '', '', '#E4E2B0', '24003', 'Rafraîchissant,Estival',
     [['rhum-blanc', 60], ['citron-vert', 20], ['sucre-blanc', 2, 'c. de bar', { alts: ['sirop-sucre'] }]],
@@ -352,7 +353,7 @@ const RECIPES = [
     [['brandy', 15, 'ml', 's'], ['porto', 45], ['jaune-oeuf', 10]],
     ['Shaker tous les ingrédients avec des glaçons.', 'Filtrer dans une coupe refroidie.', 'Râper un peu de muscade sur le dessus.']),
   R('ramos-fizz', 'Ramos Fizz', 'S', 'Highball', 'wheel-lemon', '', '', '#F3EBD6', '33002', 'Crémeux,Brunch',
-    [['gin', 45], ['citron-vert', 15], ['citron', 15], ['sirop-sucre', 30], ['creme-liquide', 60], ['blanc-oeuf', 30], ['fleur-oranger', 3, 'trait'], ['vanille', 2, 'goutte', 'o'], ['eau-gazeuse', 0, 'à compléter']],
+    [['gin', 45], ['citron-vert', 15], ['citron', 15], ['sirop-sucre', 30], ['creme-liquide', 60], ['blanc-oeuf', 30, 'ml', 's'], ['fleur-oranger', 3, 'trait'], ['vanille', 2, 'goutte', 'o'], ['eau-gazeuse', 0, 'à compléter']],
     ['Shaker tous les ingrédients sauf l’eau gazeuse avec des glaçons, longuement.', 'Filtrer, reverser dans le shaker et shaker encore une minute sans glace.', 'Verser dans un verre highball et compléter avec l’eau gazeuse.']),
   R('rusty-nail', 'Rusty Nail', 'D', 'Old fashioned', 'zest-lemon', '', '', '#B8792A', '30115', 'Digestif,Hivernal',
     [['scotch', 45], ['drambuie', 25]],
@@ -373,7 +374,7 @@ const RECIPES = [
     [['rye', 30], ['cognac', 30], ['vermouth-rouge', 30], ['benedictine', 1, 'c. de bar'], ['peychaud', 2, 'trait']],
     ['Verser tous les ingrédients dans un verre à mélange rempli de glaçons.', 'Remuer 30 secondes.', 'Filtrer sur un gros glaçon.']),
   R('whiskey-sour', 'Whiskey Sour', 'S', 'Old fashioned', 'wheel-orange', 'Cerise', '', '#E0B456', '34003', 'Réconfortant',
-    [['bourbon', 45, 'ml', 's'], ['citron', 25], ['sirop-sucre', 20, 'ml', 's'], ['blanc-oeuf', 20, 'ml', 'o']],
+    [['bourbon', 45, 'ml', 's'], ['citron', 25], ['sirop-sucre', 20, 'ml', 's'], ['blanc-oeuf', 20, 'ml', 'so']],
     ['Shaker tous les ingrédients sans glace pour monter le blanc d’œuf.', 'Ajouter des glaçons et shaker de nouveau.', 'Filtrer dans un verre old fashioned sur glace.'],
     'Sans blanc d’œuf, on shake directement avec la glace.'),
   R('white-lady', 'White Lady', 'S', 'Coupe', 'zest-lemon', '', '', '#EFEBD5', '24014', 'Festif',
@@ -461,7 +462,7 @@ const RECIPES = [
     ['Mixer tous les ingrédients avec de la glace au blender.', 'Verser dans un grand verre et servir avec une paille.'],
     'À l’origine, on ajoutait quelques gouttes de citron vert. Quatre tranches d’ananas frais peuvent remplacer le jus.'),
   R('pisco-sour', 'Pisco Sour', 'S', 'Coupe', '', "Quelques gouttes d'Angostura", '', '#F1EDD6', '24013', 'Rafraîchissant',
-    [['pisco', 60], ['citron', 30], ['sirop-sucre', 20, 'ml', 's'], ['blanc-oeuf', 30]],
+    [['pisco', 60], ['citron', 30], ['sirop-sucre', 20, 'ml', 's'], ['blanc-oeuf', 30, 'ml', 's']],
     ['Shaker tous les ingrédients sans glace pour monter le blanc d’œuf.', 'Ajouter des glaçons et shaker de nouveau.', 'Filtrer dans un verre refroidi et déposer quelques gouttes d’Angostura sur la mousse.']),
   R('sea-breeze', 'Sea Breeze', 'D', 'Highball', 'wedge-lime', '', '', '#E9798A', '23202', 'Rafraîchissant,Fruité',
     [['vodka', 40], ['cranberry', 120], ['pamplemousse', 30]],
@@ -509,7 +510,7 @@ const RECIPES = [
     [['vodka', 45], ['liqueur-framboise', 15, 'ml', 's'], ['ananas', 15]],
     ['Shaker tous les ingrédients avec des glaçons.', 'Filtrer dans un verre à martini refroidi.']),
   R('illegal', 'Illegal', 'S', 'Coupe', '', '', '', '#E3DEC0', '24014', 'Herbacé',
-    [['mezcal', 30], ['rhum-overproof', 15, 'ml', 's'], ['falernum', 15], ['marasquin', 1, 'c. de bar'], ['citron-vert', 22.5], ['sirop-sucre', 15], ['blanc-oeuf', 10, 'ml', 'o']],
+    [['mezcal', 30], ['rhum-overproof', 15, 'ml', 's'], ['falernum', 15], ['marasquin', 1, 'c. de bar'], ['citron-vert', 22.5], ['sirop-sucre', 15], ['blanc-oeuf', 10, 'ml', 'so']],
     ['Shaker vigoureusement tous les ingrédients avec des glaçons.', 'Filtrer dans une coupe refroidie, ou sur glace dans une tasse en terre cuite.']),
   R('lemon-drop', 'Lemon Drop Martini', 'S', 'Martini', 'wheel-lemon', '', 'sucre', '#F2E58A', '34013', 'Festif',
     [['vodka-citron', 30, 'ml', 's'], ['triple-sec', 20, 'ml', 's'], ['citron', 15]],
@@ -518,7 +519,7 @@ const RECIPES = [
     [['mezcal', 22.5], ['chartreuse-jaune', 22.5], ['aperol', 22.5], ['citron-vert', 22.5]],
     ['Shaker tous les ingrédients avec des glaçons.', 'Filtrer dans une coupe refroidie.']),
   R('new-york-sour', 'New York Sour', 'S', 'Old fashioned', 'zest-lemon', '', '', '#A8462E', '23124', 'Réconfortant',
-    [['rye', 60, 'ml', 's'], ['sirop-sucre', 22.5, 'ml', 's'], ['citron', 30], ['blanc-oeuf', 10, 'ml', 'o'], ['vin-rouge', 15]],
+    [['rye', 60, 'ml', 's'], ['sirop-sucre', 22.5, 'ml', 's'], ['citron', 30], ['blanc-oeuf', 10, 'ml', 'so'], ['vin-rouge', 15]],
     ['Shaker vigoureusement tous les ingrédients sauf le vin avec des glaçons.', 'Filtrer dans un verre old fashioned rempli de glace.', 'Faire flotter le vin rouge sur le dessus.']),
   R('old-cuban', 'Old Cuban', 'S', 'Coupe', 'mint', '', '', '#E3C27A', '33113', 'Festif,Pétillant',
     [['menthe', 7, 'feuille'], ['rhum-vieux', 45, 'ml', 's'], ['citron-vert', 22.5], ['sirop-sucre', 30], ['angostura', 2, 'trait'], ['champagne', 60, 'ml', 's']],
@@ -536,7 +537,7 @@ const RECIPES = [
     [['vodka', 25], ['citron', 25], ['creme-cassis', 15, 'ml', 's'], ['sirop-sucre', 10], ['champagne', 0, 'à compléter', 's']],
     ['Shaker tous les ingrédients sauf le vin effervescent avec des glaçons.', 'Filtrer dans un grand verre rempli de glace.', 'Compléter avec le vin effervescent.']),
   R('southside', 'Southside', 'S', 'Coupe', 'mint', '', '', '#D6E8B8', '33013', 'Rafraîchissant,Herbacé',
-    [['gin', 60], ['citron', 30], ['sirop-sucre', 15], ['menthe', 6, 'feuille'], ['blanc-oeuf', 10, 'ml', 'o']],
+    [['gin', 60], ['citron', 30], ['sirop-sucre', 15], ['menthe', 6, 'feuille'], ['blanc-oeuf', 10, 'ml', 'so']],
     ['Shaker tous les ingrédients avec des glaçons, plus vigoureusement avec le blanc d’œuf.', 'Filtrer finement dans une coupe refroidie.']),
   R('spicy-fifty', 'Spicy Fifty', 'S', 'Coupe', '', 'Piment rouge', '', '#EFD7A0', '33013', 'Festif',
     [['vodka-vanille', 50, 'ml', 's'], ['cordial-sureau', 15, 'ml', 's'], ['citron-vert', 15], ['sirop-miel', 10], ['piment', 2, 'tranche']],
@@ -558,7 +559,7 @@ const RECIPES = [
     [['angostura', 45], ['orgeat', 30], ['citron', 22.5], ['rye', 15]],
     ['Shaker tous les ingrédients avec des glaçons.', 'Filtrer dans une coupe refroidie.'], 'L’Angostura est ici la base du cocktail, pas un simple trait.'),
   R('vento', 'VE.N.TO', 'S', 'Old fashioned', '', 'Raisin blanc', '', '#EFE6B8', '33013', 'Floral',
-    [['grappa', 45], ['citron', 22.5], ['sirop-miel', 15, 'ml', 's'], ['sirop-camomille', 15], ['blanc-oeuf', 10]],
+    [['grappa', 45], ['citron', 22.5], ['sirop-miel', 15, 'ml', 's'], ['sirop-camomille', 15], ['blanc-oeuf', 10, 'ml', 's']],
     ['Shaker vigoureusement tous les ingrédients avec des glaçons.', 'Filtrer dans un petit verre rempli de glace.']),
   R('yellow-bird', 'Yellow Bird', 'S', 'Coupe', 'wheel-lime', '', '', '#F2D45A', '33013', 'Estival',
     [['rhum-blanc', 30], ['galliano', 15], ['triple-sec', 15, 'ml', 's'], ['citron-vert', 15]],
@@ -598,7 +599,7 @@ const RECIPES = [
     ['Presser le quartier de citron vert dans le verre et le laisser tomber au fond.', 'Ajouter le sirop de canne puis le rhum.', 'Remuer au bâton ou à la cuillère. Traditionnellement servi sans glace.'],
     'Aux Antilles, chacun dose lui-même le sucre et le citron : « chacun prépare sa propre mort ».'),
   R('rum-sour', 'Rum Sour', 'S', 'Old fashioned', 'wheel-lime', '', '', '#E8C47A', '34013', 'Rafraîchissant',
-    [['rhum-ambre', 50, 'ml', 's'], ['citron-vert', 25, 'ml', { alts: ['citron'] }], ['sirop-sucre', 20, 'ml', 's'], ['blanc-oeuf', 20, 'ml', 'o']],
+    [['rhum-ambre', 50, 'ml', 's'], ['citron-vert', 25, 'ml', { alts: ['citron'] }], ['sirop-sucre', 20, 'ml', 's'], ['blanc-oeuf', 20, 'ml', 'so']],
     ['Shaker tous les ingrédients sans glace si le blanc d’œuf est utilisé.', 'Ajouter des glaçons et shaker de nouveau.', 'Filtrer dans un verre old fashioned rempli de glace.']),
   R('rum-mule', 'Rum Mule', 'D', 'Mug cuivre', 'wedge-lime', '', '', '#D8B270', '32002', 'Rafraîchissant',
     [['rhum-ambre', 50, 'ml', 's'], ['citron-vert', 15], ['ginger-beer', 120]],
@@ -607,7 +608,7 @@ const RECIPES = [
     [['rhum-vieux', 50, 'ml', 's'], ['sirop-sucre', 7.5, 'ml', 's'], ['angostura', 2, 'trait']],
     ['Verser le sirop et l’Angostura dans le verre.', 'Ajouter un gros glaçon et le rhum, puis remuer 20 secondes.', 'Exprimer un zeste d’orange au-dessus du verre.']),
   R('gin-sour', 'Gin Sour', 'S', 'Old fashioned', 'wheel-lemon', '', '', '#F0EAC8', '34013', 'Rafraîchissant',
-    [['gin', 50], ['citron', 25], ['sirop-sucre', 20, 'ml', 's'], ['blanc-oeuf', 20, 'ml', 'o']],
+    [['gin', 50], ['citron', 25], ['sirop-sucre', 20, 'ml', 's'], ['blanc-oeuf', 20, 'ml', 'so']],
     ['Shaker tous les ingrédients sans glace si le blanc d’œuf est utilisé.', 'Ajouter des glaçons et shaker de nouveau.', 'Filtrer dans un verre old fashioned rempli de glace.']),
   R('gimlet', 'Gimlet', 'S', 'Coupe', 'wheel-lime', '', '', '#E3EBC2', '24014', 'Rafraîchissant',
     [['gin', 60], ['citron-vert', 20], ['sirop-sucre', 15, 'ml', 's']],
@@ -824,7 +825,7 @@ RECIPES.push(
     ['Shaker tous les ingrédients avec des glaçons.', 'Filtrer dans une coupe refroidie.'],
     'Pour un côté moins sec, il est possible de remplacer une partie du vermouth sec par du blanc.'), 'Hôtel Algonquin (New York)'),
   R('pink-lady', 'Pink Lady', 'S', 'Coupe', 'cherry', '', '', '#F2A0A8', '33013', 'Fruité,Festif',
-    [['gin', 45], ['calvados', 15], ['citron', 15], ['grenadine', 15], ['blanc-oeuf', 15]],
+    [['gin', 45], ['calvados', 15], ['citron', 15], ['grenadine', 15], ['blanc-oeuf', 15, 'ml', 's']],
     ['Shaker tous les ingrédients sans glace, puis avec des glaçons.', 'Filtrer finement dans une coupe refroidie.']),
   R('bobby-burns', 'Bobby Burns', 'V', 'Coupe', 'zest-lemon', '', '', '#9A4A2A', '20215', 'Digestif',
     [['scotch', 45], ['vermouth-rouge', 22.5], ['benedictine', 1, 'c. de bar']],
@@ -945,7 +946,7 @@ RECIPES.push(
     [['scotch', 45], ['amaretto', 22.5]],
     ['Verser le scotch et l’amaretto sur un gros glaçon.', 'Remuer doucement.']),
   BY(R('amaretto-sour', 'Amaretto Sour', 'S', 'Old fashioned', 'zest-lemon', 'Cerise', '', '#E8B060', '42003', 'Réconfortant,Apéritif,Crémeux',
-    [['amaretto', 45], ['bourbon', 22.5, 'ml', 's'], ['citron', 30], ['sirop-sucre-riche', 1, 'c. à café', 'so'], ['blanc-oeuf', 1, ''], ['angostura', 1, 'trait', 'o']],
+    [['amaretto', 45], ['bourbon', 22.5, 'ml', 's'], ['citron', 30], ['sirop-sucre-riche', 1, 'c. à café', 'so'], ['blanc-oeuf', 1, '', 's'], ['angostura', 1, 'trait', 'o']],
     ['Shaker tous les ingrédients sans glace pour monter le blanc d’œuf.', 'Ajouter des glaçons et shaker de nouveau.', 'Filtrer dans un verre rempli de glace.'],
     "La version originale n'utilise que de l'amaretto ; néanmoins, opter pour du bourbon pourrait nécessiter plus de sucre selon les goûts.\nIl est techniquement recommandé de shaker avec de la glace puis sans, plutôt que l'inverse, mais c'est souvent plus complexe…"), 'Jeffrey Morgenthaler, Clyde Common (Portland)'),
   R('pink-gin', 'Pink Gin', 'V', 'Coupe', 'zest-lemon', '', '', '#F0C8C0', '00215', 'Apéritif',
@@ -1074,7 +1075,7 @@ RECIPES.push(
 const isZeste = r => r.origin === 'Original' && r.by === 'other' && r.author === 'Zeste';
 
 /* Ingrédients retirés, remplacés par un autre (ancien id : nouvel id) ; appliqué aussi sur l'appareil (upgrade() dans app.js). */
-const ING_RENAMED = { 'rhum-noir': 'rhum-brun' };
+const ING_RENAMED = { 'rhum-noir': 'rhum-brun', 'blanc-d-oeuf-liquide': 'blanc-oeuf', 'liqueur-de-banane': 'creme-banane' };
 
 const RETIRED_IDS = ['potion-soin', 'diabolo-menthe', 'diabolo-grenadine'];
 
@@ -1325,7 +1326,7 @@ const RECIPE_EDITS = {
     source: "Jacob A. Didier, The Reminder, 3e éd. (1909)"
   },
   'clover-club': {
-    ings: [{"id": "gin", "qty": 45, "unit": "ml", "sub": false, "opt": false, "alts": []}, {"id": "sirop-framboise", "qty": 15, "unit": "ml", "sub": false, "opt": false, "alts": ["grenadine"]}, {"id": "citron", "qty": 15, "unit": "ml", "sub": false, "opt": false, "alts": []}, {"id": "vermouth-sec", "qty": 15, "unit": "ml", "sub": false, "opt": false, "alts": []}, {"id": "blanc-oeuf", "qty": 1, "unit": "", "sub": false, "opt": false, "alts": []}],
+    ings: [{"id": "gin", "qty": 45, "unit": "ml", "sub": false, "opt": false, "alts": []}, {"id": "sirop-framboise", "qty": 15, "unit": "ml", "sub": false, "opt": false, "alts": ["grenadine"]}, {"id": "citron", "qty": 15, "unit": "ml", "sub": false, "opt": false, "alts": []}, {"id": "vermouth-sec", "qty": 15, "unit": "ml", "sub": false, "opt": false, "alts": []}, {"id": "blanc-oeuf", "qty": 1, "unit": "", "sub": true, "opt": false, "alts": []}],
     note: "Un gin au profil fruité, voire herbacé, fonctionne très bien ici.",
     source: "Clover Club (Philadelphie), 1882"
   },
