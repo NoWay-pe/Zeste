@@ -38,7 +38,7 @@ Les appareils qui ont déjà l'appli affichent alors « Une nouvelle version de 
 - Mode admin (Données › Gestion du catalogue) : connexion avec le compte Supabase de l'admin. Le formulaire propose alors
   « Publier dans le catalogue en ligne » (recette, ingrédients créés sur l'appareil, photo et crédit) et la fiche un bouton « Retirer ».
   Une création perso publiée devient un « Cocktail Zeste ». Les droits sont vérifiés par la base (`is_admin()` et règles RLS).
-- Recadrage en mode admin : le cadre reste fixe, la photo se déplace et se zoome (deux doigts, molette ou curseur) et doit couvrir
+- Recadrage (toutes les photos, publiées ou gardées sur l'appareil) : le cadre reste fixe, la photo se déplace et se zoome (deux doigts, molette ou curseur) et doit couvrir
   la croix. La colonne portrait peut glisser à gauche ou à droite dans le paysage pour un verre décentré : le décalage est gardé
   dans la recette (`photoPx`, fraction de la largeur du fichier) et appliqué aux cadres en hauteur (`--px` dans app.css).
   Le portrait peut aussi monter ou descendre par rapport au paysage : la bande paysage n'est alors plus au milieu du fichier
