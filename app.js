@@ -1969,12 +1969,15 @@ function drawCrop() {
   if (!CROP.cross || !CROP.c) { ov.innerHTML = ''; return; }
   const g = crossGeo(CROP.c), X = v => (CROP.x + v * CROP.s).toFixed(1), Y = v => (CROP.y + v * CROP.s).toFixed(1);
   const poly = [[g.cl, g.top], [g.cr, g.top], [g.cr, g.y0], [g.x1, g.y0], [g.x1, g.y1], [g.cr, g.y1], [g.cr, g.bot], [g.cl, g.bot], [g.cl, g.y1], [g.x0, g.y1], [g.x0, g.y0], [g.cl, g.y0]].map(([a, b]) => `${X(a)},${Y(b)}`).join(' L');
-  const act = CROP.mode === 'cross', cx = X(CROP.c.x), cy = Y(CROP.c.y);
+  const act = CROP.mode === 'cross';
   ov.setAttribute('viewBox', `0 0 ${CROP.W} ${CROP.H}`);
-  ov.innerHTML = `<path d="M0,0H${CROP.W}V${CROP.H}H0Z M${poly}Z" fill="rgb(0 0 0 / ${act ? .5 : .3})" fill-rule="evenodd"/>
-    <path d="M${poly}Z" fill="none" stroke="#fff" stroke-width="${act ? 2 : 1}" stroke-dasharray="${act ? '' : '5 4'}"/>
-    <rect x="${X(g.x0)}" y="${Y(g.y0)}" width="${(CROP.c.w * CROP.s).toFixed(1)}" height="${(.75 * CROP.c.w * CROP.s).toFixed(1)}" fill="none" stroke="#FFC21A" stroke-width="${act ? 1.5 : 1}" stroke-dasharray="4 3"/>
-    ${act ? `<line x1="${cx - 10}" y1="${cy}" x2="${+cx + 10}" y2="${cy}" stroke="#fff" stroke-width="1.5"/><line x1="${cx}" y1="${cy - 10}" x2="${cx}" y2="${+cy + 10}" stroke="#fff" stroke-width="1.5"/><circle cx="${cx}" cy="${cy}" r="14" fill="none" stroke="#fff" stroke-width="1.5"/>` : ''}`;
+  /* Hors de la croix : assombri (non gardé). Colonne portrait : trait blanc plein ; bande paysage : pointillés jaunes. */
+  const pw = (.75 * CROP.c.hr * CROP.c.w * CROP.s).toFixed(1), ph = (CROP.c.hr * CROP.c.w * CROP.s).toFixed(1), lw = (CROP.c.w * CROP.s).toFixed(1), lh = (.75 * CROP.c.w * CROP.s).toFixed(1), sw = act ? 2 : 1.2;
+  const lab = (x, y, txt, col) => `<text x="${x}" y="${y}" font-size="11" font-weight="600" fill="${col}" style="paint-order:stroke" stroke="rgb(0 0 0 / .6)" stroke-width="3">${txt}</text>`;
+  ov.innerHTML = `<path d="M0,0H${CROP.W}V${CROP.H}H0Z M${poly}Z" fill="rgb(0 0 0 / ${act ? .55 : .35})" fill-rule="evenodd"/>
+    <rect x="${X(g.cl)}" y="${Y(g.top)}" width="${pw}" height="${ph}" fill="none" stroke="#fff" stroke-width="${sw}"/>
+    <rect x="${X(g.x0)}" y="${Y(g.y0)}" width="${lw}" height="${lh}" fill="none" stroke="#FFC21A" stroke-width="${sw}" stroke-dasharray="6 4"/>
+    ${act ? lab(+X(g.cl) + 5, +Y(g.top) + 14, 'Portrait', '#fff') + lab(+X(g.x0) + 5, +Y(g.y0) + 14, 'Paysage', '#FFC21A') : ''}`;
 }
 function zoomCrop(z) { if (!CROP.img) return; const cx = (CROP.W / 2 - CROP.x) / CROP.s, cy = (CROP.H / 2 - CROP.y) / CROP.s; CROP.zoom = z; CROP.s = CROP.s0 * z; CROP.x = CROP.W / 2 - cx * CROP.s; CROP.y = CROP.H / 2 - cy * CROP.s; drawCrop(); }
 function closeCrop() { $('#crop').hidden = true; $('#crop-img').removeAttribute('src'); CROP.img = null; CROP.drag = null; CROP.c = null; const ov = $('#crop-ov'); if (ov) ov.innerHTML = ''; unlockScroll(); }
