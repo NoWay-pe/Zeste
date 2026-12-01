@@ -7,14 +7,10 @@ const UNITS = ['ml', 'cl', ['oz', 'oz (→ ml)'], ['cup', 'cup (→ ml)'], 'g', 
 const PLURAL_UNITS = ['trait', 'goutte', 'pièce', 'feuille', 'brin', 'quartier', 'tranche', 'pincée'];
 const ML = { ml: 1, cl: 10, trait: .9, goutte: .05, 'c. de bar': 5, 'c. à café': 5, 'c. à soupe': 15, 'à compléter': 60 };
 const DIL = { 'Shaker': .25, 'Verre à mélange': .2, 'Dans le verre': .1, 'Dans un pichet': .1, 'À la casserole': 0, 'Blender': .4 };
-/* Avec de la glace pilée (shaker puis versé sur la pilée, swizzle, julep…), la glace fond bien plus vite : dilution plus forte.
-   Repérée dans les étapes (« glace pilée »), sauf quand elle ne sert qu'à refroidir le verre puis est vidée (Sazerac). */
-const DIL_PILEE = { 'Shaker': .4, 'Verre à mélange': .35, 'Dans le verre': .3, 'Dans un pichet': .3, 'Blender': .4 };
-function dilution(r) {
-  const base = DIL[r.method] != null ? DIL[r.method] : .15, st = (r.steps || []).join(' ');
-  if (!/pil[ée]e/i.test(st) || /\bvider la glace\b/i.test(st) || DIL_PILEE[r.method] == null) return base;
-  return Math.max(base, DIL_PILEE[r.method]);
-}
+/* « À compléter » : le verre est rempli jusqu'à sa contenance habituelle (glace comprise pour les verres servis sur glace),
+   moins le volume des autres ingrédients, avec au moins 30 ml. Estimations moyennes, en ml de liquide. */
+const GLASS_FILL = { 'Coupe': 150, 'Martini': 140, 'Old fashioned': 200, 'Highball': 240, 'Verre à vin': 250, 'Flûte': 150, 'Hurricane': 380, 'Mug cuivre': 250, 'Timbale': 250, 'Irish coffee': 230, 'Tasse': 200 };
+const FILL_MIN = 30;
 const TASTE = [['su', 'Sucré'], ['ac', 'Acide'], ['am', 'Amer'], ['as', 'Astringent'], ['fo', 'Force']];
 const TAG_SUGG = ['Apéritif', 'Digestif', 'Rafraîchissant', 'Réconfortant', 'Festif', 'Estival', 'Hivernal', 'Fin de soirée', 'Fruité', 'Herbacé', 'Floral', 'Crémeux', 'Pétillant', 'Brunch', 'Tiki', 'Univers JV', 'Univers ciné'];
 /* Tags : toujours dans l'ordre de TAG_SUGG (puis alphabétique), quel que soit l'ordre des clics ; « Amer » est retiré, le profil de goût le dit déjà. */
@@ -187,8 +183,8 @@ function upgrade(d) {
   if (PUBLIC_RELEASE) d.recipes.forEach(r => {
     if (r.src === 'builtin' && typeof r.photo === 'string' && r.photo.startsWith('photos/') && photoState(r.id) !== 'ok') { r.photo = ''; delete r.photoCredit; }
   });
-  // À chaque chargement : tags dans l'ordre fixe, force calculée quand c'est possible.
-  d.recipes.forEach(r => { r.tags = normTags(r.tags); if (r.flavor) { const f = autoForce(r, d.ings); if (f != null) r.flavor.fo = f; } });
+  // À chaque chargement : tags dans l'ordre fixe. La force n'est plus recalculée : elle reste celle de la recette (estimée à la création, modifiable).
+  d.recipes.forEach(r => { r.tags = normTags(r.tags); });
   return d;
 }
 
@@ -436,7 +432,7 @@ function statusPill(a) {
   if (!a.miss.length) return a.home.length ? ['sub', 'Avec préparation maison'] : a.subs ? ['sub', 'Avec substitut'] : ['ok', 'Réalisable'];
   return a.miss.length === 1 ? ['one', 'Manque 1'] : ['many', `Manque ${a.miss.length}`];
 }
-/* Force (0 à 5) calculée d'après le degré estimé (dilution comprise, voir dilution()), quand tous les ingrédients ont un degré connu.
+/* Force (0 à 5) estimée d'après le degré, quand tous les ingrédients ont un degré connu : simple suggestion, la force reste modifiable.
    Seuils calés sur les forces saisies à la main dans le catalogue : < 0,5 % → 0 ; < 7 → 1 ; < 13 → 2 ; < 19 → 3 ; < 28 → 4 ; sinon 5. */
 const FORCE_TH = [7, 13, 19, 28];
 function autoForce(r, ings) {
@@ -447,10 +443,18 @@ function autoForce(r, ings) {
 }
 function estAbv(r, ings, raw) {
   ings = ings || S.ings;
-  let alc = 0, vol = 0;
-  r.ings.forEach(row => { const f = ML[row.unit]; if (f == null) return; const ml = row.unit === 'à compléter' ? f : qMid(row) * f; const i = ings[row.id]; vol += ml; alc += ml * ((i && +i.abv) || 0) / 100; });
+  let alc = 0, vol = 0; const fills = [];
+  r.ings.forEach(row => {
+    if (row.unit === 'à compléter') { fills.push(row); return; }
+    const f = ML[row.unit]; if (f == null) return; const ml = qMid(row) * f, i = ings[row.id]; vol += ml; alc += ml * ((i && +i.abv) || 0) / 100;
+  });
+  if (fills.length) {
+    // Le reste du verre est partagé entre les ingrédients « à compléter » (souvent un seul).
+    const each = Math.max(FILL_MIN, (GLASS_FILL[r.glass] || 200) - vol) / fills.length;
+    fills.forEach(row => { const i = ings[row.id]; vol += each; alc += each * ((i && +i.abv) || 0) / 100; });
+  }
   if (!vol) return null;
-  const d = dilution(r), v = alc / (vol * (1 + d)) * 100;
+  const d = DIL[r.method] != null ? DIL[r.method] : .15, v = alc / (vol * (1 + d)) * 100;
   return raw ? v : Math.round(v);
 }
 // Unités américaines saisies dans le formulaire : converties en ml à l'enregistrement (1 oz = 30 ml, 1 cup = 240 ml, arrondi à 5 ml).
@@ -1670,9 +1674,8 @@ function openForm(id, variantOf, keep) {
     </section>
     <section class="sec"><h2>Profil de goût</h2><p class="hint">De 0 à 5, pour les filtres du catalogue. Un goût difficile à évaluer peut rester non renseigné (—).</p><div class="sliders">${TASTE.map(([k, l]) => { const v = r.flavor[k], u = v == null;
       /* Choix par cases (« — » = non renseigné, puis 0 à 5) : plus simple au doigt qu'un curseur, surtout sur iPhone. */
-      const auto = k === 'fo' && (!r.ings.length || autoForce(r) != null);
-      const seg = [['', '—', 'Non renseigné'], ...[0, 1, 2, 3, 4, 5].map(n => [String(n), String(n), String(n)])].map(([val, txt, aria]) => { const on = val === '' ? u : !u && String(v) === val; return `<button type="button" class="tsg${on ? ' on' : ''}${val === '' ? ' unk-b' : ''}" data-act="taste-set" data-k="${k}" data-v="${val}" aria-pressed="${on}" aria-label="${l} : ${aria}"${auto ? ' disabled' : ''}>${txt}</button>`; }).join('');
-      return `<div class="tsl${auto ? ' auto' : ''}" id="sl-${k}"><span class="tsl-l" id="tl-${k}">${l}</span><input type="hidden" id="rf-${k}" value="${u ? 0 : v}"><input type="checkbox" id="uk-${k}" class="uk" data-k="${k}" hidden${u ? ' checked' : ''}><div class="tseg" role="group" aria-labelledby="tl-${k}">${seg}</div>${auto ? '<span class="unk-l" id="fo-auto">Calculée</span>' : ''}</div>`; }).join('')}</div><p class="hint">La force se calcule d'après le degré d'alcool estimé des ingrédients, à l'enregistrement.</p></section>
+      const seg = [['', '—', 'Non renseigné'], ...[0, 1, 2, 3, 4, 5].map(n => [String(n), String(n), String(n)])].map(([val, txt, aria]) => { const on = val === '' ? u : !u && String(v) === val; return `<button type="button" class="tsg${on ? ' on' : ''}${val === '' ? ' unk-b' : ''}" data-act="taste-set" data-k="${k}" data-v="${val}" aria-pressed="${on}" aria-label="${l} : ${aria}">${txt}</button>`; }).join('');
+      return `<div class="tsl" id="sl-${k}"><span class="tsl-l" id="tl-${k}">${l}</span><input type="hidden" id="rf-${k}" value="${u ? 0 : v}"><input type="checkbox" id="uk-${k}" class="uk" data-k="${k}" hidden${u ? ' checked' : ''}><div class="tseg" role="group" aria-labelledby="tl-${k}">${seg}</div></div>`; }).join('')}</div><p class="hint">${(() => { const fo = r.ings.length ? autoForce(r) : null, a = fo != null ? estAbv(r) : null; return fo != null ? `Force estimée d'après les ingrédients : ${fo} (≈ ${a} % vol.). ` : ''; })()}Laissée sur —, la force est estimée à l'enregistrement d'après le degré des ingrédients ; elle reste modifiable ensuite.</p></section>
     <section class="sec"><h2>Mood et tags</h2>
       <label class="field" for="rf-tags"><span>Tags, séparés par des virgules</span><input type="text" id="rf-tags" value="${esc(r.tags.join(', '))}" autocomplete="off"></label>
       <div class="chips">${tagsAll.map(t => `<button type="button" class="chip ${r.tags.includes(t) ? 'on' : ''}" data-act="tag-sugg" data-v="${esc(t)}">${esc(t)}</button>`).join('')}</div>
@@ -1855,7 +1858,8 @@ function saveForm() {
   Object.values(newIngs).forEach(({ id, data }) => S.ings[id] = data);
   const tags = normTags(g('rf-tags').value.split(',').map(s => s.trim()).filter(Boolean));
   const flavor = {}; TASTE.forEach(([k]) => flavor[k] = g('uk-' + k).checked ? null : +g('rf-' + k).value);
-  { const fo = autoForce({ ings, method: g('rf-method').value }); if (fo != null) flavor.fo = fo; }
+  // Force non renseignée : estimée d'après les ingrédients (indicative, modifiable ensuite).
+  if (flavor.fo == null) { const fo = autoForce({ ings, method: g('rf-method').value, glass: g('rf-glass').value }); if (fo != null) flavor.fo = fo; }
   const old = sheetState.id && S.recipes.find(r => r.id === sheetState.id);
   const orig = g('rf-origin').value === 'Classique' ? 'Classique' : 'Original', by = orig === 'Original' ? ((sh.querySelector('input[name=rf-by]:checked') || {}).value || 'me') : '';
   const srcTxt = g('rf-author').value.trim();
