@@ -2,7 +2,7 @@
    Les étapes sont rédigées pour Zeste. */
 'use strict';
 
-const DATA_VERSION = 30;
+const DATA_VERSION = 31;
 
 /* Familles du bar, dans l'ordre d'affichage. Les sous-familles s'affichent en volets dépliables. */
 const FAMILIES = [
@@ -77,6 +77,7 @@ const INGREDIENTS = [
   ['chartreuse', 'Chartreuse verte', 'Chartreuse verte', 'Liqueurs', 'Herbes & fleurs', 55],
   ['chartreuse-jaune', 'Chartreuse jaune', 'Chartreuse jaune', 'Liqueurs', 'Herbes & fleurs', 40],
   ['benedictine', 'Bénédictine', 'Bénédictine', 'Liqueurs', 'Herbes & fleurs', 40],
+  ['licor-43', 'Licor 43', 'Licor 43', 'Liqueurs', 'Herbes & fleurs', 31],
   ['galliano', 'Galliano', 'Galliano', 'Liqueurs', 'Herbes & fleurs', 30],
   ['drambuie', 'Drambuie', 'Drambuie', 'Liqueurs', 'Herbes & fleurs', 40],
   ['creme-menthe', 'Crème de menthe verte', 'Crème de menthe', 'Liqueurs', 'Herbes & fleurs', 21],
@@ -129,6 +130,8 @@ const INGREDIENTS = [
   ['sirop-vanille', 'Sirop de vanille', 'Sirop de vanille', 'Sirops & sucres', '', 0],
   ['cordial-sureau', 'Sirop de sureau', 'Sureau', 'Sirops & sucres', '', 0],
   ['sirop-camomille', 'Sirop de camomille', 'Sirop de camomille', 'Sirops & sucres', '', 0],
+  ['sirop-romarin', 'Sirop de romarin', 'Sirop de romarin', 'Sirops & sucres', '', 0],
+  ['sirop-the-noir', 'Sirop de thé noir', 'Sirop de thé noir', 'Sirops & sucres', '', 0],
   ['sirop-menthe', 'Sirop de menthe', 'Sirop de menthe', 'Sirops & sucres', '', 0],
   ['sirop-passion', 'Sirop de fruit de la passion', 'Sirop de fruit de la passion', 'Sirops & sucres', '', 0],
   ['sirop-curcuma', 'Sirop de curcuma', 'Sirop de curcuma', 'Sirops & sucres', '', 0],
@@ -227,6 +230,7 @@ const INGREDIENTS = [
   ['cold-brew', 'Café infusé à froid', 'Café froid', 'Épicerie', '', 0],
   ['cold-brew-concentrate', 'Concentré de café infusé à froid', 'Café froid', 'Épicerie', '', 0],
   ['cafe-soluble', 'Café soluble', 'Café soluble', 'Épicerie', '', 0],
+  ['grains-cafe', 'Grains de café', 'Grains de café', 'Épicerie', '', 0],
   ['lait-riz', 'Lait de riz', 'Lait végétal', 'Épicerie', '', 0],
   ['lait-concentre', 'Lait concentré sucré', 'Lait concentré', 'Épicerie', '', 0],
   ['yaourt', 'Yaourt nature', 'Yaourt', 'Épicerie', '', 0],
@@ -1075,7 +1079,7 @@ RECIPES.push(
 const isZeste = r => r.origin === 'Original' && r.by === 'other' && r.author === 'Zeste';
 
 /* Ingrédients retirés, remplacés par un autre (ancien id : nouvel id) ; appliqué aussi sur l'appareil (upgrade() dans app.js). */
-const ING_RENAMED = { 'rhum-noir': 'rhum-brun', 'blanc-d-oeuf-liquide': 'blanc-oeuf', 'liqueur-de-banane': 'creme-banane' };
+const ING_RENAMED = { 'rhum-noir': 'rhum-brun', 'blanc-d-oeuf-liquide': 'blanc-oeuf', 'liqueur-de-banane': 'creme-banane', 'sirop-de-romarin': 'sirop-romarin', 'sirop-de-the-noir': 'sirop-the-noir', 'grains-de-cafe': 'grains-cafe' };
 
 const RETIRED_IDS = ['potion-soin', 'diabolo-menthe', 'diabolo-grenadine'];
 
@@ -1176,6 +1180,37 @@ RECIPES.push(
     [['gin', 30], ['citron', 15], ['sirop-de-fraise', 15], ['champagne', 0, 'à compléter', 's']],
     ['Shaker le gin, le jus de citron et le sirop avec des glaçons.', 'Filtrer dans une flûte.', 'Compléter avec le champagne et remuer doucement.', 'Exprimer un zeste de citron au-dessus du verre, puis le jeter.', 'Entailler une fraise et la poser sur le bord du verre, queue vers le haut.'])
 );
+
+/* Recettes ajoutées en décembre 2026 : créations de barmans et une création Zeste */
+RECIPES.push(
+  BY(R('roots-and-rituals', 'Roots & Rituals', 'S', 'Coupe', '', '', '', '#FA5700', '41003', 'Apéritif,Rafraîchissant,Fruité,Herbacé,Brunch',
+    [['gin', 30], ['limoncello', 30], ['amaretto', 15], ['sirop-romarin', 15], ['citron', 15], ['cold-brew-concentrate', 7.5, 'ml', { alts: ['expresso'] }]],
+    ['Shaker tous les ingrédients avec des glaçons.', 'Filtrer dans une coupe refroidie.']),
+    'Riley Lavin, Coterie (Charleston, Caroline du Sud)', ''),
+  BY(R('banana-rum-punch', 'Banana Rum Punch', 'S', 'Old fashioned', '', 'Muscade râpée', '', '#FFC21A', '21114', 'Rafraîchissant,Estival,Fruité,Tiki',
+    [['rhum-brun', 30], ['rhum-agricole', 30], ['creme-banane', 15], ['sirop-the-noir', 15], ['citron', 30]],
+    ['Shaker tous les ingrédients avec de la glace pilée.', 'Verser dans un verre old fashioned et compléter de glace pilée.', 'Râper de la muscade sur le dessus.']),
+    'The Educated Barfly', 'https://www.youtube.com/watch?v=LTQ81BF_2Us'),
+  Object.assign(BY(R('boulevardier-abricot', 'Boulevardier Abricot', 'V', 'Coupe', 'mint', '', '', '#8E2A1E', '30315', 'Apéritif,Fruité,Brunch',
+    [['rye', 60], ['benedictine', 15], ['fernet', 15], ['liqueur-abricot', 7.5]],
+    ['Verser tous les ingrédients dans un verre à mélange rempli de glaçons.', 'Remuer 30 secondes.', 'Filtrer dans une coupe refroidie et déposer une feuille de menthe au centre.']),
+    'Truffles On The Rocks', 'https://www.youtube.com/shorts/CSPGRxGFDT4'), { parent: 'boulevardier' }),
+  BY(R('amalfi-coastline', 'Amalfi Coastline', 'S', 'Coupe', 'wheel-orange-dry', '', '', '#FF9A1F', '32002', 'Apéritif,Rafraîchissant,Estival,Pétillant',
+    [['gin', 45, 'ml', { tip: 'Gin au citron' }], ['aperol', 15], ['sirop-passion', 15], ['sirop-sucre', 7.5], ['citron', 30], ['fee-foamer', 3, 'goutte', 's'], ['prosecco', 0, 'à compléter', 's']],
+    ['Shaker tous les ingrédients sauf le prosecco avec des glaçons.', 'Filtrer dans une coupe refroidie.', 'Compléter de prosecco.', 'Déposer une rondelle d’orange (sanguine de préférence) déshydratée sur la mousse.']),
+    'The Educated Barfly', 'https://www.youtube.com/shorts/BlH3zJTviIo'),
+  BY(R('carajillo-old-fashioned', 'Carajillo Old Fashioned', 'V', 'Old fashioned', 'zest-lemon', 'Cannelle râpée', '', '#CC4700', '30105', 'Apéritif,Digestif,Fin de soirée',
+    [['cognac', 30], ['rye', 30], ['licor-43', 7.5], ['liqueur-cafe', 7.5, 'ml', { tip: 'Mr. Black' }], ['angostura', 3, 'trait'], ['grains-cafe', 12, '']],
+    ['Verser tous les ingrédients et les grains de café dans un verre à mélange rempli de glaçons, puis remuer.', 'Filtrer dans un verre old fashioned.', 'Exprimer un zeste de citron au-dessus du verre et le déposer, puis râper un peu de cannelle sur le dessus.'],
+    'La recette originale utilise, à la place de la liqueur de café, un mélange de trois amari infusés au café, hélas difficiles à trouver.'),
+    'Sean O’Connor', ''),
+  Object.assign(R('le-bisous', 'Le bisous', 'S', 'Coupe', '', '', '', '#9A4A1E', '41223', 'Apéritif,Réconfortant,Fruité',
+    [['scotch', 45], ['orgeat', 15], ['kirsch', 15], ['angostura', 2, 'trait'], ['creme-cassis', 10], ['liqueur-peche', 25], ['eau-gazeuse', 0, 'à compléter']],
+    ['Shaker tous les ingrédients sauf l’eau gazeuse avec des glaçons.', 'Filtrer dans une coupe glacée.', 'Compléter d’eau gazeuse.'],
+    'Un trait de thé glacé au fruit de la passion (type Lipton Ice Tea) permet de relever le profil.'),
+    { origin: 'Original', by: 'other', author: 'Zeste' })
+);
+RECIPES.find(r => r.id === 'amalfi-coastline').ings.find(i => i.id === 'fee-foamer').qty2 = 4;
 
 /* Retouches de recettes du catalogue (appliquées après leur définition). */
 const RECIPE_EDITS = {
@@ -1801,6 +1836,7 @@ const PHOTOS = {
   'espresso-martini-erickson': 'photos/espresso-martini-erickson.jpg',
   'espresso-tonic': 'photos/espresso-tonic.jpg',
   'pineapple-espresso-tonic': 'photos/pineapple-espresso-tonic.jpg',
+  'roots-and-rituals': 'photos/roots-and-rituals.jpg',
   'fernandito': 'photos/fernandito.jpg',
   'strawberry-french-75': 'photos/strawberry-french-75.jpg',
   'french-connection': 'photos/french-connection.jpg',
@@ -1896,6 +1932,7 @@ const PHOTO_CREDITS = {
   'espresso-martini-erickson': { by: 'Nellie Adamyan', lic: 'Licence Unsplash', url: 'https://unsplash.com/fr/photos/une-personne-assise-a-une-table-avec-un-verre-E6yxjv-ipBw' },
   'espresso-tonic': { by: 'Max Nayman', lic: 'Licence Unsplash', url: 'https://unsplash.com/fr/photos/bocal-en-verre-transparent-avec-un-liquide-orange-sur-une-table-en-bois-brun-ZLhJiLWg74E' },
   'pineapple-espresso-tonic': { by: 'Zoran Borojevic', lic: 'Licence Unsplash', url: 'https://unsplash.com/fr/photos/verre-a-boire-transparent-avec-de-la-creme-glacee-sur-plaque-en-ceramique-verte-cvgd-jRsalg' },
+  'roots-and-rituals': { by: 'No Revisions', lic: 'Licence Unsplash', url: 'https://unsplash.com/fr/photos/gA81ZTsql68' },
   'fernandito': { by: 'Fachy Marín', lic: 'Licence Unsplash', url: 'https://unsplash.com/fr/photos/un-gobelet-en-plastique-avec-paille-et-bouteilles-posees-au-sol-m_6A9V5WU9s' },
   'strawberry-french-75': { by: 'Stefano Intintoli', lic: 'Licence Unsplash', url: 'https://unsplash.com/fr/photos/un-gros-plan-dun-verre-de-jus-avec-une-fraise-sur-le-bord-iDhtNW9DxiY' },
   'french-connection': { by: 'Pylyp Sukhenko', lic: 'Licence Unsplash', url: 'https://unsplash.com/fr/photos/verre-a-boire-transparent-avec-un-liquide-brun-sur-une-table-en-bois-brun-ibh9J-fIgZU' },
@@ -1968,6 +2005,7 @@ const PHOTO_STATUS = {
   'cuba-libre': 'ok',
   'daiquiri': 'ok',
   'strawberry-daiquiri': 'ok',
+  'roots-and-rituals': 'ok',
   'frozen-daiquiri': 'ok',
   'dark-n-stormy': 'ok',
   'egg-cream': 'ok',
