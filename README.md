@@ -38,7 +38,10 @@ Les appareils qui ont déjà l'appli affichent alors « Une nouvelle version de 
 - Mode admin (Données › Gestion du catalogue) : connexion avec le compte Supabase de l'admin. Le formulaire propose alors
   « Publier dans le catalogue en ligne » (recette, ingrédients créés sur l'appareil, photo et crédit) et la fiche un bouton « Retirer ».
   Une création perso publiée devient un « Cocktail Zeste ». Les droits sont vérifiés par la base (`is_admin()` et règles RLS).
-- Photos envoyées en mode admin : espace de stockage public `photos` de Supabase, au format en croix (800 × 1000) ;
+- Recadrage en mode admin : le cadre reste fixe, la photo se déplace et se zoome (deux doigts, molette ou curseur) et doit couvrir
+  la croix. La colonne portrait peut glisser à gauche ou à droite dans le paysage pour un verre décentré : le décalage est gardé
+  dans la recette (`photoPx`, fraction de la largeur du fichier) et appliqué aux cadres en hauteur (`--px` dans app.css).
+- Photos envoyées en mode admin : espace de stockage public `photos` de Supabase, au format en croix (800 × 600 à 1000) ;
   les photos déjà dans `photos/` restent servies par GitHub Pages. Le service worker garde les photos dans un cache à part
   (`photos-zeste`), conservé d'une version à l'autre.
 - Stockage : IndexedDB, sur l'appareil.
