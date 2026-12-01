@@ -1,7 +1,7 @@
 /* Zeste : logique de l'application. Les données de départ sont dans data.js. */
 'use strict';
 
-const APP_VERSION = '0.47.0';
+const APP_VERSION = '0.48.0';
 const KEY = 'zeste-v1';
 const UNITS = ['ml', 'cl', ['oz', 'oz (→ ml)'], ['cup', 'cup (→ ml)'], 'g', ['', 'sans unité'], 'trait', 'goutte', 'c. de bar', 'c. à café', 'c. à soupe', 'pièce', 'feuille', 'brin', 'quartier', 'tranche', 'pincée', 'à compléter'];
 const PLURAL_UNITS = ['trait', 'goutte', 'pièce', 'feuille', 'brin', 'quartier', 'tranche', 'pincée'];
@@ -33,7 +33,8 @@ const $ = s => document.querySelector(s);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const norm = s => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
 const okColor = c => /^#[0-9a-f]{6}$/i.test(c || '') ? c : '#C9A227';
-const okPhoto = p => typeof p === 'string' && (p.startsWith('data:image/') || /^photos\/[a-z0-9-]+\.(jpe?g|png|webp)$/.test(p)) ? p : '';
+// Photo valable : prise sur l'appareil (data:), du dossier photos/ du site, ou envoyée dans le stockage Supabase (mode admin).
+const okPhoto = p => typeof p === 'string' && (p.startsWith('data:image/') || /^photos\/[a-z0-9-]+\.(jpe?g|png|webp)$/.test(p) || /^https:\/\/wrmmhvtteqqrawtqviaq\.supabase\.co\/storage\/v1\/object\/public\/photos\/[A-Za-z0-9._-]+\.(jpe?g|png|webp)$/.test(p)) ? p : '';
 const fr = n => { const r = Math.round(n * 100) / 100; return String(r).replace('.', ','); };
 const plural = (n, w) => n > 1 ? w + 's' : w;
 const opts = (arr, sel) => arr.map(v => Array.isArray(v) ? `<option value="${esc(v[0])}"${v[0] === sel ? ' selected' : ''}>${esc(v[1])}</option>` : `<option value="${esc(v)}"${v === sel ? ' selected' : ''}>${esc(v)}</option>`).join('');
@@ -222,7 +223,7 @@ window.addEventListener('pagehide', () => { if (saveT) flushSave(); });
    La clé « publishable » est publique par nature : elle ne donne que les droits accordés par les règles de la base. */
 const SB = { url: 'https://wrmmhvtteqqrawtqviaq.supabase.co', key: 'sb_publishable__6ibx6J7Ay9FBJLO-ScceA_fYMK97yh' };
 const CAT_TABLES = ['ingredients', 'recipes', 'collections', 'preps'];
-let CAT_STAMP = '', CAT_AT = 0, catChecking = null, catCheckedAt = 0;
+let CAT_STAMP = '', CAT_AT = 0, CAT_ROWS = null, catChecking = null, catCheckedAt = 0;
 /* Collections calculées (« Sans shaker », « Cocktails Zeste ») : leur filtre est du code, qui ne se range pas dans la base.
    Il reste défini dans data.js et est rattaché à la collection du même id. */
 const COLL_FILTERS = Object.fromEntries(COLLECTIONS.filter(c => typeof c.filter === 'function').map(c => [c.id, c.filter]));
@@ -259,10 +260,10 @@ function applyCatalog(c) {
   COLLECTIONS.splice(0, COLLECTIONS.length, ...rows('collections').filter(x => !x.retired).map(x => { const o = { ...(x.data || {}), id: x.id }; if (COLL_FILTERS[x.id]) o.filter = COLL_FILTERS[x.id]; return o; }));
   PREPS.splice(0, PREPS.length, ...rows('preps').filter(x => !x.retired).map(x => ({ ...(x.data || {}), id: x.id, src: 'builtin' })));
   Object.keys(PHOTOS).forEach(k => delete PHOTOS[k]);
-  RECIPES.forEach(r => { if (typeof r.photo === 'string' && r.photo.startsWith('photos/')) PHOTOS[r.id] = r.photo; });
+  RECIPES.forEach(r => { if (typeof r.photo === 'string' && (r.photo.startsWith('photos/') || r.photo.startsWith(SB.url + '/storage/'))) PHOTOS[r.id] = r.photo; });
   if (PUBLIC_RELEASE) RECIPES.forEach(r => { if (r.photo && photoState(r.id) !== 'ok') { r.photo = ''; delete r.photoCredit; } });
   BUILTIN.clear(); RECIPES.forEach(r => BUILTIN.set(r.id, r));
-  CAT_STAMP = c.stamp; CAT_AT = c.at || 0;
+  CAT_STAMP = c.stamp; CAT_AT = c.at || 0; CAT_ROWS = c;
 }
 /* Au démarrage, avant de charger les données de l'appareil : dernier catalogue reçu. */
 async function loadCachedCatalog() {
@@ -292,6 +293,114 @@ function refreshCatalog(manual) {
   return catChecking;
 }
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && S && Date.now() - catCheckedAt > 10 * 60 * 1000) refreshCatalog(); });
+
+/* ---------- mode admin : publier dans le catalogue en ligne ----------
+   Connexion avec le compte Supabase de l'admin (e-mail et mot de passe). La session reste sur l'appareil (IndexedDB, clé 'admin').
+   Les droits sont vérifiés par la base (fonction is_admin et règles RLS) : l'appli ne fait qu'afficher les commandes. */
+const SB_PHOTO = SB.url + '/storage/v1/object/public/photos/';
+const ADMIN = { s: null, ok: false };
+async function adminLoad() {
+  try { IDB.db = IDB.db || await idbOpen(); const s = await idbGet('admin'); if (s && s.refresh_token) { ADMIN.s = s; ADMIN.ok = !!s.admin; } } catch (e) { }
+}
+async function adminSetSession(s) { ADMIN.s = s; ADMIN.ok = !!(s && s.admin); try { await idbSet('admin', s); } catch (e) { } }
+async function authPost(path, body, token) {
+  const res = await fetch(`${SB.url}/auth/v1/${path}`, { method: 'POST', headers: { apikey: SB.key, 'Content-Type': 'application/json', ...(token ? { Authorization: 'Bearer ' + token } : {}) }, body: JSON.stringify(body || {}) });
+  const j = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(j.error_description || j.msg || j.message || 'erreur ' + res.status);
+  return j;
+}
+const sessionOf = (j, email, admin) => ({ access_token: j.access_token, refresh_token: j.refresh_token, expires_at: j.expires_at || Math.floor(Date.now() / 1000) + (j.expires_in || 3600), email: (j.user && j.user.email) || email, admin: !!admin });
+async function adminToken() {
+  const s = ADMIN.s; if (!s) throw new Error('mode admin non connecté');
+  if (s.expires_at - 60 > Date.now() / 1000) return s.access_token;
+  try { await adminSetSession(sessionOf(await authPost('token?grant_type=refresh_token', { refresh_token: s.refresh_token }), s.email, s.admin)); }
+  catch (e) { await adminSetSession(null); throw new Error('session admin expirée, se reconnecter dans Données'); }
+  return ADMIN.s.access_token;
+}
+async function sbAuthed(path, opts) {
+  const tok = await adminToken(), o = opts || {};
+  const res = await fetch(`${SB.url}/${path}`, { ...o, headers: { apikey: SB.key, Authorization: 'Bearer ' + tok, ...(o.headers || {}) } });
+  if (!res.ok) { let m = ''; try { const j = await res.json(); m = j.message || j.error || ''; } catch (e) { } throw new Error(m || 'erreur ' + res.status); }
+  return res;
+}
+async function adminLogin(email, password) {
+  await adminSetSession(sessionOf(await authPost('token?grant_type=password', { email, password }), email, false));
+  const ok = (await (await sbAuthed('rest/v1/rpc/is_admin', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' })).json()) === true;
+  await adminSetSession({ ...ADMIN.s, admin: ok });
+  return ok;
+}
+async function adminLogout() { const s = ADMIN.s; await adminSetSession(null); if (s) authPost('logout', {}, s.access_token).catch(() => { }); }
+const slugId = s => norm(s).replace(/&/g, ' and ').replace(/['’]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'recette';
+const maxPos = tb => Math.max(-1, ...((CAT_ROWS && CAT_ROWS[tb]) || []).map(r => +r.position).filter(Number.isFinite), tb === 'recipes' ? RECIPES.length - 1 : -1);
+async function uploadPhoto(dataUrl, id) {
+  const blob = await (await fetch(dataUrl)).blob(), path = `${id}-${Date.now().toString(36)}.jpg`;
+  await sbAuthed(`storage/v1/object/photos/${path}`, { method: 'POST', headers: { 'Content-Type': 'image/jpeg', 'cache-control': 'max-age=31536000', 'x-upsert': 'true' }, body: blob });
+  return SB_PHOTO + path;
+}
+/* Publie une recette (et les ingrédients créés sur l'appareil qu'elle utilise). Renvoie son id dans le catalogue.
+   Une création perso devient un « Cocktail Zeste » ; une nouvelle recette reçoit un id lisible tiré de son nom. */
+async function publishRecipe(rec, o) {
+  if (!ADMIN.ok) throw new Error('mode admin non connecté');
+  const isNew = !BUILTIN.has(rec.id), taken = new Set([...BUILTIN.keys(), ...((CAT_ROWS && CAT_ROWS.recipes) || []).map(r => r.id)]);
+  let id = rec.id;
+  if (isNew) { const b = slugId(rec.name); id = b; for (let k = 2; taken.has(id); k++) id = b + '-' + k; }
+  const known = new Set(INGREDIENTS.map(i => i[0]));
+  const need = [...new Set(rec.ings.flatMap(i => [i.id, ...(i.alts || [])]))].filter(x => !known.has(x) && S.ings[x]);
+  if (need.length) {
+    let pos = maxPos('ingredients');
+    await sbAuthed('rest/v1/ingredients?on_conflict=id', { method: 'POST', headers: { 'Content-Type': 'application/json', Prefer: 'resolution=merge-duplicates' },
+      body: JSON.stringify(need.map(x => { const i = S.ings[x]; return { id: x, name: i.name, base: i.cat || i.name, family: i.fam || 'Mes ingrédients', subfamily: i.sub || '', abv: +i.abv || 0, position: ++pos, retired: false }; })) });
+  }
+  let photo = rec.photo || '';
+  if (photo.startsWith('data:')) photo = await uploadPhoto(photo, id);
+  const data = clone(rec); ['id', 'name', 'edited', 'created'].forEach(k => delete data[k]);
+  data.src = 'builtin'; data.photo = photo;
+  if (data.origin === 'Original' && data.by === 'me') { data.by = 'other'; data.author = 'Zeste'; }
+  if (photo && o.credit && o.credit.by) data.photoCredit = o.credit; else delete data.photoCredit;
+  if (photo && o.status) data.photoStatus = o.status; else delete data.photoStatus;
+  const row = { id, name: rec.name, data, retired: false }; if (isNew) row.position = maxPos('recipes') + 1;
+  await sbAuthed('rest/v1/recipes?on_conflict=id', { method: 'POST', headers: { 'Content-Type': 'application/json', Prefer: 'resolution=merge-duplicates' }, body: JSON.stringify([row]) });
+  return id;
+}
+function publishAfterSave(rec, o) {
+  toast('Publication dans le catalogue en ligne…');
+  const oldId = rec.id;
+  (async () => {
+    try {
+      const id = await publishRecipe(rec, o);
+      if (id !== oldId) renameRecipe(S, oldId, id);
+      const loc = S.recipes.find(x => x.id === id); if (loc) { loc.src = 'builtin'; loc.edited = false; }
+      save(); await refreshCatalog();
+      if (sheetState && sheetState.type !== 'form' && (sheetState.id === oldId || sheetState.id === id)) { restoring = true; openDetail(id, true); restoring = false; } else if (!sheetState) render();
+      toast('Publiée dans le catalogue en ligne');
+    } catch (e) { toast('Publication impossible (' + e.message + '). La recette reste enregistrée sur cet appareil.'); }
+  })();
+}
+async function retireRecipe(id) {
+  await sbAuthed(`rest/v1/recipes?id=eq.${encodeURIComponent(id)}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ retired: true }) });
+  await refreshCatalog();
+}
+function adminPanel() {
+  if (ADMIN.ok) return `<section class="panel"><h2>Mode admin</h2><p>Connecté : <b>${esc(ADMIN.s.email)}</b>. Les recettes enregistrées peuvent être publiées dans le catalogue en ligne (case « Publier » du formulaire), ou retirées depuis leur fiche.</p><button type="button" class="btn small" data-act="admin-logout">Se déconnecter</button></section>`;
+  return `<section class="panel"><details class="admin-box"${ADMIN.s || UI.adminEmail != null ? ' open' : ''}><summary>Gestion du catalogue</summary>
+    ${ADMIN.s ? `<p class="warn">Le compte ${esc(ADMIN.s.email)} n'a pas les droits d'admin.</p>` : ''}
+    <div class="form"><label class="field" for="ad-email"><span>E-mail</span><input type="email" id="ad-email" autocomplete="username" value="${esc(UI.adminEmail || '')}"></label>
+    <label class="field" for="ad-pass"><span>Mot de passe</span><input type="password" id="ad-pass" autocomplete="current-password"></label>
+    <div><button type="button" class="btn small primary" data-act="admin-login">Se connecter</button></div></div>
+    <p class="hint">Réservé à la gestion du catalogue de Zeste.</p></details></section>`;
+}
+function pubSection(r, old) {
+  if (!ADMIN.ok) return '';
+  const c = r.photoCredit || {}, st = PHOTO_STATUS[r.id] || '', on = !!(old && old.src === 'builtin');
+  return `<section class="sec admin-pub"><h2>Catalogue en ligne</h2>
+    <label class="chk-line" for="rf-pub"><input type="checkbox" id="rf-pub"${on ? ' checked' : ''}> Publier dans le catalogue en ligne</label>
+    <p class="hint">Visible sur tous les appareils à leur prochaine ouverture. Une création perso est publiée comme « Cocktail Zeste ».</p>
+    <div class="pub-credit"><label class="field" for="rf-pc-by"><span>Photo : auteur (vide pour une photo Zeste)</span><input type="text" id="rf-pc-by" value="${esc(c.by || '')}" autocomplete="off"></label>
+    <label class="field" for="rf-pc-lic"><span>Licence</span><input type="text" id="rf-pc-lic" value="${esc(c.lic || '')}" placeholder="ex. Licence Unsplash" autocomplete="off"></label>
+    <label class="field" for="rf-pc-url"><span>Lien vers la photo d'origine</span><input type="url" id="rf-pc-url" value="${esc(c.url || '')}" placeholder="https://…" autocomplete="off"></label>
+    <label class="field" for="rf-pc-st"><span>Statut de la photo</span><select id="rf-pc-st">${opts([['ok', 'Utilisable publiquement'], ['test', 'Essais seulement'], ['', 'À vérifier']], st || 'ok')}</select></label></div>
+  </section>`;
+}
 
 /* ---------- appli installable et mises à jour ---------- */
 let deferredInstall = null, swReg = null;
@@ -1185,6 +1294,7 @@ function renderData(m) {
     ${storageOK ? '' : `<p class="warn">Ce navigateur bloque l'enregistrement : les modifications seront perdues à la fermeture. Penser à télécharger une sauvegarde ci-dessous.</p>`}
   </section>
   <section class="panel"><h2>Appli</h2>${installBlock()}<p class="hint">Version ${APP_VERSION} · ${S.recipes.length} recettes, ${Object.keys(S.ings).length} ingrédients</p><p class="hint">Catalogue : ${CAT_STAMP ? `en ligne, reçu le ${new Date(CAT_AT).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' })}` : 'copie intégrée à l\'appli'}. <button type="button" class="btn small" data-act="cat-refresh">Vérifier les nouveautés</button></p></section>
+  ${adminPanel()}
   <section class="panel"><h2>À propos</h2><p class="hint">Sources des recettes, crédits des photos, polices et mentions.</p><div class="row-btns"><button class="btn small" data-act="view" data-v="about">Crédits et mentions</button></div></section>
   ${photoReviewPanel()}
   <section class="panel"><h2>Sauvegarder</h2>
@@ -1433,7 +1543,7 @@ function openDetail(id, keep, back) {
     return `<li><span class="dot ${s.st === 'ok' ? '' : s.st}" aria-label="${{ ok: 'Dans le bar', sub: 'Substitut disponible', home: 'À faire maison', miss: 'Manquant', opt: 'Facultatif, absent' }[s.st]}"></span><span class="q">${esc(fmtQty(row, kServ))}</span><span class="nm"><button class="ing-link" data-act="ing-info" data-id="${esc(row.id)}" title="Voir la fiche de cet ingrédient">${esc(ingName(row.id))}</button>${row.opt ? OPT_TAG : ''}${row.tip ? `<small class="tip">Conseil : ${esc(row.tip)}</small>` : ''}${info.length ? `<small>${info.join(' · ')}</small>` : ''}</span></li>`;
   }).join('');
   sh.innerHTML = `
-  <div class="sheet-bar"><div class="sheet-bar-in"><button class="btn ghost" data-act="back">‹ ${back ? 'Collection' : 'Retour'}</button><span class="grow"></span><button class="btn small" data-act="share" data-id="${esc(r.id)}" aria-label="Partager" title="Partager">${SHARE_ICON}</button><button class="btn small" data-act="edit" data-id="${esc(r.id)}">Modifier</button>${mine ? `<button class="btn small ghost danger" data-act="del" data-id="${esc(r.id)}">${del ? 'Confirmer' : 'Supprimer'}</button>` : ''}</div></div>
+  <div class="sheet-bar"><div class="sheet-bar-in"><button class="btn ghost" data-act="back">‹ ${back ? 'Collection' : 'Retour'}</button><span class="grow"></span><button class="btn small" data-act="share" data-id="${esc(r.id)}" aria-label="Partager" title="Partager">${SHARE_ICON}</button><button class="btn small" data-act="edit" data-id="${esc(r.id)}">Modifier</button>${ADMIN.ok && isShared(r) ? `<button class="btn small ghost danger" data-act="retire" data-id="${esc(r.id)}">${UI.confirm === 'retire:' + r.id ? 'Confirmer le retrait' : 'Retirer'}</button>` : ''}${mine ? `<button class="btn small ghost danger" data-act="del" data-id="${esc(r.id)}">${del ? 'Confirmer' : 'Supprimer'}</button>` : ''}</div></div>
   <div class="sheet-body"><article class="inner wide detail" style="--c:${okColor(r.color)}">
     <div class="d-left cols dz">
       <div class="d-hero dhero o1">${visual(r)}</div>${creditHTML(r)}
@@ -1499,7 +1609,7 @@ function mixHex(a, b, t) {
   const p = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16)), x = p(a), y = p(b);
   return '#' + x.map((v, i) => Math.round(v * t + y[i] * (1 - t)).toString(16).padStart(2, '0')).join('');
 }
-function loadImg(src) { return new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = src; }); }
+function loadImg(src) { return new Promise((res, rej) => { const i = new Image(); if (/^https?:/.test(src)) i.crossOrigin = 'anonymous'; i.onload = () => res(i); i.onerror = rej; i.src = src; }); }
 function rrect(ctx, x, y, w, h, r) { ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r); ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath(); }
 function fitText(ctx, t, max) { if (ctx.measureText(t).width <= max) return t; while (t.length > 1 && ctx.measureText(t + '…').width > max) t = t.slice(0, -1).trimEnd(); return t + '…'; }
 function wrapText(ctx, t, max) {
@@ -1763,6 +1873,7 @@ function openForm(id, variantOf, keep) {
       <label class="field" for="rf-steps"><span>Une étape par ligne</span><textarea id="rf-steps" rows="5">${esc(r.steps.join('\n'))}</textarea></label>
       <label class="field" for="rf-note"><span>Notes (une par ligne)</span><textarea id="rf-note" rows="3" placeholder="Variantes, astuces, origine de l'idée…">${esc(r.note)}</textarea></label>
     </section>
+    ${pubSection(r, id ? S.recipes.find(x => x.id === id) : null)}
     <p class="err" id="rf-err" hidden></p>
     <div><button type="button" class="btn primary" data-act="form-save">Enregistrer la recette</button></div>
     </div>
@@ -1810,26 +1921,92 @@ function closePick() { $('#pick').hidden = true; unlockScroll(); const b = PICK.
 
 /* ---------- photo : recadrage 4:3 et glisser-déposer ---------- */
 const CROP = {};
+/* Recadrage. Sans mode admin : la photo glisse sous un cadre 4:3 (800 × 600).
+   Mode admin, format « en croix » des photos du catalogue (voir README), en deux temps :
+   1. « Cadrer » : déplacer et zoomer la photo entière pour voir la zone utile ;
+   2. « Placer la croix » : déplacer la croix (bande paysage 4:3 et colonne portrait 3:4, même centre) sur le verre,
+      régler sa taille et la hauteur du portrait. Ce qui dépasse de la photo est rempli d'une couleur unie. */
 function openCrop(src) {
   const img = new Image();
   img.onload = () => {
+    CROP.cross = ADMIN.ok; CROP.mode = 'photo';
+    const f = $('#crop-frame'); f.classList.toggle('cross', CROP.cross); $('#crop-tools').hidden = !CROP.cross;
+    $('#crop-hint').textContent = CROP.cross ? '' : 'Faire glisser la photo pour choisir le cadrage. Elle sera enregistrée au format 4:3.';
+    $('#crop-zoom').max = CROP.cross ? 6 : 3;
     CROP.img = img; CROP.zoom = 1; $('#crop-zoom').value = 1; $('#crop-img').src = src; $('#crop').hidden = false; lockScroll();
-    requestAnimationFrame(() => { const f = $('#crop-frame'); CROP.W = f.clientWidth; CROP.H = f.clientHeight; CROP.s0 = Math.max(CROP.W / img.naturalWidth, CROP.H / img.naturalHeight); CROP.s = CROP.s0; CROP.x = (CROP.W - img.naturalWidth * CROP.s) / 2; CROP.y = (CROP.H - img.naturalHeight * CROP.s) / 2; drawCrop(); });
+    requestAnimationFrame(() => {
+      CROP.W = f.clientWidth; CROP.H = f.clientHeight;
+      const iw = img.naturalWidth, ih = img.naturalHeight;
+      // Croix : photo entière visible ; sinon le cadre est rempli.
+      CROP.s0 = CROP.cross ? Math.min(CROP.W / iw, CROP.H / ih) : Math.max(CROP.W / iw, CROP.H / ih); CROP.s = CROP.s0;
+      CROP.x = (CROP.W - iw * CROP.s) / 2; CROP.y = (CROP.H - ih * CROP.s) / 2;
+      if (CROP.cross) { CROP.c = { x: iw / 2, y: ih / 2, w: Math.min(iw, ih / 1.25) * .9, hr: 1.25 }; CROP.cw0 = CROP.c.w; $('#crop-cw').value = 1; $('#crop-ch').value = 1000; setCropMode('photo'); }
+      drawCrop();
+    });
   };
   img.onerror = () => toast('Image illisible. Formats conseillés : JPEG ou PNG.');
   img.src = src;
 }
+function setCropMode(m) {
+  CROP.mode = m;
+  document.querySelectorAll('#crop-steps button').forEach(b => { const on = b.dataset.v === m; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
+  $('#crop-zoom-row').hidden = false; $('#crop-cross-rows').hidden = m !== 'cross';
+  $('#crop-hint').textContent = m === 'photo' ? 'Faire glisser et zoomer pour cadrer la zone utile de la photo, puis passer à « Placer la croix ».'
+    : 'Faire glisser la croix pour centrer le verre : le haut du verre (bord, garniture) doit rester dans la bande. Ce qui dépasse de la photo sera rempli d\'une couleur unie.';
+  drawCrop();
+}
+/* Géométrie de la croix, en pixels de la photo : bande paysage (w × 0,75 w) et colonne portrait (0,75 hp × hp), hp = hr × w. */
+function crossGeo(c) { const hp = c.hr * c.w; return { x0: c.x - c.w / 2, x1: c.x + c.w / 2, y0: c.y - .375 * c.w, y1: c.y + .375 * c.w, cl: c.x - .375 * hp, cr: c.x + .375 * hp, top: c.y - hp / 2, bot: c.y + hp / 2 }; }
 function drawCrop() {
   const i = CROP.img; if (!i) return; const w = i.naturalWidth * CROP.s, h = i.naturalHeight * CROP.s;
-  CROP.x = Math.min(0, Math.max(CROP.W - w, CROP.x)); CROP.y = Math.min(0, Math.max(CROP.H - h, CROP.y));
+  if (CROP.cross) {
+    // Photo plus petite que le cadre : centrée ; plus grande : ne quitte pas le cadre.
+    CROP.x = w <= CROP.W ? (CROP.W - w) / 2 : Math.min(0, Math.max(CROP.W - w, CROP.x));
+    CROP.y = h <= CROP.H ? (CROP.H - h) / 2 : Math.min(0, Math.max(CROP.H - h, CROP.y));
+  } else { CROP.x = Math.min(0, Math.max(CROP.W - w, CROP.x)); CROP.y = Math.min(0, Math.max(CROP.H - h, CROP.y)); }
   const el = $('#crop-img'); el.style.width = w + 'px'; el.style.height = h + 'px'; el.style.transform = `translate(${CROP.x}px,${CROP.y}px)`;
+  const ov = $('#crop-ov'); if (!ov) return;
+  if (!CROP.cross || !CROP.c) { ov.innerHTML = ''; return; }
+  const g = crossGeo(CROP.c), X = v => (CROP.x + v * CROP.s).toFixed(1), Y = v => (CROP.y + v * CROP.s).toFixed(1);
+  const poly = [[g.cl, g.top], [g.cr, g.top], [g.cr, g.y0], [g.x1, g.y0], [g.x1, g.y1], [g.cr, g.y1], [g.cr, g.bot], [g.cl, g.bot], [g.cl, g.y1], [g.x0, g.y1], [g.x0, g.y0], [g.cl, g.y0]].map(([a, b]) => `${X(a)},${Y(b)}`).join(' L');
+  const act = CROP.mode === 'cross';
+  ov.setAttribute('viewBox', `0 0 ${CROP.W} ${CROP.H}`);
+  /* Hors de la croix : assombri (non gardé). Colonne portrait : trait blanc plein ; bande paysage : pointillés jaunes. */
+  const pw = (.75 * CROP.c.hr * CROP.c.w * CROP.s).toFixed(1), ph = (CROP.c.hr * CROP.c.w * CROP.s).toFixed(1), lw = (CROP.c.w * CROP.s).toFixed(1), lh = (.75 * CROP.c.w * CROP.s).toFixed(1), sw = act ? 2 : 1.2;
+  const lab = (x, y, txt, col) => `<text x="${x}" y="${y}" font-size="11" font-weight="600" fill="${col}" style="paint-order:stroke" stroke="rgb(0 0 0 / .6)" stroke-width="3">${txt}</text>`;
+  ov.innerHTML = `<path d="M0,0H${CROP.W}V${CROP.H}H0Z M${poly}Z" fill="rgb(0 0 0 / ${act ? .55 : .35})" fill-rule="evenodd"/>
+    <rect x="${X(g.cl)}" y="${Y(g.top)}" width="${pw}" height="${ph}" fill="none" stroke="#fff" stroke-width="${sw}"/>
+    <rect x="${X(g.x0)}" y="${Y(g.y0)}" width="${lw}" height="${lh}" fill="none" stroke="#FFC21A" stroke-width="${sw}" stroke-dasharray="6 4"/>
+    ${act ? lab(+X(g.cl) + 5, +Y(g.top) + 14, 'Portrait', '#fff') + lab(+X(g.x0) + 5, +Y(g.y0) + 14, 'Paysage', '#FFC21A') : ''}`;
 }
 function zoomCrop(z) { if (!CROP.img) return; const cx = (CROP.W / 2 - CROP.x) / CROP.s, cy = (CROP.H / 2 - CROP.y) / CROP.s; CROP.zoom = z; CROP.s = CROP.s0 * z; CROP.x = CROP.W / 2 - cx * CROP.s; CROP.y = CROP.H / 2 - cy * CROP.s; drawCrop(); }
-function closeCrop() { $('#crop').hidden = true; $('#crop-img').removeAttribute('src'); CROP.img = null; CROP.drag = null; unlockScroll(); }
+function closeCrop() { $('#crop').hidden = true; $('#crop-img').removeAttribute('src'); CROP.img = null; CROP.drag = null; CROP.c = null; const ov = $('#crop-ov'); if (ov) ov.innerHTML = ''; unlockScroll(); }
 function finishCrop() {
-  if (!CROP.img) return; const c = document.createElement('canvas'); c.width = 800; c.height = 600;
-  c.getContext('2d').drawImage(CROP.img, -CROP.x / CROP.s, -CROP.y / CROP.s, CROP.W / CROP.s, CROP.H / CROP.s, 0, 0, 800, 600);
-  sheetState.photo = c.toDataURL('image/jpeg', .8); closeCrop(); updatePrev();
+  if (!CROP.img) return; const c = document.createElement('canvas'), ctx = c.getContext('2d');
+  if (!CROP.cross) {
+    c.width = 800; c.height = 600;
+    ctx.drawImage(CROP.img, -CROP.x / CROP.s, -CROP.y / CROP.s, CROP.W / CROP.s, CROP.H / CROP.s, 0, 0, 800, 600);
+  } else {
+    const img = CROP.img, iw = img.naturalWidth, ih = img.naturalHeight, cr = CROP.c, H = Math.round(800 * cr.hr), k = 800 / cr.w;
+    const sx = cr.x - cr.w / 2, sy = cr.y - H / k / 2;
+    c.width = 800; c.height = H;
+    // Fond : couleur moyenne des bords de la photo (visible seulement là où la croix dépasse de la photo).
+    const t = document.createElement('canvas'); t.width = 40; t.height = 40; const tc = t.getContext('2d'); tc.drawImage(img, 0, 0, 40, 40);
+    const avg = d => { let r = 0, g = 0, b = 0, n = 0; for (let i = 0; i < d.length; i += 4) { r += d[i]; g += d[i + 1]; b += d[i + 2]; n++; } return `rgb(${Math.round(r / n)},${Math.round(g / n)},${Math.round(b / n)})`; };
+    const edge = [...tc.getImageData(0, 0, 40, 2).data, ...tc.getImageData(0, 38, 40, 2).data, ...tc.getImageData(0, 0, 2, 40).data, ...tc.getImageData(38, 0, 2, 40).data];
+    ctx.fillStyle = avg(edge); ctx.fillRect(0, 0, 800, H);
+    // Partie de la photo couverte par le cadre (intersection calculée, pour tous les navigateurs).
+    const ax = Math.max(0, sx), ay = Math.max(0, sy), bx = Math.min(iw, sx + cr.w), by = Math.min(ih, sy + H / k);
+    if (bx > ax && by > ay) ctx.drawImage(img, ax, ay, bx - ax, by - ay, (ax - sx) * k, (ay - sy) * k, (bx - ax) * k, (by - ay) * k);
+    // Les quatre coins ne servent à aucun cadrage : couleur unie (moyenne des coins), qui ne pèse presque rien.
+    const cw = (800 - .75 * H) / 2, bh = (H - 600) / 2;
+    if (cw >= 1 && bh >= 1) {
+      const corners = [[0, 0], [800 - cw, 0], [0, H - bh], [800 - cw, H - bh]], px = [];
+      corners.forEach(([x, y]) => px.push(...ctx.getImageData(Math.floor(x), Math.floor(y), Math.ceil(cw), Math.ceil(bh)).data));
+      ctx.fillStyle = avg(px); corners.forEach(([x, y]) => ctx.fillRect(x, y, cw, bh));
+    }
+  }
+  sheetState.photo = c.toDataURL('image/jpeg', .82); closeCrop(); updatePrev();
 }
 function readImageFile(f) {
   if (!f || !/^image\//.test(f.type)) { toast("Ce fichier n'est pas une image."); return; }
@@ -1837,10 +2014,15 @@ function readImageFile(f) {
 }
 (() => {
   const fr = document.getElementById('crop-frame');
-  fr.addEventListener('pointerdown', e => { if (!CROP.img) return; fr.setPointerCapture(e.pointerId); CROP.drag = { px: e.clientX, py: e.clientY, x: CROP.x, y: CROP.y }; });
-  fr.addEventListener('pointermove', e => { if (!CROP.drag) return; CROP.x = CROP.drag.x + e.clientX - CROP.drag.px; CROP.y = CROP.drag.y + e.clientY - CROP.drag.py; drawCrop(); });
+  fr.addEventListener('pointerdown', e => { if (!CROP.img) return; fr.setPointerCapture(e.pointerId); CROP.drag = { px: e.clientX, py: e.clientY, x: CROP.x, y: CROP.y, cx: CROP.c && CROP.c.x, cy: CROP.c && CROP.c.y }; });
+  fr.addEventListener('pointermove', e => {
+    if (!CROP.drag) return; const dx = e.clientX - CROP.drag.px, dy = e.clientY - CROP.drag.py;
+    if (CROP.cross && CROP.mode === 'cross') { CROP.c.x = CROP.drag.cx + dx / CROP.s; CROP.c.y = CROP.drag.cy + dy / CROP.s; }
+    else { CROP.x = CROP.drag.x + dx; CROP.y = CROP.drag.y + dy; }
+    drawCrop();
+  });
   ['pointerup', 'pointercancel'].forEach(t => fr.addEventListener(t, () => CROP.drag = null));
-  fr.addEventListener('wheel', e => { if (!CROP.img) return; e.preventDefault(); const z = Math.min(3, Math.max(1, CROP.zoom * (e.deltaY < 0 ? 1.08 : 1 / 1.08))); $('#crop-zoom').value = z; zoomCrop(z); }, { passive: false });
+  fr.addEventListener('wheel', e => { if (!CROP.img) return; e.preventDefault(); const z = Math.min(+$('#crop-zoom').max, Math.max(1, CROP.zoom * (e.deltaY < 0 ? 1.08 : 1 / 1.08))); $('#crop-zoom').value = z; zoomCrop(z); }, { passive: false });
   const hasFiles = e => e.dataTransfer && [...e.dataTransfer.types].includes('Files');
   const formOpen = () => sheetState && sheetState.type === 'form';
   let depth = 0;
@@ -1954,8 +2136,10 @@ function saveForm() {
   if (old && old.photo !== rec.photo) delete rec.photoCredit; // le crédit appartient à l'ancienne photo
   if (old && old.src === 'builtin') { rec.src = 'builtin'; rec.edited = true; }
   if (old) S.recipes[S.recipes.indexOf(old)] = rec; else S.recipes.push(rec);
+  const pub = ADMIN.ok && g('rf-pub') && g('rf-pub').checked ? { credit: g('rf-pc-by').value.trim() ? { by: g('rf-pc-by').value.trim(), lic: g('rf-pc-lic').value.trim(), url: g('rf-pc-url').value.trim() } : null, status: g('rf-pc-st').value } : null;
   save(); toast(old ? 'Recette mise à jour' : 'Recette ajoutée au catalogue');
   if (old) history.back(); else { render(); restoring = true; openDetail(rec.id); restoring = false; replaceNav(); }
+  if (pub) publishAfterSave(rec, pub);
 }
 
 /* ---------- nouvelle liste créée depuis une fiche recette ---------- */
@@ -1974,7 +2158,7 @@ document.addEventListener('click', async e => {
   if (e.target.id === 'share') { closeShare(); return; }
   const b = e.target.closest('[data-act]'); if (!b) return;
   const a = b.dataset.act, id = b.dataset.id;
-  if (!['del', 'del-list', 'import', 'reset', 'coll-del', 'prep-del', 'shop-clear'].includes(a)) UI.confirm = null;
+  if (!['del', 'del-list', 'import', 'reset', 'coll-del', 'prep-del', 'shop-clear', 'retire'].includes(a)) UI.confirm = null;
   switch (a) {
     case 'view': navView(b.dataset.v); break;
     case 'new': openForm(null); break;
@@ -2085,6 +2269,7 @@ document.addEventListener('click', async e => {
     case 'photo-crop': if (sheetState && sheetState.photo) openCrop(sheetState.photo); break;
     case 'photo-del': sheetState.photo = ''; $('#rf-photo').value = ''; updatePrev(); break;
     case 'crop-ok': finishCrop(); break;
+    case 'crop-mode': setCropMode(b.dataset.v); break;
     case 'crop-cancel': closeCrop(); break;
     case 'share': openShare(id); break;
     case 'share-img': shareImg(); break;
@@ -2099,6 +2284,20 @@ document.addEventListener('click', async e => {
     case 'pick-garn': $('#rf-gcut').value = b.dataset.v; pickIn(b.parentElement, b, '.gt'); $('#gfruits').hidden = !CUT_KEYS.includes(b.dataset.v); updatePrev(); break;
     case 'taste-set': { const k = b.dataset.k, val = b.dataset.v; $('#uk-' + k).checked = val === ''; if (val !== '') $('#rf-' + k).value = val;
       b.parentElement.querySelectorAll('.tsg').forEach(x => { const on = x === b; x.classList.toggle('on', on); x.setAttribute('aria-pressed', on); }); break; }
+    case 'retire':
+      if (UI.confirm === 'retire:' + id) {
+        UI.confirm = null; toast('Retrait du catalogue en ligne…');
+        try { await retireRecipe(id); toast('Recette retirée du catalogue en ligne'); closeSheet(); } catch (err) { toast('Retrait impossible (' + err.message + ')'); openDetail(id, true); }
+      } else { UI.confirm = 'retire:' + id; openDetail(id, true); }
+      break;
+    case 'admin-login': {
+      const em = ($('#ad-email') || {}).value || '', pw = ($('#ad-pass') || {}).value || '';
+      UI.adminEmail = em.trim();
+      if (!em.trim() || !pw) { toast('Indiquer l\'e-mail et le mot de passe'); break; }
+      try { const ok = await adminLogin(em.trim(), pw); toast(ok ? 'Mode admin activé' : 'Ce compte n\'a pas les droits d\'admin'); } catch (err) { toast('Connexion impossible (' + err.message + ')'); }
+      if (UI.view === 'data' && !sheetState) render(); break;
+    }
+    case 'admin-logout': await adminLogout(); toast('Mode admin désactivé'); if (UI.view === 'data' && !sheetState) render(); break;
     case 'cat-refresh': refreshCatalog(true).then(() => { if (UI.view === 'data' && !sheetState) render(); }); break;
     case 'pick-gfruit': $('#rf-gfruit').value = b.dataset.v; pickIn(b.parentElement, b, '.chip'); updatePrev(); break;
     case 'form-save': saveForm(); break;
@@ -2187,6 +2386,8 @@ document.addEventListener('input', e => {
   if (t.id === 'my-note') { autosize(t); const id = t.dataset.id, cur = S.notes[id] || { pub: false }; S.notes[id] = { text: t.value, pub: !!cur.pub, at: Date.now() }; if (!t.value.trim() && !cur.pub) delete S.notes[id]; clearTimeout(noteT); noteT = setTimeout(() => { noteT = null; save(); const h = $('#note-st'); if (h) h.textContent = noteHint(S.notes[id]); }, 500); return; }
   if (t.dataset.f && sheetState && sheetState.type === 'colled') { const d = sheetState.draft; if (t.dataset.bk != null) d.blocks[+t.dataset.bk][t.dataset.f] = t.value; else d[t.dataset.f] = t.value; return; }
   if (t.id === 'crop-zoom') { zoomCrop(+t.value); return; }
+  if (t.id === 'crop-cw' && CROP.c) { CROP.c.w = CROP.cw0 * +t.value; drawCrop(); return; }
+  if (t.id === 'crop-ch' && CROP.c) { CROP.c.hr = +t.value / 800; drawCrop(); return; }
   if (t.classList.contains('cr')) { paintHSL(); setColor(hslToHex(+$('#cc-h').value, +$('#cc-s').value, +$('#cc-l').value), false); return; }
   if (t.classList.contains('dr')) {
     const k = t.dataset.k, row = t.closest('.tf-row'), [lo, hi] = row.querySelectorAll('.dr');
@@ -2321,7 +2522,7 @@ function syncTopbarH() { const t = document.querySelector('.topbar'); if (t) doc
 window.addEventListener('resize', syncTopbarH);
 new MutationObserver(enhanceSelects).observe(document.body, { childList: true, subtree: true });
 (async () => {
-  await loadCachedCatalog();
+  await loadCachedCatalog(); await adminLoad();
   S = await load(); render(); enhanceSelects(); replaceNav(); syncTopbarH(); openLinked();
   refreshCatalog();
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => { });
