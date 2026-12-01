@@ -1,12 +1,16 @@
 /* Zeste : logique de l'application. Les données de départ sont dans data.js. */
 'use strict';
 
-const APP_VERSION = '0.44.1';
+const APP_VERSION = '0.45.0';
 const KEY = 'zeste-v1';
 const UNITS = ['ml', 'cl', ['oz', 'oz (→ ml)'], ['cup', 'cup (→ ml)'], 'g', ['', 'sans unité'], 'trait', 'goutte', 'c. de bar', 'c. à café', 'c. à soupe', 'pièce', 'feuille', 'brin', 'quartier', 'tranche', 'pincée', 'à compléter'];
 const PLURAL_UNITS = ['trait', 'goutte', 'pièce', 'feuille', 'brin', 'quartier', 'tranche', 'pincée'];
 const ML = { ml: 1, cl: 10, trait: .9, goutte: .05, 'c. de bar': 5, 'c. à café': 5, 'c. à soupe': 15, 'à compléter': 60 };
 const DIL = { 'Shaker': .25, 'Verre à mélange': .2, 'Dans le verre': .1, 'Dans un pichet': .1, 'À la casserole': 0, 'Blender': .4 };
+/* « À compléter » : le verre est rempli jusqu'à sa contenance habituelle (glace comprise pour les verres servis sur glace),
+   moins le volume des autres ingrédients, avec au moins 30 ml. Estimations moyennes, en ml de liquide. */
+const GLASS_FILL = { 'Coupe': 150, 'Martini': 140, 'Old fashioned': 200, 'Highball': 240, 'Verre à vin': 250, 'Flûte': 150, 'Hurricane': 380, 'Mug cuivre': 250, 'Timbale': 250, 'Irish coffee': 230, 'Tasse': 200 };
+const FILL_MIN = 30;
 const TASTE = [['su', 'Sucré'], ['ac', 'Acide'], ['am', 'Amer'], ['as', 'Astringent'], ['fo', 'Force']];
 const TAG_SUGG = ['Apéritif', 'Digestif', 'Rafraîchissant', 'Réconfortant', 'Festif', 'Estival', 'Hivernal', 'Fin de soirée', 'Fruité', 'Herbacé', 'Floral', 'Crémeux', 'Pétillant', 'Brunch', 'Tiki', 'Univers JV', 'Univers ciné'];
 /* Tags : toujours dans l'ordre de TAG_SUGG (puis alphabétique), quel que soit l'ordre des clics ; « Amer » est retiré, le profil de goût le dit déjà. */
@@ -179,8 +183,8 @@ function upgrade(d) {
   if (PUBLIC_RELEASE) d.recipes.forEach(r => {
     if (r.src === 'builtin' && typeof r.photo === 'string' && r.photo.startsWith('photos/') && photoState(r.id) !== 'ok') { r.photo = ''; delete r.photoCredit; }
   });
-  // À chaque chargement : tags dans l'ordre fixe, force calculée quand c'est possible.
-  d.recipes.forEach(r => { r.tags = normTags(r.tags); if (r.flavor) { const f = autoForce(r, d.ings); if (f != null) r.flavor.fo = f; } });
+  // À chaque chargement : tags dans l'ordre fixe. La force n'est plus recalculée : elle reste celle de la recette (estimée à la création, modifiable).
+  d.recipes.forEach(r => { r.tags = normTags(r.tags); });
   return d;
 }
 
@@ -262,11 +266,13 @@ const GLASS = {
   'Tasse': { o: 'M11 38L13 66Q14 72 20 72H40Q46 72 47 66L49 38', l: 'M11.4 44L13.2 65.5Q14.2 70.6 20 70.6H40Q45.8 70.6 46.8 65.5L48.6 44Z', handle: 'M48.6 44Q58 45 57 54Q56 63 46.8 62', rim: [11, 38, 49], lt: 44 }
 };
 const FRUIT = Object.fromEntries(GARNISH_FRUITS.map(([k, l, c]) => [k, c]));
+/* Agrume déshydraté (garniture « …-dry », ex. wheel-orange-dry) : couleur plus sombre et ambrée, chair moins translucide. */
+const dryCol = h => { const m = [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16)), b = [138, 82, 34]; return '#' + m.map((v, i) => Math.round(v * .6 + b[i] * .4).toString(16).padStart(2, '0')).join(''); };
 function garnLabelKey(k) {
   if (!k) return '';
-  const [cut, fruit] = k.split('-');
+  const [cut, fruit, dry] = k.split('-');
   const c = GARNISH_CUTS.find(x => x[0] === cut), f = GARNISH_FRUITS.find(x => x[0] === fruit);
-  if (c && f) return `${c[1]} ${f[0] === 'orange' ? "d'orange" : 'de ' + f[1]}`;
+  if (c && f) return `${c[1]} ${f[0] === 'orange' ? "d'orange" : 'de ' + f[1]}${dry === 'dry' ? (cut === 'wheel' ? ' déshydratée' : ' déshydraté') : ''}`;
   const o = GARNISH_OTHERS.find(x => x[0] === k); return o ? o[1] : '';
 }
 function garnLabel(r) {
@@ -278,10 +284,10 @@ const rimLabel = k => (RIMS.find(x => x[0] === k) || ['', ''])[1];
 function garnSVG(key, G) {
   if (!key) return '';
   const [, y, x2] = G.rim, cx = (G.rim[0] + G.rim[2]) / 2, lt = G.lt;
-  const [cut, fruit] = key.split('-'), F = FRUIT[fruit] || '#7DB83A';
+  const [cut, fruit, dry] = key.split('-'), D = dry === 'dry', F = D ? dryCol(FRUIT[fruit] || '#7DB83A') : FRUIT[fruit] || '#7DB83A';
   if (cut === 'wheel') {
     const X = x2 - 1, Y = y - 1;
-    let s = `<g><circle cx="${X}" cy="${Y}" r="7.4" fill="${F}"/><circle cx="${X}" cy="${Y}" r="5.9" fill="#FFFFFF" fill-opacity=".55"/>`;
+    let s = `<g><circle cx="${X}" cy="${Y}" r="7.4" fill="${F}"/><circle cx="${X}" cy="${Y}" r="5.9" fill="${D ? '#F3C77A' : '#FFFFFF'}" fill-opacity="${D ? '.7' : '.55'}"/>`;
     for (let i = 0; i < 6; i++) { const a = i * Math.PI / 3; s += `<line x1="${X}" y1="${Y}" x2="${(X + Math.cos(a) * 5.9).toFixed(2)}" y2="${(Y + Math.sin(a) * 5.9).toFixed(2)}" stroke="${F}" stroke-width=".8"/>`; }
     return s + `<circle cx="${X}" cy="${Y}" r="1.1" fill="${F}"/></g>`;
   }
@@ -426,7 +432,7 @@ function statusPill(a) {
   if (!a.miss.length) return a.home.length ? ['sub', 'Avec préparation maison'] : a.subs ? ['sub', 'Avec substitut'] : ['ok', 'Réalisable'];
   return a.miss.length === 1 ? ['one', 'Manque 1'] : ['many', `Manque ${a.miss.length}`];
 }
-/* Force (0 à 5) calculée d'après le degré estimé, quand tous les ingrédients ont un degré connu.
+/* Force (0 à 5) estimée d'après le degré, quand tous les ingrédients ont un degré connu : simple suggestion, la force reste modifiable.
    Seuils calés sur les forces saisies à la main dans le catalogue : < 0,5 % → 0 ; < 7 → 1 ; < 13 → 2 ; < 19 → 3 ; < 28 → 4 ; sinon 5. */
 const FORCE_TH = [7, 13, 19, 28];
 function autoForce(r, ings) {
@@ -437,8 +443,16 @@ function autoForce(r, ings) {
 }
 function estAbv(r, ings, raw) {
   ings = ings || S.ings;
-  let alc = 0, vol = 0;
-  r.ings.forEach(row => { const f = ML[row.unit]; if (f == null) return; const ml = row.unit === 'à compléter' ? f : qMid(row) * f; const i = ings[row.id]; vol += ml; alc += ml * ((i && +i.abv) || 0) / 100; });
+  let alc = 0, vol = 0; const fills = [];
+  r.ings.forEach(row => {
+    if (row.unit === 'à compléter') { fills.push(row); return; }
+    const f = ML[row.unit]; if (f == null) return; const ml = qMid(row) * f, i = ings[row.id]; vol += ml; alc += ml * ((i && +i.abv) || 0) / 100;
+  });
+  if (fills.length) {
+    // Le reste du verre est partagé entre les ingrédients « à compléter » (souvent un seul).
+    const each = Math.max(FILL_MIN, (GLASS_FILL[r.glass] || 200) - vol) / fills.length;
+    fills.forEach(row => { const i = ings[row.id]; vol += each; alc += each * ((i && +i.abv) || 0) / 100; });
+  }
   if (!vol) return null;
   const d = DIL[r.method] != null ? DIL[r.method] : .15, v = alc / (vol * (1 + d)) * 100;
   return raw ? v : Math.round(v);
@@ -1588,7 +1602,7 @@ function openForm(id, variantOf, keep) {
   const rows = r.ings.length ? r.ings : [null, null, null], bm = batchBase(r);
   const cats = [...new Set(Object.values(S.ings).map(i => i.cat))].sort((a, b) => a.localeCompare(b, 'fr'));
   const tagsAll = [...new Set([...TAG_SUGG, ...S.recipes.flatMap(x => x.tags)])];
-  const [gcut, gfruit] = (r.garn || '').split('-'), cut = r.garn ? gcut : 'none', fruit = CUT_KEYS.includes(gcut) ? gfruit : 'lime';
+  const [gcut, gfruit, gdry] = (r.garn || '').split('-'), cut = r.garn ? gcut : 'none', fruit = CUT_KEYS.includes(gcut) ? gfruit : 'lime';
   const gTiles = [['none', 'Aucune'], ...GARNISH_CUTS, ...GARNISH_OTHERS];
   const sh = $('#sheet');
   sh.innerHTML = `
@@ -1639,7 +1653,7 @@ function openForm(id, variantOf, keep) {
         <div class="gtiles">${GLASSES.map(gl => `<button type="button" class="gt${gl === r.glass ? ' on' : ''}" data-act="pick-glass" data-v="${esc(gl)}" aria-pressed="${gl === r.glass}"><span class="gt-v"></span><span class="gt-l">${esc(gl)}</span></button>`).join('')}</div></div>
       <div class="field"><span>Garniture</span><input type="hidden" id="rf-gcut" value="${esc(cut)}"><input type="hidden" id="rf-gfruit" value="${esc(fruit)}">
         <div class="gtiles small" id="gtiles">${gTiles.map(([k, l]) => `<button type="button" class="gt${k === cut ? ' on' : ''}" data-act="pick-garn" data-v="${k}" aria-pressed="${k === cut}"><span class="gt-v"></span><span class="gt-l">${esc(l)}</span></button>`).join('')}</div>
-        <div class="chips" id="gfruits"${CUT_KEYS.includes(cut) ? '' : ' hidden'}>${GARNISH_FRUITS.map(([k, l]) => `<button type="button" class="chip${k === fruit ? ' on' : ''}" data-act="pick-gfruit" data-v="${k}" aria-pressed="${k === fruit}">${l.charAt(0).toUpperCase() + l.slice(1)}</button>`).join('')}</div>
+        <div class="chips" id="gfruits"${CUT_KEYS.includes(cut) ? '' : ' hidden'}>${GARNISH_FRUITS.map(([k, l]) => `<button type="button" class="chip${k === fruit ? ' on' : ''}" data-act="pick-gfruit" data-v="${k}" aria-pressed="${k === fruit}">${l.charAt(0).toUpperCase() + l.slice(1)}</button>`).join('')}<label class="chip-chk" for="rf-gdry"><input type="checkbox" id="rf-gdry"${gdry === 'dry' ? ' checked' : ''}> Déshydraté</label></div>
         <label class="field" for="rf-garnish"><span>Autre garniture, non dessinée</span><input type="text" id="rf-garnish" value="${esc(r.garnish)}" placeholder="ex. muscade râpée, fleur comestible"></label>
       </div>
       <div class="field"><span>Bord du verre</span><input type="hidden" id="rf-rim" value="${esc(r.rim || '')}">
@@ -1658,9 +1672,10 @@ function openForm(id, variantOf, keep) {
       <div id="frows" class="frows">${rows.map(rowHTML).join('')}</div>
       <div><button type="button" class="btn small" data-act="row-add">+ Ajouter un ingrédient</button></div>
     </section>
-    <section class="sec"><h2>Profil de goût</h2><p class="hint">De 0 à 5, pour les filtres du catalogue. Un goût difficile à évaluer peut rester « non renseigné ».</p><div class="sliders">${TASTE.map(([k, l]) => { const v = r.flavor[k], u = v == null;
-      if (k === 'fo' && (!r.ings.length || autoForce(r) != null)) return `<div class="slider auto" id="sl-fo"><label for="rf-fo">${l}</label><input type="range" id="rf-fo" min="0" max="5" step="1" value="${u ? 0 : v}" disabled aria-describedby="fo-auto"><output id="ro-fo" for="rf-fo">${u ? '—' : v}</output><span class="unk-l" id="fo-auto">Calculée</span><input type="checkbox" id="uk-fo" class="uk" data-k="fo" hidden${u ? ' checked' : ''}></div>`;
-      return `<div class="slider${u ? ' unk' : ''}" id="sl-${k}"><label for="rf-${k}">${l}</label><input type="range" id="rf-${k}" min="0" max="5" step="1" value="${u ? 0 : v}"><output id="ro-${k}" for="rf-${k}">${u ? '—' : v}</output><label class="unk-l" for="uk-${k}"><input type="checkbox" id="uk-${k}" class="uk" data-k="${k}"${u ? ' checked' : ''}> Non renseigné</label></div>`; }).join('')}</div><p class="hint">La force se calcule d'après le degré d'alcool estimé des ingrédients, à l'enregistrement.</p></section>
+    <section class="sec"><h2>Profil de goût</h2><p class="hint">De 0 à 5, pour les filtres du catalogue. Un goût difficile à évaluer peut rester non renseigné (—).</p><div class="sliders">${TASTE.map(([k, l]) => { const v = r.flavor[k], u = v == null;
+      /* Choix par cases (« — » = non renseigné, puis 0 à 5) : plus simple au doigt qu'un curseur, surtout sur iPhone. */
+      const seg = [['', '—', 'Non renseigné'], ...[0, 1, 2, 3, 4, 5].map(n => [String(n), String(n), String(n)])].map(([val, txt, aria]) => { const on = val === '' ? u : !u && String(v) === val; return `<button type="button" class="tsg${on ? ' on' : ''}${val === '' ? ' unk-b' : ''}" data-act="taste-set" data-k="${k}" data-v="${val}" aria-pressed="${on}" aria-label="${l} : ${aria}">${txt}</button>`; }).join('');
+      return `<div class="tsl" id="sl-${k}"><span class="tsl-l" id="tl-${k}">${l}</span><input type="hidden" id="rf-${k}" value="${u ? 0 : v}"><input type="checkbox" id="uk-${k}" class="uk" data-k="${k}" hidden${u ? ' checked' : ''}><div class="tseg" role="group" aria-labelledby="tl-${k}">${seg}</div></div>`; }).join('')}</div><p class="hint">${(() => { const fo = r.ings.length ? autoForce(r) : null, a = fo != null ? estAbv(r) : null; return fo != null ? `Force estimée d'après les ingrédients : ${fo} (≈ ${a} % vol.). ` : ''; })()}Laissée sur —, la force est estimée à l'enregistrement d'après le degré des ingrédients ; elle reste modifiable ensuite.</p></section>
     <section class="sec"><h2>Mood et tags</h2>
       <label class="field" for="rf-tags"><span>Tags, séparés par des virgules</span><input type="text" id="rf-tags" value="${esc(r.tags.join(', '))}" autocomplete="off"></label>
       <div class="chips">${tagsAll.map(t => `<button type="button" class="chip ${r.tags.includes(t) ? 'on' : ''}" data-act="tag-sugg" data-v="${esc(t)}">${esc(t)}</button>`).join('')}</div>
@@ -1679,7 +1694,7 @@ function openForm(id, variantOf, keep) {
 function currentGarn() {
   const c = $('#rf-gcut') ? $('#rf-gcut').value : 'none';
   if (c === 'none' || !c) return '';
-  return CUT_KEYS.includes(c) ? c + '-' + ($('#rf-gfruit').value || 'lime') : c;
+  return CUT_KEYS.includes(c) ? c + '-' + ($('#rf-gfruit').value || 'lime') + ($('#rf-gdry') && $('#rf-gdry').checked ? '-dry' : '') : c;
 }
 function syncOrig() { const o = $('#rf-origin').value === 'Original', other = $('#rf-by-other').checked; $('#orig-by').hidden = !o; $('#orig-src').hidden = o && !other; }
 function updatePrev() {
@@ -1690,7 +1705,7 @@ function updatePrev() {
   $('#photo-del').hidden = !sheetState.photo;
   $('#photo-crop').hidden = !sheetState.photo;
   document.querySelectorAll('[data-act="pick-glass"]').forEach(t => t.querySelector('.gt-v').innerHTML = glassSVG(t.dataset.v, c));
-  const fruit = $('#rf-gfruit').value || 'lime';
+  const fruit = ($('#rf-gfruit').value || 'lime') + ($('#rf-gdry') && $('#rf-gdry').checked ? '-dry' : '');
   document.querySelectorAll('[data-act="pick-garn"]').forEach(t => { const k = t.dataset.v; t.querySelector('.gt-v').innerHTML = garnIcon(k === 'none' ? '' : CUT_KEYS.includes(k) ? k + '-' + fruit : k); });
 }
 function hexToHsl(h) { const r = parseInt(h.slice(1, 3), 16) / 255, g = parseInt(h.slice(3, 5), 16) / 255, b = parseInt(h.slice(5, 7), 16) / 255, mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn; let H = 0, Sa = 0; const L = (mx + mn) / 2; if (d) { Sa = d / (1 - Math.abs(2 * L - 1)); H = mx === r ? ((g - b) / d) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4; H *= 60; if (H < 0) H += 360; } return [Math.round(H), Math.round(Sa * 100), Math.round(L * 100)]; }
@@ -1843,7 +1858,8 @@ function saveForm() {
   Object.values(newIngs).forEach(({ id, data }) => S.ings[id] = data);
   const tags = normTags(g('rf-tags').value.split(',').map(s => s.trim()).filter(Boolean));
   const flavor = {}; TASTE.forEach(([k]) => flavor[k] = g('uk-' + k).checked ? null : +g('rf-' + k).value);
-  { const fo = autoForce({ ings, method: g('rf-method').value }); if (fo != null) flavor.fo = fo; }
+  // Force non renseignée : estimée d'après les ingrédients (indicative, modifiable ensuite).
+  if (flavor.fo == null) { const fo = autoForce({ ings, method: g('rf-method').value, glass: g('rf-glass').value }); if (fo != null) flavor.fo = fo; }
   const old = sheetState.id && S.recipes.find(r => r.id === sheetState.id);
   const orig = g('rf-origin').value === 'Classique' ? 'Classique' : 'Original', by = orig === 'Original' ? ((sh.querySelector('input[name=rf-by]:checked') || {}).value || 'me') : '';
   const srcTxt = g('rf-author').value.trim();
@@ -2002,6 +2018,8 @@ document.addEventListener('click', async e => {
     case 'pick-chip': $('#' + b.dataset.for).value = b.dataset.v; pickIn(b.parentElement, b, '.chip'); if (b.dataset.for === 'rf-rim') updatePrev(); break;
     case 'pick-glass': $('#rf-glass').value = b.dataset.v; pickIn(b.parentElement, b, '.gt'); updatePrev(); break;
     case 'pick-garn': $('#rf-gcut').value = b.dataset.v; pickIn(b.parentElement, b, '.gt'); $('#gfruits').hidden = !CUT_KEYS.includes(b.dataset.v); updatePrev(); break;
+    case 'taste-set': { const k = b.dataset.k, val = b.dataset.v; $('#uk-' + k).checked = val === ''; if (val !== '') $('#rf-' + k).value = val;
+      b.parentElement.querySelectorAll('.tsg').forEach(x => { const on = x === b; x.classList.toggle('on', on); x.setAttribute('aria-pressed', on); }); break; }
     case 'pick-gfruit': $('#rf-gfruit').value = b.dataset.v; pickIn(b.parentElement, b, '.chip'); updatePrev(); break;
     case 'form-save': saveForm(); break;
     case 'orig': $('#rf-origin').value = b.dataset.v; pickIn(b.parentElement, b, 'button'); syncOrig(); break;
@@ -2119,7 +2137,7 @@ document.addEventListener('change', e => {
   }
   const t = e.target;
   if (t.name === 'rf-by') { syncOrig(); return; }
-  if (t.classList.contains('uk')) { const k = t.dataset.k; $('#sl-' + k).classList.toggle('unk', t.checked); $('#ro-' + k).textContent = t.checked ? '—' : $('#rf-' + k).value; return; }
+  if (t.id === 'rf-gdry') { updatePrev(); return; }
   if (t.dataset.own) { const id = t.dataset.own; S.owned = t.checked ? [...new Set([...S.owned, id])] : S.owned.filter(x => x !== id); save(); renderBarTop(); updateAccCounts(t); return; }
   switch (t.id) {
     case 'cf-method': UI.f.method = t.value; refreshFilterBadge(); renderResults(); break;
