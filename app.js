@@ -1921,36 +1921,89 @@ function closePick() { $('#pick').hidden = true; unlockScroll(); const b = PICK.
 
 /* ---------- photo : recadrage 4:3 et glisser-déposer ---------- */
 const CROP = {};
+/* Recadrage. Sans mode admin : la photo glisse sous un cadre 4:3 (800 × 600).
+   Mode admin, format « en croix » des photos du catalogue (voir README), en deux temps :
+   1. « Cadrer » : déplacer et zoomer la photo entière pour voir la zone utile ;
+   2. « Placer la croix » : déplacer la croix (bande paysage 4:3 et colonne portrait 3:4, même centre) sur le verre,
+      régler sa taille et la hauteur du portrait. Ce qui dépasse de la photo est rempli d'une couleur unie. */
 function openCrop(src) {
   const img = new Image();
   img.onload = () => {
-    /* Mode admin : format « en croix » des photos du catalogue (800 × 1000, voir README) ; sinon 4:3 (800 × 600). */
-    CROP.cross = ADMIN.ok; $('#crop-frame').classList.toggle('cross', CROP.cross);
-    $('#crop-hint').textContent = CROP.cross ? 'Format du catalogue : centrer le verre ; la bande claire est le cadrage paysage, toute la hauteur le cadrage portrait. Garder le haut du verre dans la bande.' : 'Faire glisser la photo pour choisir le cadrage. Elle sera enregistrée au format 4:3.';
+    CROP.cross = ADMIN.ok; CROP.mode = 'photo';
+    const f = $('#crop-frame'); f.classList.toggle('cross', CROP.cross); $('#crop-tools').hidden = !CROP.cross;
+    $('#crop-hint').textContent = CROP.cross ? '' : 'Faire glisser la photo pour choisir le cadrage. Elle sera enregistrée au format 4:3.';
+    $('#crop-zoom').max = CROP.cross ? 6 : 3;
     CROP.img = img; CROP.zoom = 1; $('#crop-zoom').value = 1; $('#crop-img').src = src; $('#crop').hidden = false; lockScroll();
-    requestAnimationFrame(() => { const f = $('#crop-frame'); CROP.W = f.clientWidth; CROP.H = f.clientHeight; CROP.s0 = Math.max(CROP.W / img.naturalWidth, CROP.H / img.naturalHeight); CROP.s = CROP.s0; CROP.x = (CROP.W - img.naturalWidth * CROP.s) / 2; CROP.y = (CROP.H - img.naturalHeight * CROP.s) / 2; drawCrop(); });
+    requestAnimationFrame(() => {
+      CROP.W = f.clientWidth; CROP.H = f.clientHeight;
+      const iw = img.naturalWidth, ih = img.naturalHeight;
+      // Croix : photo entière visible ; sinon le cadre est rempli.
+      CROP.s0 = CROP.cross ? Math.min(CROP.W / iw, CROP.H / ih) : Math.max(CROP.W / iw, CROP.H / ih); CROP.s = CROP.s0;
+      CROP.x = (CROP.W - iw * CROP.s) / 2; CROP.y = (CROP.H - ih * CROP.s) / 2;
+      if (CROP.cross) { CROP.c = { x: iw / 2, y: ih / 2, w: Math.min(iw, ih / 1.25) * .9, hr: 1.25 }; CROP.cw0 = CROP.c.w; $('#crop-cw').value = 1; $('#crop-ch').value = 1000; setCropMode('photo'); }
+      drawCrop();
+    });
   };
   img.onerror = () => toast('Image illisible. Formats conseillés : JPEG ou PNG.');
   img.src = src;
 }
+function setCropMode(m) {
+  CROP.mode = m;
+  document.querySelectorAll('#crop-steps button').forEach(b => { const on = b.dataset.v === m; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
+  $('#crop-zoom-row').hidden = false; $('#crop-cross-rows').hidden = m !== 'cross';
+  $('#crop-hint').textContent = m === 'photo' ? 'Faire glisser et zoomer pour cadrer la zone utile de la photo, puis passer à « Placer la croix ».'
+    : 'Faire glisser la croix pour centrer le verre : le haut du verre (bord, garniture) doit rester dans la bande. Ce qui dépasse de la photo sera rempli d\'une couleur unie.';
+  drawCrop();
+}
+/* Géométrie de la croix, en pixels de la photo : bande paysage (w × 0,75 w) et colonne portrait (0,75 hp × hp), hp = hr × w. */
+function crossGeo(c) { const hp = c.hr * c.w; return { x0: c.x - c.w / 2, x1: c.x + c.w / 2, y0: c.y - .375 * c.w, y1: c.y + .375 * c.w, cl: c.x - .375 * hp, cr: c.x + .375 * hp, top: c.y - hp / 2, bot: c.y + hp / 2 }; }
 function drawCrop() {
   const i = CROP.img; if (!i) return; const w = i.naturalWidth * CROP.s, h = i.naturalHeight * CROP.s;
-  CROP.x = Math.min(0, Math.max(CROP.W - w, CROP.x)); CROP.y = Math.min(0, Math.max(CROP.H - h, CROP.y));
+  if (CROP.cross) {
+    // Photo plus petite que le cadre : centrée ; plus grande : ne quitte pas le cadre.
+    CROP.x = w <= CROP.W ? (CROP.W - w) / 2 : Math.min(0, Math.max(CROP.W - w, CROP.x));
+    CROP.y = h <= CROP.H ? (CROP.H - h) / 2 : Math.min(0, Math.max(CROP.H - h, CROP.y));
+  } else { CROP.x = Math.min(0, Math.max(CROP.W - w, CROP.x)); CROP.y = Math.min(0, Math.max(CROP.H - h, CROP.y)); }
   const el = $('#crop-img'); el.style.width = w + 'px'; el.style.height = h + 'px'; el.style.transform = `translate(${CROP.x}px,${CROP.y}px)`;
+  const ov = $('#crop-ov'); if (!ov) return;
+  if (!CROP.cross || !CROP.c) { ov.innerHTML = ''; return; }
+  const g = crossGeo(CROP.c), X = v => (CROP.x + v * CROP.s).toFixed(1), Y = v => (CROP.y + v * CROP.s).toFixed(1);
+  const poly = [[g.cl, g.top], [g.cr, g.top], [g.cr, g.y0], [g.x1, g.y0], [g.x1, g.y1], [g.cr, g.y1], [g.cr, g.bot], [g.cl, g.bot], [g.cl, g.y1], [g.x0, g.y1], [g.x0, g.y0], [g.cl, g.y0]].map(([a, b]) => `${X(a)},${Y(b)}`).join(' L');
+  const act = CROP.mode === 'cross', cx = X(CROP.c.x), cy = Y(CROP.c.y);
+  ov.setAttribute('viewBox', `0 0 ${CROP.W} ${CROP.H}`);
+  ov.innerHTML = `<path d="M0,0H${CROP.W}V${CROP.H}H0Z M${poly}Z" fill="rgb(0 0 0 / ${act ? .5 : .3})" fill-rule="evenodd"/>
+    <path d="M${poly}Z" fill="none" stroke="#fff" stroke-width="${act ? 2 : 1}" stroke-dasharray="${act ? '' : '5 4'}"/>
+    <rect x="${X(g.x0)}" y="${Y(g.y0)}" width="${(CROP.c.w * CROP.s).toFixed(1)}" height="${(.75 * CROP.c.w * CROP.s).toFixed(1)}" fill="none" stroke="#FFC21A" stroke-width="${act ? 1.5 : 1}" stroke-dasharray="4 3"/>
+    ${act ? `<line x1="${cx - 10}" y1="${cy}" x2="${+cx + 10}" y2="${cy}" stroke="#fff" stroke-width="1.5"/><line x1="${cx}" y1="${cy - 10}" x2="${cx}" y2="${+cy + 10}" stroke="#fff" stroke-width="1.5"/><circle cx="${cx}" cy="${cy}" r="14" fill="none" stroke="#fff" stroke-width="1.5"/>` : ''}`;
 }
 function zoomCrop(z) { if (!CROP.img) return; const cx = (CROP.W / 2 - CROP.x) / CROP.s, cy = (CROP.H / 2 - CROP.y) / CROP.s; CROP.zoom = z; CROP.s = CROP.s0 * z; CROP.x = CROP.W / 2 - cx * CROP.s; CROP.y = CROP.H / 2 - cy * CROP.s; drawCrop(); }
-function closeCrop() { $('#crop').hidden = true; $('#crop-img').removeAttribute('src'); CROP.img = null; CROP.drag = null; unlockScroll(); }
+function closeCrop() { $('#crop').hidden = true; $('#crop-img').removeAttribute('src'); CROP.img = null; CROP.drag = null; CROP.c = null; const ov = $('#crop-ov'); if (ov) ov.innerHTML = ''; unlockScroll(); }
 function finishCrop() {
-  if (!CROP.img) return; const c = document.createElement('canvas'), H = CROP.cross ? 1000 : 600; c.width = 800; c.height = H;
-  const ctx = c.getContext('2d'); ctx.drawImage(CROP.img, -CROP.x / CROP.s, -CROP.y / CROP.s, CROP.W / CROP.s, CROP.H / CROP.s, 0, 0, 800, H);
-  if (CROP.cross) {
+  if (!CROP.img) return; const c = document.createElement('canvas'), ctx = c.getContext('2d');
+  if (!CROP.cross) {
+    c.width = 800; c.height = 600;
+    ctx.drawImage(CROP.img, -CROP.x / CROP.s, -CROP.y / CROP.s, CROP.W / CROP.s, CROP.H / CROP.s, 0, 0, 800, 600);
+  } else {
+    const img = CROP.img, iw = img.naturalWidth, ih = img.naturalHeight, cr = CROP.c, H = Math.round(800 * cr.hr), k = 800 / cr.w;
+    const sx = cr.x - cr.w / 2, sy = cr.y - H / k / 2;
+    c.width = 800; c.height = H;
+    // Fond : couleur moyenne des bords de la photo (visible seulement là où la croix dépasse de la photo).
+    const t = document.createElement('canvas'); t.width = 40; t.height = 40; const tc = t.getContext('2d'); tc.drawImage(img, 0, 0, 40, 40);
+    const avg = d => { let r = 0, g = 0, b = 0, n = 0; for (let i = 0; i < d.length; i += 4) { r += d[i]; g += d[i + 1]; b += d[i + 2]; n++; } return `rgb(${Math.round(r / n)},${Math.round(g / n)},${Math.round(b / n)})`; };
+    const edge = [...tc.getImageData(0, 0, 40, 2).data, ...tc.getImageData(0, 38, 40, 2).data, ...tc.getImageData(0, 0, 2, 40).data, ...tc.getImageData(38, 0, 2, 40).data];
+    ctx.fillStyle = avg(edge); ctx.fillRect(0, 0, 800, H);
+    // Partie de la photo couverte par le cadre (intersection calculée, pour tous les navigateurs).
+    const ax = Math.max(0, sx), ay = Math.max(0, sy), bx = Math.min(iw, sx + cr.w), by = Math.min(ih, sy + H / k);
+    if (bx > ax && by > ay) ctx.drawImage(img, ax, ay, bx - ax, by - ay, (ax - sx) * k, (ay - sy) * k, (bx - ax) * k, (by - ay) * k);
     // Les quatre coins ne servent à aucun cadrage : couleur unie (moyenne des coins), qui ne pèse presque rien.
-    const cw = (800 - 750) / 2, bh = 200, corners = [[0, 0], [800 - cw, 0], [0, H - bh], [800 - cw, H - bh]];
-    let r = 0, g = 0, b = 0, n = 0;
-    corners.forEach(([x, y]) => { const d = ctx.getImageData(x, y, cw, bh).data; for (let i = 0; i < d.length; i += 16) { r += d[i]; g += d[i + 1]; b += d[i + 2]; n++; } });
-    ctx.fillStyle = `rgb(${Math.round(r / n)},${Math.round(g / n)},${Math.round(b / n)})`; corners.forEach(([x, y]) => ctx.fillRect(x, y, cw, bh));
+    const cw = (800 - .75 * H) / 2, bh = (H - 600) / 2;
+    if (cw >= 1 && bh >= 1) {
+      const corners = [[0, 0], [800 - cw, 0], [0, H - bh], [800 - cw, H - bh]], px = [];
+      corners.forEach(([x, y]) => px.push(...ctx.getImageData(Math.floor(x), Math.floor(y), Math.ceil(cw), Math.ceil(bh)).data));
+      ctx.fillStyle = avg(px); corners.forEach(([x, y]) => ctx.fillRect(x, y, cw, bh));
+    }
   }
-  sheetState.photo = c.toDataURL('image/jpeg', .8); closeCrop(); updatePrev();
+  sheetState.photo = c.toDataURL('image/jpeg', .82); closeCrop(); updatePrev();
 }
 function readImageFile(f) {
   if (!f || !/^image\//.test(f.type)) { toast("Ce fichier n'est pas une image."); return; }
@@ -1958,10 +2011,15 @@ function readImageFile(f) {
 }
 (() => {
   const fr = document.getElementById('crop-frame');
-  fr.addEventListener('pointerdown', e => { if (!CROP.img) return; fr.setPointerCapture(e.pointerId); CROP.drag = { px: e.clientX, py: e.clientY, x: CROP.x, y: CROP.y }; });
-  fr.addEventListener('pointermove', e => { if (!CROP.drag) return; CROP.x = CROP.drag.x + e.clientX - CROP.drag.px; CROP.y = CROP.drag.y + e.clientY - CROP.drag.py; drawCrop(); });
+  fr.addEventListener('pointerdown', e => { if (!CROP.img) return; fr.setPointerCapture(e.pointerId); CROP.drag = { px: e.clientX, py: e.clientY, x: CROP.x, y: CROP.y, cx: CROP.c && CROP.c.x, cy: CROP.c && CROP.c.y }; });
+  fr.addEventListener('pointermove', e => {
+    if (!CROP.drag) return; const dx = e.clientX - CROP.drag.px, dy = e.clientY - CROP.drag.py;
+    if (CROP.cross && CROP.mode === 'cross') { CROP.c.x = CROP.drag.cx + dx / CROP.s; CROP.c.y = CROP.drag.cy + dy / CROP.s; }
+    else { CROP.x = CROP.drag.x + dx; CROP.y = CROP.drag.y + dy; }
+    drawCrop();
+  });
   ['pointerup', 'pointercancel'].forEach(t => fr.addEventListener(t, () => CROP.drag = null));
-  fr.addEventListener('wheel', e => { if (!CROP.img) return; e.preventDefault(); const z = Math.min(3, Math.max(1, CROP.zoom * (e.deltaY < 0 ? 1.08 : 1 / 1.08))); $('#crop-zoom').value = z; zoomCrop(z); }, { passive: false });
+  fr.addEventListener('wheel', e => { if (!CROP.img) return; e.preventDefault(); const z = Math.min(+$('#crop-zoom').max, Math.max(1, CROP.zoom * (e.deltaY < 0 ? 1.08 : 1 / 1.08))); $('#crop-zoom').value = z; zoomCrop(z); }, { passive: false });
   const hasFiles = e => e.dataTransfer && [...e.dataTransfer.types].includes('Files');
   const formOpen = () => sheetState && sheetState.type === 'form';
   let depth = 0;
@@ -2208,6 +2266,7 @@ document.addEventListener('click', async e => {
     case 'photo-crop': if (sheetState && sheetState.photo) openCrop(sheetState.photo); break;
     case 'photo-del': sheetState.photo = ''; $('#rf-photo').value = ''; updatePrev(); break;
     case 'crop-ok': finishCrop(); break;
+    case 'crop-mode': setCropMode(b.dataset.v); break;
     case 'crop-cancel': closeCrop(); break;
     case 'share': openShare(id); break;
     case 'share-img': shareImg(); break;
@@ -2324,6 +2383,8 @@ document.addEventListener('input', e => {
   if (t.id === 'my-note') { autosize(t); const id = t.dataset.id, cur = S.notes[id] || { pub: false }; S.notes[id] = { text: t.value, pub: !!cur.pub, at: Date.now() }; if (!t.value.trim() && !cur.pub) delete S.notes[id]; clearTimeout(noteT); noteT = setTimeout(() => { noteT = null; save(); const h = $('#note-st'); if (h) h.textContent = noteHint(S.notes[id]); }, 500); return; }
   if (t.dataset.f && sheetState && sheetState.type === 'colled') { const d = sheetState.draft; if (t.dataset.bk != null) d.blocks[+t.dataset.bk][t.dataset.f] = t.value; else d[t.dataset.f] = t.value; return; }
   if (t.id === 'crop-zoom') { zoomCrop(+t.value); return; }
+  if (t.id === 'crop-cw' && CROP.c) { CROP.c.w = CROP.cw0 * +t.value; drawCrop(); return; }
+  if (t.id === 'crop-ch' && CROP.c) { CROP.c.hr = +t.value / 800; drawCrop(); return; }
   if (t.classList.contains('cr')) { paintHSL(); setColor(hslToHex(+$('#cc-h').value, +$('#cc-s').value, +$('#cc-l').value), false); return; }
   if (t.classList.contains('dr')) {
     const k = t.dataset.k, row = t.closest('.tf-row'), [lo, hi] = row.querySelectorAll('.dr');

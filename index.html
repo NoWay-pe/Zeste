@@ -43,8 +43,13 @@
 <div class="pick" id="pick" hidden><div class="pick-in" role="listbox"></div></div>
 <div class="crop" id="crop" hidden role="dialog" aria-modal="true" aria-labelledby="crop-t"><div class="crop-in">
   <p class="crop-t" id="crop-t">Recadrage de la photo</p>
-  <div class="crop-frame" id="crop-frame"><img id="crop-img" alt="" draggable="false"></div>
-  <label class="slider" for="crop-zoom"><span>Zoom</span><input type="range" id="crop-zoom" min="1" max="3" step="0.01" value="1"><span></span></label>
+  <div id="crop-tools" hidden><div class="seg crop-steps" id="crop-steps" role="group" aria-label="Étape du recadrage"><button type="button" data-act="crop-mode" data-v="photo">1. Cadrer la photo</button><button type="button" data-act="crop-mode" data-v="cross">2. Placer la croix</button></div></div>
+  <div class="crop-frame" id="crop-frame"><img id="crop-img" alt="" draggable="false"><svg class="crop-ov" id="crop-ov" aria-hidden="true"></svg></div>
+  <label class="slider" for="crop-zoom" id="crop-zoom-row"><span>Zoom</span><input type="range" id="crop-zoom" min="1" max="3" step="0.01" value="1"><span></span></label>
+  <div id="crop-cross-rows" hidden>
+    <label class="slider" for="crop-cw"><span>Taille de la croix</span><input type="range" id="crop-cw" min="0.2" max="2" step="0.01" value="1"><span></span></label>
+    <label class="slider" for="crop-ch"><span>Hauteur du portrait</span><input type="range" id="crop-ch" min="600" max="1000" step="10" value="1000"><span></span></label>
+  </div>
   <p class="hint" id="crop-hint">Faire glisser la photo pour choisir le cadrage. Elle sera enregistrée au format 4:3.</p>
   <div class="row-btns"><button class="btn" data-act="crop-cancel">Annuler</button><button class="btn primary" data-act="crop-ok">Valider le recadrage</button></div>
 </div></div>
