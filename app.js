@@ -527,7 +527,7 @@ const homeLink = (prepId, ingId) => {
 const PHOTO_R = new Map();
 const visual = r => { if (!okPhoto(r.photo)) return glassSVG(r.glass, okColor(r.color), r.garn, r.rim);
   const k = PHOTO_R.get(r.photo);
-  const st = [k ? `--r:${k}` : '', +r.photoPx ? `--px:${+r.photoPx}` : ''].filter(Boolean).join(';');
+  const st = [k ? `--r:${k}` : '', +r.photoPx ? `--px:${+r.photoPx}` : '', +r.photoPy ? `--py:${+r.photoPy}` : ''].filter(Boolean).join(';');
   return `<img src="${r.photo}" data-rid="${esc(r.id)}" alt="" loading="lazy" decoding="async"${st ? ` style="${st}"` : ''}>`; };
 /* Proportions réelles de chaque photo affichée (voir « Photos » dans app.css) : sert au cadrage paysage / portrait des photos en croix. */
 document.addEventListener('load', e => {
@@ -1787,7 +1787,7 @@ function openForm(id, variantOf, keep) {
   pCand.forEach(x => pCount[norm(x.name)] = (pCount[norm(x.name)] || 0) + 1);
   const pLabel = x => pCount[norm(x.name)] > 1 ? `${x.name} (${x.id})` : x.name, pmap = new Map(pCand.map(x => [norm(pLabel(x)), x.id]));
   const pCur = r.parent && pCand.find(x => x.id === r.parent);
-  sheetState = { type: 'form', id: id || null, photo: okPhoto(r.photo), photoPx: +r.photoPx || 0, pmap }; rowN = 0; UI.confirm = null;
+  sheetState = { type: 'form', id: id || null, photo: okPhoto(r.photo), photoPx: +r.photoPx || 0, photoPy: +r.photoPy || 0, pmap }; rowN = 0; UI.confirm = null;
   const rows = r.ings.length ? r.ings : [null, null, null], bm = batchBase(r);
   const cats = [...new Set(Object.values(S.ings).map(i => i.cat))].sort((a, b) => a.localeCompare(b, 'fr'));
   const tagsAll = [...new Set([...TAG_SUGG, ...S.recipes.flatMap(x => x.tags)])];
@@ -1891,7 +1891,7 @@ function updatePrev() {
   const p = $('#photo-prev'); if (!p) return;
   const c = okColor($('#rf-color').value), g = $('#rf-glass').value, garn = currentGarn(), rim = $('#rf-rim').value;
   p.style.setProperty('--c', c);
-  p.innerHTML = sheetState.photo ? `<img src="${sheetState.photo}" alt="Photo du cocktail"${sheetState.photoPx ? ` style="--px:${sheetState.photoPx}"` : ''}>` : glassSVG(g, c, garn, rim);
+  p.innerHTML = sheetState.photo ? `<img src="${sheetState.photo}" alt="Photo du cocktail"${sheetState.photoPx || sheetState.photoPy ? ` style="--px:${sheetState.photoPx || 0};--py:${sheetState.photoPy || 0}"` : ''}>` : glassSVG(g, c, garn, rim);
   $('#photo-del').hidden = !sheetState.photo;
   $('#photo-crop').hidden = !sheetState.photo;
   document.querySelectorAll('[data-act="pick-glass"]').forEach(t => t.querySelector('.gt-v').innerHTML = glassSVG(t.dataset.v, c));
@@ -1926,22 +1926,24 @@ const CROP = { ptr: new Map() };
    Sans mode admin : cadre 4:3, fichier 800 × 600.
    Mode admin, format « en croix » des photos du catalogue (voir README) : bande paysage 800 × 600 au centre
    et colonne portrait (3:4) de 600 à 1000 px de haut, qui peut glisser à gauche ou à droite à l'intérieur du paysage
-   pour un verre décentré (décalage gardé dans la recette : photoPx). Coins hors des deux cadres : couleur unie.
+   pour un verre décentré (décalage gardé dans la recette : photoPx), et le paysage monter ou descendre dans le portrait (photoPy). Coins hors des deux cadres : couleur unie.
    La photo d'origine et le réglage restent en mémoire tant que la recette n'est pas enregistrée (« Recadrer »). */
 function cropGeo() {
   const W = CROP.W, H = CROP.H;
-  if (!CROP.cross) return { bw: W, bh: H, ph: H, pw: W, dx: 0, L: 0, R: W, T: 0, B: H, outH: 600 };
-  const hr = CROP.hr, bw = Math.min(W * .9, H * .9 / hr), ph = hr * bw, pw = .75 * ph, maxOff = (bw - pw) / 2, dx = CROP.pxRel * maxOff;
-  return { bw, bh: .75 * bw, ph, pw, dx, maxOff, L: (W - bw) / 2, R: (W + bw) / 2, T: (H - ph) / 2, B: (H + ph) / 2, outH: Math.round(800 * hr) };
+  if (!CROP.cross) return { bw: W, bh: H, ph: H, pw: W, dx: 0, by: 0, L: 0, R: W, T: 0, B: H, BT: 0, outH: 600 };
+  /* Le portrait est centré dans le cadre ; le paysage peut monter ou descendre à l'intérieur du portrait (pyRel),
+     le portrait glisser à gauche ou à droite à l'intérieur du paysage (pxRel). */
+  const hr = CROP.hr, bw = Math.min(W * .9, H * .9 / hr), bh = .75 * bw, ph = hr * bw, pw = .75 * ph, dx = CROP.pxRel * (bw - pw) / 2, by = -CROP.pyRel * (ph - bh) / 2; // portrait vers le haut = paysage plus bas dans le portrait
+  return { bw, bh, ph, pw, dx, by, L: (W - bw) / 2, R: (W + bw) / 2, T: (H - ph) / 2, B: (H + ph) / 2, BT: (H - bh) / 2 + by, outH: Math.round(800 * hr) };
 }
 function openCrop(src, st) {
   const img = new Image();
   if (/^https?:/.test(src)) img.crossOrigin = 'anonymous';
   img.onload = () => {
     CROP.cross = ADMIN.ok; CROP.src = src; CROP.img = img; CROP.ptr.clear();
-    CROP.hr = st && st.hr ? st.hr : 1.25; CROP.pxRel = st && st.pxRel ? st.pxRel : 0;
+    CROP.hr = st && st.hr ? st.hr : 1.25; CROP.pxRel = st && st.pxRel ? st.pxRel : 0; CROP.pyRel = st && st.pyRel ? st.pyRel : 0;
     const f = $('#crop-frame'); f.classList.toggle('cross', CROP.cross); $('#crop-cross-rows').hidden = !CROP.cross;
-    $('#crop-ch').value = Math.round(800 * CROP.hr); $('#crop-px').value = CROP.pxRel;
+    $('#crop-ch').value = Math.round(800 * CROP.hr); $('#crop-px').value = CROP.pxRel; $('#crop-py').value = CROP.pyRel;
     $('#crop-hint').textContent = CROP.cross ? 'Faire glisser la photo pour centrer le verre ; le haut du verre (bord, garniture) doit rester dans le paysage. Zoomer à deux doigts ou avec le curseur.' : 'Faire glisser la photo pour choisir le cadrage, zoomer à deux doigts ou avec le curseur. Elle sera enregistrée au format 4:3.';
     $('#crop-img').src = src; $('#crop').hidden = false; lockScroll();
     requestAnimationFrame(() => {
@@ -1967,7 +1969,7 @@ function drawCrop() {
   $('#crop-zoom').value = Math.log(CROP.s / CROP.smin) / Math.log(8);
   const ov = $('#crop-ov'); if (!ov) return;
   if (!CROP.cross) { ov.innerHTML = ''; return; }
-  const cx = CROP.W / 2, pl = cx + g.dx - g.pw / 2, pr = cx + g.dx + g.pw / 2, by0 = (CROP.H - g.bh) / 2, by1 = by0 + g.bh, f = v => v.toFixed(1);
+  const cx = CROP.W / 2, pl = cx + g.dx - g.pw / 2, pr = cx + g.dx + g.pw / 2, by0 = g.BT, by1 = by0 + g.bh, f = v => v.toFixed(1);
   const poly = [[pl, g.T], [pr, g.T], [pr, by0], [g.R, by0], [g.R, by1], [pr, by1], [pr, g.B], [pl, g.B], [pl, by1], [g.L, by1], [g.L, by0], [pl, by0]].map(([a, b]) => `${f(a)},${f(b)}`).join(' L');
   const lab = (x, y, txt, col) => `<text x="${f(x)}" y="${f(y)}" font-size="10" font-weight="500" letter-spacing=".04em" fill="${col}" filter="url(#crop-sh)">${txt}</text>`;
   ov.setAttribute('viewBox', `0 0 ${CROP.W} ${CROP.H}`);
@@ -1996,20 +1998,21 @@ function finishCrop() {
   const c = document.createElement('canvas'), ctx = c.getContext('2d'); c.width = 800; c.height = H;
   // Le fichier commence au bord gauche du paysage et au haut du portrait.
   ctx.drawImage(CROP.img, (g.L - CROP.x) / CROP.s, (g.T - CROP.y) / CROP.s, 800 / k, H / k, 0, 0, 800, H);
-  let px = 0;
+  let px = 0, py = 0;
   if (CROP.cross) {
     // Coins hors des deux cadres : couleur unie (moyenne des coins), qui ne pèse presque rien.
-    const pw = .75 * H, off = CROP.pxRel * (800 - pw) / 2, pl = Math.round(400 + off - pw / 2), pr = Math.round(400 + off + pw / 2), bh = Math.round((H - 600) / 2);
-    const boxes = [[0, 0, pl, bh], [pr, 0, 800 - pr, bh], [0, H - bh, pl, bh], [pr, H - bh, 800 - pr, bh]].filter(b => b[2] >= 1 && b[3] >= 1);
+    const pw = .75 * H, off = CROP.pxRel * (800 - pw) / 2, offY = -CROP.pyRel * (H - 600) / 2, pl = Math.round(400 + off - pw / 2), pr = Math.round(400 + off + pw / 2);
+    const bt = Math.round((H - 600) / 2 + offY), bb = bt + 600; // bande paysage dans le fichier
+    const boxes = [[0, 0, pl, bt], [pr, 0, 800 - pr, bt], [0, bb, pl, H - bb], [pr, bb, 800 - pr, H - bb]].filter(b => b[2] >= 1 && b[3] >= 1);
     if (boxes.length) {
       let r = 0, gg = 0, b = 0, n = 0;
       boxes.forEach(([x, y, w, h]) => { const d = ctx.getImageData(x, y, w, h).data; for (let i = 0; i < d.length; i += 16) { r += d[i]; gg += d[i + 1]; b += d[i + 2]; n++; } });
       if (n) { ctx.fillStyle = `rgb(${Math.round(r / n)},${Math.round(gg / n)},${Math.round(b / n)})`; boxes.forEach(([x, y, w, h]) => ctx.fillRect(x, y, w, h)); }
     }
-    px = Math.round(off) / 800;
+    px = Math.round(off) / 800; py = Math.round(offY) / H;
   }
-  sheetState.photo = c.toDataURL('image/jpeg', .82); sheetState.photoPx = px;
-  sheetState.photoSrc = CROP.src; sheetState.cropSt = { cx: (CROP.W / 2 - CROP.x) / CROP.s, cy: (CROP.H / 2 - CROP.y) / CROP.s, bandW: g.bw / CROP.s, hr: CROP.hr, pxRel: CROP.pxRel, cross: CROP.cross };
+  sheetState.photo = c.toDataURL('image/jpeg', .82); sheetState.photoPx = px; sheetState.photoPy = py;
+  sheetState.photoSrc = CROP.src; sheetState.cropSt = { cx: (CROP.W / 2 - CROP.x) / CROP.s, cy: (CROP.H / 2 - CROP.y) / CROP.s, bandW: g.bw / CROP.s, hr: CROP.hr, pxRel: CROP.pxRel, pyRel: CROP.pyRel, cross: CROP.cross };
   closeCrop(); updatePrev();
 }
 function readImageFile(f) {
@@ -2148,6 +2151,7 @@ function saveForm() {
     steps: g('rf-steps').value.split('\n').map(s => s.trim()).filter(Boolean), note: g('rf-note').value.trim(), created: old ? old.created : Date.now()
   });
   if (rec.photo && sheetState.photoPx) rec.photoPx = sheetState.photoPx; else delete rec.photoPx;
+  if (rec.photo && sheetState.photoPy) rec.photoPy = sheetState.photoPy; else delete rec.photoPy;
   if (batch) rec.batch = batch; else delete rec.batch;
   { const sub = g('rf-sub').value.trim(); if (sub) rec.subtitle = sub; else delete rec.subtitle; }
   { const lv = g('rf-level').value; if (lv === 'easy') rec.easy = true; else if (lv === 'hard') rec.easy = false; else delete rec.easy; }
@@ -2285,7 +2289,7 @@ document.addEventListener('click', async e => {
     }
     case 'photo-pick': $('#rf-photo').click(); break;
     case 'photo-crop': if (sheetState && sheetState.photo) { const st = sheetState.cropSt; if (sheetState.photoSrc && st && st.cross === ADMIN.ok) openCrop(sheetState.photoSrc, st); else openCrop(sheetState.photo); } break;
-    case 'photo-del': sheetState.photo = ''; sheetState.photoSrc = ''; sheetState.cropSt = null; sheetState.photoPx = 0; $('#rf-photo').value = ''; updatePrev(); break;
+    case 'photo-del': sheetState.photo = ''; sheetState.photoSrc = ''; sheetState.cropSt = null; sheetState.photoPx = 0; sheetState.photoPy = 0; $('#rf-photo').value = ''; updatePrev(); break;
     case 'crop-ok': finishCrop(); break;
     case 'crop-cancel': closeCrop(); break;
     case 'share': openShare(id); break;
@@ -2405,6 +2409,7 @@ document.addEventListener('input', e => {
   if (t.id === 'crop-zoom') { zoomCrop(+t.value); return; }
   if (t.id === 'crop-ch') { setCropHeight(+t.value); return; }
   if (t.id === 'crop-px') { CROP.pxRel = +t.value; drawCrop(); return; }
+  if (t.id === 'crop-py') { CROP.pyRel = +t.value; drawCrop(); return; }
   if (t.classList.contains('cr')) { paintHSL(); setColor(hslToHex(+$('#cc-h').value, +$('#cc-s').value, +$('#cc-l').value), false); return; }
   if (t.classList.contains('dr')) {
     const k = t.dataset.k, row = t.closest('.tf-row'), [lo, hi] = row.querySelectorAll('.dr');
