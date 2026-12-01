@@ -41,6 +41,8 @@ Les appareils qui ont déjà l'appli affichent alors « Une nouvelle version de 
 - Recadrage en mode admin : le cadre reste fixe, la photo se déplace et se zoome (deux doigts, molette ou curseur) et doit couvrir
   la croix. La colonne portrait peut glisser à gauche ou à droite dans le paysage pour un verre décentré : le décalage est gardé
   dans la recette (`photoPx`, fraction de la largeur du fichier) et appliqué aux cadres en hauteur (`--px` dans app.css).
+  Le portrait peut aussi monter ou descendre par rapport au paysage : la bande paysage n'est alors plus au milieu du fichier
+  (`photoPy`, fraction de la hauteur), et les cadres en largeur suivent (`--py`).
 - Photos envoyées en mode admin : espace de stockage public `photos` de Supabase, au format en croix (800 × 600 à 1000) ;
   les photos déjà dans `photos/` restent servies par GitHub Pages. Le service worker garde les photos dans un cache à part
   (`photos-zeste`), conservé d'une version à l'autre.
