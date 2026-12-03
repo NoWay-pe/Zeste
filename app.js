@@ -1,7 +1,7 @@
 /* Zeste : logique de l'application. Les données de départ sont dans data.js. */
 'use strict';
 
-const APP_VERSION = '0.49.3';
+const APP_VERSION = '0.50.1';
 const KEY = 'zeste-v1';
 const UNITS = ['ml', 'cl', ['oz', 'oz (→ ml)'], ['cup', 'cup (→ ml)'], 'g', ['', 'sans unité'], 'trait', 'goutte', 'c. de bar', 'c. à café', 'c. à soupe', 'pièce', 'feuille', 'brin', 'quartier', 'tranche', 'pincée', 'à compléter'];
 const PLURAL_UNITS = ['trait', 'goutte', 'pièce', 'feuille', 'brin', 'quartier', 'tranche', 'pincée'];
@@ -331,21 +331,27 @@ async function adminLogin(email, password) {
 }
 async function adminLogout() { const s = ADMIN.s; await adminSetSession(null); if (s) authPost('logout', {}, s.access_token).catch(() => { }); }
 const slugId = s => norm(s).replace(/&/g, ' and ').replace(/['’]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'recette';
-const maxPos = tb => Math.max(-1, ...((CAT_ROWS && CAT_ROWS[tb]) || []).map(r => +r.position).filter(Number.isFinite), tb === 'recipes' ? RECIPES.length - 1 : -1);
+const maxPos = tb => Math.max(-1, ...((CAT_ROWS && CAT_ROWS[tb]) || []).map(r => +r.position).filter(Number.isFinite), tb === 'recipes' ? RECIPES.length - 1 : tb === 'preps' ? PREPS.length - 1 : -1);
 async function uploadPhoto(dataUrl, id) {
   const blob = await (await fetch(dataUrl)).blob(), path = `${id}-${Date.now().toString(36)}.jpg`;
   await sbAuthed(`storage/v1/object/photos/${path}`, { method: 'POST', headers: { 'Content-Type': 'image/jpeg', 'cache-control': 'max-age=31536000', 'x-upsert': 'true' }, body: blob });
   return SB_PHOTO + path;
 }
-/* Publie une recette (et les ingrédients créés sur l'appareil qu'elle utilise). Renvoie son id dans le catalogue.
+/* Publie une recette, les ingrédients créés sur l'appareil qu'elle utilise et les préparations maison créées sur l'appareil qui les donnent. Renvoie son id dans le catalogue.
    Une création perso devient un « Cocktail Zeste » ; une nouvelle recette reçoit un id lisible tiré de son nom. */
 async function publishRecipe(rec, o) {
   if (!ADMIN.ok) throw new Error('mode admin non connecté');
   const isNew = !BUILTIN.has(rec.id), taken = new Set([...BUILTIN.keys(), ...((CAT_ROWS && CAT_ROWS.recipes) || []).map(r => r.id)]);
   let id = rec.id;
   if (isNew) { const b = slugId(rec.name); id = b; for (let k = 2; taken.has(id); k++) id = b + '-' + k; }
-  const known = new Set(INGREDIENTS.map(i => i[0]));
-  const need = [...new Set(rec.ings.flatMap(i => [i.id, ...(i.alts || [])]))].filter(x => !known.has(x) && S.ings[x]);
+  const known = new Set(INGREDIENTS.map(i => i[0])), rowIds = rows => rows.flatMap(i => [i.id, ...(i.alts || []).map(altId)]);
+  // Préparations maison créées sur l'appareil qui donnent un ingrédient de la recette (ou d'une de ces préparations) : publiées avec elle.
+  const preps = [], seen = new Set(), todo = rowIds(rec.ings);
+  while (todo.length) {
+    const x = todo.shift(); if (seen.has(x)) continue; seen.add(x);
+    S.preps.filter(p => p.makes === x && p.src !== 'builtin' && !preps.includes(p)).forEach(p => { preps.push(p); todo.push(...rowIds(p.ings)); });
+  }
+  const need = [...new Set([...rowIds(rec.ings), ...preps.flatMap(p => [p.makes, ...rowIds(p.ings)])])].filter(x => x && !known.has(x) && S.ings[x]);
   if (need.length) {
     let pos = maxPos('ingredients');
     await sbAuthed('rest/v1/ingredients?on_conflict=id', { method: 'POST', headers: { 'Content-Type': 'application/json', Prefer: 'resolution=merge-duplicates' },
@@ -358,6 +364,17 @@ async function publishRecipe(rec, o) {
   if (data.origin === 'Original' && data.by === 'me') { data.by = 'other'; data.author = 'Zeste'; }
   if (photo && o.credit && o.credit.by) data.photoCredit = o.credit; else delete data.photoCredit;
   if (photo && o.status) data.photoStatus = o.status; else delete data.photoStatus;
+  if (preps.length) {
+    const takenP = new Set([...PREPS.map(p => p.id), ...((CAT_ROWS && CAT_ROWS.preps) || []).map(p => p.id)]); let pos = maxPos('preps');
+    const pRows = preps.map(p => {
+      const b = 'prep-' + slugId(p.name); let pid = b; for (let k = 2; takenP.has(pid); k++) pid = b + '-' + k; takenP.add(pid);
+      const d = clone(p); ['id', 'name', 'src', 'edited', 'created'].forEach(k => delete d[k]);
+      return { local: p.id, row: { id: pid, name: p.name, data: d, position: ++pos, retired: false } };
+    });
+    await sbAuthed('rest/v1/preps?on_conflict=id', { method: 'POST', headers: { 'Content-Type': 'application/json', Prefer: 'resolution=merge-duplicates' }, body: JSON.stringify(pRows.map(x => x.row)) });
+    // Sur l'appareil, la préparation prend l'id du catalogue et devient une préparation de départ non modifiée.
+    pRows.forEach(({ local, row }) => { const p = S.preps.find(x => x.id === local); if (p) Object.assign(p, { id: row.id, src: 'builtin', edited: false }); });
+  }
   const row = { id, name: rec.name, data, retired: false }; if (isNew) row.position = maxPos('recipes') + 1;
   await sbAuthed('rest/v1/recipes?on_conflict=id', { method: 'POST', headers: { 'Content-Type': 'application/json', Prefer: 'resolution=merge-duplicates' }, body: JSON.stringify([row]) });
   return id;
@@ -393,7 +410,7 @@ function pubSection(r, old) {
   const c = r.photoCredit || {}, st = PHOTO_STATUS[r.id] || '', on = !!(old && old.src === 'builtin');
   return `<section class="sec admin-pub"><h2>Catalogue en ligne</h2>
     <label class="chk-line" for="rf-pub"><input type="checkbox" id="rf-pub"${on ? ' checked' : ''}> Publier dans le catalogue en ligne</label>
-    <p class="hint">Visible sur tous les appareils à leur prochaine ouverture. Une création perso est publiée comme « Cocktail Zeste ».</p>
+    <p class="hint">Visible sur tous les appareils à leur prochaine ouverture. Une création perso est publiée comme « Cocktail Zeste ». Les ingrédients et les préparations maison créés pour elle sont publiés avec.</p>
     <div class="pub-credit"><label class="field" for="rf-pc-by"><span>Photo : auteur (vide pour une photo Zeste)</span><input type="text" id="rf-pc-by" value="${esc(c.by || '')}" autocomplete="off"></label>
     <label class="field" for="rf-pc-lic"><span>Licence</span><input type="text" id="rf-pc-lic" value="${esc(c.lic || '')}" placeholder="ex. Licence Unsplash" autocomplete="off"></label>
     <label class="field" for="rf-pc-url"><span>Lien vers la photo d'origine</span><input type="url" id="rf-pc-url" value="${esc(c.url || '')}" placeholder="https://…" autocomplete="off"></label>
@@ -1386,6 +1403,10 @@ window.addEventListener('popstate', e => {
   if (!$('#pick').hidden) closePick();
   if (!$('#crop').hidden) closeCrop();
   if (!$('#share').hidden) closeShare();
+  applyNav(st);
+});
+/* Remet l'écran décrit par une entrée d'historique (retour du téléphone, ou rechargement de la page). */
+function applyNav(st) {
   restoring = true;
   try {
     UI.view = st.view || 'home';
@@ -1403,7 +1424,41 @@ window.addEventListener('popstate', e => {
       if (st.scroll) { const box = $('#sheet'), y = st.scroll; box.scrollTop = y; requestAnimationFrame(() => { box.scrollTop = y; }); }
     }
   } finally { restoring = false; }
-});
+}
+
+/* ---------- formulaire en cours et rechargement de la page ----------
+   Une actualisation (sur mobile, un glissement vers le bas suffit) ne doit pas faire perdre une recette en cours de saisie.
+   Quand la page est quittée avec un formulaire ouvert, il est copié tel quel (valeurs comprises) dans sessionStorage,
+   propre à l'onglet et conservé au rechargement. Au redémarrage, l'écran est rouvert d'après l'historique, puis le formulaire est remis. */
+const FORM_TYPES = ['form', 'pform', 'colled'], DRAFT_KEY = 'zeste-brouillon';
+function keepDraft() {
+  if (!sheetState || !FORM_TYPES.includes(sheetState.type)) return;
+  const sh = $('#sheet');
+  sh.querySelectorAll('input, textarea, select').forEach(el => {
+    if (el.tagName === 'TEXTAREA') el.textContent = el.value;
+    else if (el.tagName === 'SELECT') [...el.options].forEach(o => o.toggleAttribute('selected', o.selected));
+    else if (el.type === 'checkbox' || el.type === 'radio') el.toggleAttribute('checked', el.checked);
+    else if (el.type !== 'file') el.setAttribute('value', el.value);
+  });
+  const st = {}; Object.keys(sheetState).forEach(k => { if (!(sheetState[k] instanceof Map)) st[k] = sheetState[k]; });
+  try { sessionStorage.setItem(DRAFT_KEY, JSON.stringify({ st, html: sh.innerHTML, scroll: sh.scrollTop, rowN })); }
+  catch (e) { try { sessionStorage.removeItem(DRAFT_KEY); } catch (e2) { } }
+}
+window.addEventListener('pagehide', keepDraft);
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') keepDraft(); });
+/* Au démarrage : reprend l'écran d'avant le rechargement et, si c'était un formulaire, son contenu. */
+function restoreAfterReload(st) {
+  let d = null;
+  try { d = JSON.parse(sessionStorage.getItem(DRAFT_KEY) || 'null'); sessionStorage.removeItem(DRAFT_KEY); } catch (e) { }
+  if (!st || !st.z || (!st.sheet && (st.view || 'home') === 'home')) return false;
+  applyNav(st);
+  if (d && d.st && sheetState && st.sheet && d.st.type === sheetState.type && (d.st.id || null) === (sheetState.id || null)) {
+    const sh = $('#sheet');
+    sh.innerHTML = d.html; Object.assign(sheetState, d.st); rowN = Math.max(rowN, +d.rowN || 0);
+    sh.scrollTop = d.scroll || 0; requestAnimationFrame(() => { sh.scrollTop = d.scroll || 0; });
+  }
+  return true;
+}
 
 function rateHTML(id, rt) {
   const st = '<span>★</span>'.repeat(5);
@@ -2545,8 +2600,9 @@ function syncTopbarH() { const t = document.querySelector('.topbar'); if (t) doc
 window.addEventListener('resize', syncTopbarH);
 new MutationObserver(enhanceSelects).observe(document.body, { childList: true, subtree: true });
 (async () => {
+  const navAtStart = history.state;
   await loadCachedCatalog(); await adminLoad();
-  S = await load(); render(); enhanceSelects(); replaceNav(); syncTopbarH(); openLinked();
+  S = await load(); render(); restoreAfterReload(navAtStart); enhanceSelects(); replaceNav(); syncTopbarH(); openLinked();
   refreshCatalog();
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => { });
 })();
