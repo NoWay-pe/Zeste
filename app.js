@@ -1,7 +1,7 @@
 /* Zeste : logique de l'application. Les données de départ sont dans data.js. */
 'use strict';
 
-const APP_VERSION = '0.50.0';
+const APP_VERSION = '0.50.1';
 const KEY = 'zeste-v1';
 const UNITS = ['ml', 'cl', ['oz', 'oz (→ ml)'], ['cup', 'cup (→ ml)'], 'g', ['', 'sans unité'], 'trait', 'goutte', 'c. de bar', 'c. à café', 'c. à soupe', 'pièce', 'feuille', 'brin', 'quartier', 'tranche', 'pincée', 'à compléter'];
 const PLURAL_UNITS = ['trait', 'goutte', 'pièce', 'feuille', 'brin', 'quartier', 'tranche', 'pincée'];
@@ -1403,6 +1403,10 @@ window.addEventListener('popstate', e => {
   if (!$('#pick').hidden) closePick();
   if (!$('#crop').hidden) closeCrop();
   if (!$('#share').hidden) closeShare();
+  applyNav(st);
+});
+/* Remet l'écran décrit par une entrée d'historique (retour du téléphone, ou rechargement de la page). */
+function applyNav(st) {
   restoring = true;
   try {
     UI.view = st.view || 'home';
@@ -1420,7 +1424,41 @@ window.addEventListener('popstate', e => {
       if (st.scroll) { const box = $('#sheet'), y = st.scroll; box.scrollTop = y; requestAnimationFrame(() => { box.scrollTop = y; }); }
     }
   } finally { restoring = false; }
-});
+}
+
+/* ---------- formulaire en cours et rechargement de la page ----------
+   Une actualisation (sur mobile, un glissement vers le bas suffit) ne doit pas faire perdre une recette en cours de saisie.
+   Quand la page est quittée avec un formulaire ouvert, il est copié tel quel (valeurs comprises) dans sessionStorage,
+   propre à l'onglet et conservé au rechargement. Au redémarrage, l'écran est rouvert d'après l'historique, puis le formulaire est remis. */
+const FORM_TYPES = ['form', 'pform', 'colled'], DRAFT_KEY = 'zeste-brouillon';
+function keepDraft() {
+  if (!sheetState || !FORM_TYPES.includes(sheetState.type)) return;
+  const sh = $('#sheet');
+  sh.querySelectorAll('input, textarea, select').forEach(el => {
+    if (el.tagName === 'TEXTAREA') el.textContent = el.value;
+    else if (el.tagName === 'SELECT') [...el.options].forEach(o => o.toggleAttribute('selected', o.selected));
+    else if (el.type === 'checkbox' || el.type === 'radio') el.toggleAttribute('checked', el.checked);
+    else if (el.type !== 'file') el.setAttribute('value', el.value);
+  });
+  const st = {}; Object.keys(sheetState).forEach(k => { if (!(sheetState[k] instanceof Map)) st[k] = sheetState[k]; });
+  try { sessionStorage.setItem(DRAFT_KEY, JSON.stringify({ st, html: sh.innerHTML, scroll: sh.scrollTop, rowN })); }
+  catch (e) { try { sessionStorage.removeItem(DRAFT_KEY); } catch (e2) { } }
+}
+window.addEventListener('pagehide', keepDraft);
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') keepDraft(); });
+/* Au démarrage : reprend l'écran d'avant le rechargement et, si c'était un formulaire, son contenu. */
+function restoreAfterReload(st) {
+  let d = null;
+  try { d = JSON.parse(sessionStorage.getItem(DRAFT_KEY) || 'null'); sessionStorage.removeItem(DRAFT_KEY); } catch (e) { }
+  if (!st || !st.z || (!st.sheet && (st.view || 'home') === 'home')) return false;
+  applyNav(st);
+  if (d && d.st && sheetState && st.sheet && d.st.type === sheetState.type && (d.st.id || null) === (sheetState.id || null)) {
+    const sh = $('#sheet');
+    sh.innerHTML = d.html; Object.assign(sheetState, d.st); rowN = Math.max(rowN, +d.rowN || 0);
+    sh.scrollTop = d.scroll || 0; requestAnimationFrame(() => { sh.scrollTop = d.scroll || 0; });
+  }
+  return true;
+}
 
 function rateHTML(id, rt) {
   const st = '<span>★</span>'.repeat(5);
@@ -2562,8 +2600,9 @@ function syncTopbarH() { const t = document.querySelector('.topbar'); if (t) doc
 window.addEventListener('resize', syncTopbarH);
 new MutationObserver(enhanceSelects).observe(document.body, { childList: true, subtree: true });
 (async () => {
+  const navAtStart = history.state;
   await loadCachedCatalog(); await adminLoad();
-  S = await load(); render(); enhanceSelects(); replaceNav(); syncTopbarH(); openLinked();
+  S = await load(); render(); restoreAfterReload(navAtStart); enhanceSelects(); replaceNav(); syncTopbarH(); openLinked();
   refreshCatalog();
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => { });
 })();
