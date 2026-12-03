@@ -1,7 +1,7 @@
 /* Zeste : logique de l'application. Les données de départ sont dans data.js. */
 'use strict';
 
-const APP_VERSION = '0.50.2';
+const APP_VERSION = '0.51.0';
 const KEY = 'zeste-v1';
 const UNITS = ['ml', 'cl', ['oz', 'oz (→ ml)'], ['cup', 'cup (→ ml)'], 'g', ['', 'sans unité'], 'trait', 'goutte', 'c. de bar', 'c. à café', 'c. à soupe', 'pièce', 'feuille', 'brin', 'quartier', 'tranche', 'pincée', 'à compléter'];
 const PLURAL_UNITS = ['trait', 'goutte', 'pièce', 'feuille', 'brin', 'quartier', 'tranche', 'pincée'];
@@ -761,7 +761,7 @@ function renderCatalogue(m) {
       <label class="field" for="cf-tag"><span>Mood / tag</span><select id="cf-tag">${opts([['', 'Tous'], ...tags.map(x => [x, x])], UI.f.tag)}</select></label>
     </aside>
     <div class="cat-main">
-      <div class="cat-search"><label class="search" for="cf-q">${SEARCH_ICON}<input id="cf-q" type="search" placeholder="Nom, ingrédient, tag, barman…" value="${esc(UI.q)}" autocomplete="off"></label></div>
+      <div class="cat-search"><label class="search" for="cf-q">${SEARCH_ICON}<input id="cf-q" type="search" placeholder="Nom, barman, ingrédient, tag…" value="${esc(UI.q)}" autocomplete="off"></label></div>
       <div class="seg seg-avail" role="group" aria-label="Disponibilité">${[['all', 'Tous', all.length], ['ok', 'Réalisables', nOk], ['one', 'Manque 1', nOne]].map(([v, l, n]) => `<button data-act="avail" data-v="${v}" class="${UI.avail === v ? 'on' : ''}" aria-pressed="${UI.avail === v}">${l}<span class="n">${n}</span></button>`).join('')}</div>
       <div class="ctl-row">
         <button class="btn small btn-filters" data-act="toggle-filters" aria-expanded="${UI.filtersOpen}">Filtres<span id="nf-badge">${nf ? ` · ${nf}` : ''}</span></button>
@@ -777,6 +777,22 @@ function renderCatalogue(m) {
 function refreshFilterBadge() {
   const nf = filterCount(), b = $('#nf-badge'), c = $('#f-clear');
   if (b) b.textContent = nf ? ` · ${nf}` : ''; if (c) c.style.visibility = nf ? 'visible' : 'hidden';
+}
+const SEARCH_TIERS = ['Dans le nom', "Dans l'auteur ou la source", 'Dans les ingrédients', 'Ailleurs (tags, garniture, notes…)'];
+/* Recherche validée (touche Entrée ou « Rechercher » du clavier) qui ne trouve le mot que dans des ingrédients :
+   c'est sans doute un ingrédient. Il passe dans le filtre des ingrédients (plus complet : il compte aussi les remplacements)
+   et la recherche est vidée. Il faut qu'un seul ingrédient des recettes corresponde à tous les mots cherchés. */
+function searchToIngFilter() {
+  const t = UI.lastTiers || []; if (!t.length || t.some(k => k !== 2)) return false;
+  const toks = s => norm(s).split(/[^a-z0-9]+/).filter(Boolean), qT = toks(UI.q), qLong = qT.filter(w => w.length > 1 || /\d/.test(w)), words = qLong.length ? qLong : qT;
+  const used = [...new Set(S.recipes.flatMap(r => r.ings.map(i => i.id)))].filter(id => S.ings[id] && !UI.f.ings.includes(id));
+  const cand = used.filter(id => { const n = toks(ingName(id)); return words.every(w => n.some(x => x.startsWith(w))); });
+  const exact = cand.filter(id => toks(ingName(id)).join(' ') === qT.join(' '));
+  const id = exact.length === 1 ? exact[0] : cand.length === 1 ? cand[0] : null; if (!id) return false;
+  UI.f.ings.push(id); UI.q = '';
+  const inp = $('#cf-q'); if (inp) inp.blur();
+  renderCatalogue($('#view')); toast(`« ${ingName(id)} » ajouté au filtre des ingrédients`);
+  return true;
 }
 function renderResults() {
   const el = $('#results'); if (!el) return;
@@ -802,14 +818,16 @@ function renderResults() {
     for (const [k] of TASTE) { if (!tfActive(F.tf[k])) continue; const v = r.flavor[k], [lo, hi] = F.tf[k]; if (v == null || v < lo || v > hi) return false; }
     if (words.length) {
       /* Recherche par début de mot (« co » ne trouve plus « cocktail » ni un « co » au milieu d'un mot), sans le nom du verre.
-         Chaque mot cherché a un rang : 0 = dans le nom, 1 = dans un ingrédient, 2 = ailleurs (tags, auteur, notes…). Le rang de la recette est le pire de ses mots. */
+         Chaque mot cherché a un rang : 0 = dans le nom, 1 = dans l'auteur ou la source, 2 = dans un ingrédient, 3 = ailleurs (tags, garniture, notes…).
+         Le rang de la recette est le pire de ses mots ; les résultats sont groupés par rang (cf. SEARCH_TIERS). */
       const toks = s => norm(s).split(/[^a-z0-9]+/).filter(Boolean);
       const nameT = toks(r.name + ' ' + (r.subtitle || '')), ingT = toks(r.ings.map(i => ingName(i.id)).join(' '));
-      const otherT = toks([r.author, r.source || '', isNA(r) ? 'sans alcool mocktail' : '', garnLabel(r), origLabel(r), r.method, ...r.tags, S.notes[r.id] ? S.notes[r.id].text : '', (parentOf(r) || {}).name || ''].join(' '));
+      const srcT = toks([r.author, r.source || ''].join(' '));
+      const otherT = toks([isNA(r) ? 'sans alcool mocktail' : '', garnLabel(r), origLabel(r), r.method, ...r.tags, S.notes[r.id] ? S.notes[r.id].text : '', (parentOf(r) || {}).name || ''].join(' '));
       let tier = 0;
       for (const w of words) {
         const has = t => t.some(x => x.startsWith(w));
-        const k = has(nameT) ? 0 : has(ingT) ? 1 : has(otherT) ? 2 : -1;
+        const k = has(nameT) ? 0 : has(srcT) ? 1 : has(ingT) ? 2 : has(otherT) ? 3 : -1;
         if (k < 0) return false;
         tier = Math.max(tier, k);
       }
@@ -823,10 +841,13 @@ function renderResults() {
   else if (UI.sort === 'ready') list.sort((x, y) => x.a.miss.length - y.a.miss.length || byName(x, y));
   else if (UI.sort === 'recent') list.sort((x, y) => (y.r.created || 0) - (x.r.created || 0) || byName(x, y));
   else list.sort(byName);
-  UI.lastResults = list.map(x => x.r.id);
-  el.innerHTML = list.length ? list.map(({ r, a }) => {
+  UI.lastResults = list.map(x => x.r.id); UI.lastTiers = words.length ? list.map(x => x.a._tier) : [];
+  /* Recherche : un intertitre sépare les groupes (nom, source, ingrédients, ailleurs), sauf si tout vient du nom. */
+  const seps = words.length && list.some(x => x.a._tier > 0);
+  el.innerHTML = list.length ? list.map(({ r, a }, j) => {
     const [cls, txt] = statusPill(a), rt = S.ratings[r.id] || 0;
-    return `<button class="card" data-act="open" data-id="${esc(r.id)}" style="--c:${okColor(r.color)}">
+    const sep = seps && (j === 0 || list[j - 1].a._tier !== a._tier) ? `<p class="res-sep"><span>${SEARCH_TIERS[a._tier]}</span></p>` : '';
+    return sep + `<button class="card" data-act="open" data-id="${esc(r.id)}" style="--c:${okColor(r.color)}">
       <span class="cv">${visual(r)}<span class="pill ${cls}">${txt}</span></span>
       <span class="cb"><span class="cname">${esc(r.name)}</span>${r.subtitle ? `<span class="csub">${esc(r.subtitle)}</span>` : ''}<span class="cmeta">${esc(r.method)} · ${esc(r.glass)}</span>${parentOf(r) ? `<span class="cvar">Variante de ${esc(parentOf(r).name)}</span>` : ''}
       <span class="crow">${rt ? starsHTML(rt) : '<span class="unrated">Pas encore noté</span>'}${isNA(r) ? '<span class="otag">Sans alcool</span>' : r.origin === 'Original' ? `<span class="otag">${isZeste(r) ? 'Zeste' : r.by === 'other' ? 'Original' : 'Ma création'}</span>` : ''}</span></span></button>`;
@@ -2527,6 +2548,7 @@ document.addEventListener('keydown', e => {
     if (e.key === 'Delete' || e.key === 'Backspace' || e.key === '0') { e.preventDefault(); commitRate(rs.dataset.id, 0); return; }
   }
   if (e.key === 'Enter' && e.target.id === 'f-ing-i') { e.preventDefault(); addFilterIng(); return; }
+  if (e.key === 'Enter' && e.target.id === 'cf-q') { if (searchToIngFilter()) e.preventDefault(); return; }
   if (e.key === 'Enter' && e.target.id === 'shop-add-i') { e.preventDefault(); shopAddByName(); return; }
   if (e.target.id === 'nl-detail') {
     if (e.key === 'Enter') { e.preventDefault(); newListFromRecipe(sheetState.id); return; }
