@@ -1,7 +1,7 @@
 /* Zeste : logique de l'application. Les données de départ sont dans data.js. */
 'use strict';
 
-const APP_VERSION = '0.49.3';
+const APP_VERSION = '0.51.0';
 const KEY = 'zeste-v1';
 const UNITS = ['ml', 'cl', ['oz', 'oz (→ ml)'], ['cup', 'cup (→ ml)'], 'g', ['', 'sans unité'], 'trait', 'goutte', 'c. de bar', 'c. à café', 'c. à soupe', 'pièce', 'feuille', 'brin', 'quartier', 'tranche', 'pincée', 'à compléter'];
 const PLURAL_UNITS = ['trait', 'goutte', 'pièce', 'feuille', 'brin', 'quartier', 'tranche', 'pincée'];
@@ -331,21 +331,27 @@ async function adminLogin(email, password) {
 }
 async function adminLogout() { const s = ADMIN.s; await adminSetSession(null); if (s) authPost('logout', {}, s.access_token).catch(() => { }); }
 const slugId = s => norm(s).replace(/&/g, ' and ').replace(/['’]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'recette';
-const maxPos = tb => Math.max(-1, ...((CAT_ROWS && CAT_ROWS[tb]) || []).map(r => +r.position).filter(Number.isFinite), tb === 'recipes' ? RECIPES.length - 1 : -1);
+const maxPos = tb => Math.max(-1, ...((CAT_ROWS && CAT_ROWS[tb]) || []).map(r => +r.position).filter(Number.isFinite), tb === 'recipes' ? RECIPES.length - 1 : tb === 'preps' ? PREPS.length - 1 : -1);
 async function uploadPhoto(dataUrl, id) {
   const blob = await (await fetch(dataUrl)).blob(), path = `${id}-${Date.now().toString(36)}.jpg`;
   await sbAuthed(`storage/v1/object/photos/${path}`, { method: 'POST', headers: { 'Content-Type': 'image/jpeg', 'cache-control': 'max-age=31536000', 'x-upsert': 'true' }, body: blob });
   return SB_PHOTO + path;
 }
-/* Publie une recette (et les ingrédients créés sur l'appareil qu'elle utilise). Renvoie son id dans le catalogue.
+/* Publie une recette, les ingrédients créés sur l'appareil qu'elle utilise et les préparations maison créées sur l'appareil qui les donnent. Renvoie son id dans le catalogue.
    Une création perso devient un « Cocktail Zeste » ; une nouvelle recette reçoit un id lisible tiré de son nom. */
 async function publishRecipe(rec, o) {
   if (!ADMIN.ok) throw new Error('mode admin non connecté');
   const isNew = !BUILTIN.has(rec.id), taken = new Set([...BUILTIN.keys(), ...((CAT_ROWS && CAT_ROWS.recipes) || []).map(r => r.id)]);
   let id = rec.id;
   if (isNew) { const b = slugId(rec.name); id = b; for (let k = 2; taken.has(id); k++) id = b + '-' + k; }
-  const known = new Set(INGREDIENTS.map(i => i[0]));
-  const need = [...new Set(rec.ings.flatMap(i => [i.id, ...(i.alts || [])]))].filter(x => !known.has(x) && S.ings[x]);
+  const known = new Set(INGREDIENTS.map(i => i[0])), rowIds = rows => rows.flatMap(i => [i.id, ...(i.alts || []).map(altId)]);
+  // Préparations maison créées sur l'appareil qui donnent un ingrédient de la recette (ou d'une de ces préparations) : publiées avec elle.
+  const preps = [], seen = new Set(), todo = rowIds(rec.ings);
+  while (todo.length) {
+    const x = todo.shift(); if (seen.has(x)) continue; seen.add(x);
+    S.preps.filter(p => p.makes === x && p.src !== 'builtin' && !preps.includes(p)).forEach(p => { preps.push(p); todo.push(...rowIds(p.ings)); });
+  }
+  const need = [...new Set([...rowIds(rec.ings), ...preps.flatMap(p => [p.makes, ...rowIds(p.ings)])])].filter(x => x && !known.has(x) && S.ings[x]);
   if (need.length) {
     let pos = maxPos('ingredients');
     await sbAuthed('rest/v1/ingredients?on_conflict=id', { method: 'POST', headers: { 'Content-Type': 'application/json', Prefer: 'resolution=merge-duplicates' },
@@ -358,6 +364,17 @@ async function publishRecipe(rec, o) {
   if (data.origin === 'Original' && data.by === 'me') { data.by = 'other'; data.author = 'Zeste'; }
   if (photo && o.credit && o.credit.by) data.photoCredit = o.credit; else delete data.photoCredit;
   if (photo && o.status) data.photoStatus = o.status; else delete data.photoStatus;
+  if (preps.length) {
+    const takenP = new Set([...PREPS.map(p => p.id), ...((CAT_ROWS && CAT_ROWS.preps) || []).map(p => p.id)]); let pos = maxPos('preps');
+    const pRows = preps.map(p => {
+      const b = 'prep-' + slugId(p.name); let pid = b; for (let k = 2; takenP.has(pid); k++) pid = b + '-' + k; takenP.add(pid);
+      const d = clone(p); ['id', 'name', 'src', 'edited', 'created'].forEach(k => delete d[k]);
+      return { local: p.id, row: { id: pid, name: p.name, data: d, position: ++pos, retired: false } };
+    });
+    await sbAuthed('rest/v1/preps?on_conflict=id', { method: 'POST', headers: { 'Content-Type': 'application/json', Prefer: 'resolution=merge-duplicates' }, body: JSON.stringify(pRows.map(x => x.row)) });
+    // Sur l'appareil, la préparation prend l'id du catalogue et devient une préparation de départ non modifiée.
+    pRows.forEach(({ local, row }) => { const p = S.preps.find(x => x.id === local); if (p) Object.assign(p, { id: row.id, src: 'builtin', edited: false }); });
+  }
   const row = { id, name: rec.name, data, retired: false }; if (isNew) row.position = maxPos('recipes') + 1;
   await sbAuthed('rest/v1/recipes?on_conflict=id', { method: 'POST', headers: { 'Content-Type': 'application/json', Prefer: 'resolution=merge-duplicates' }, body: JSON.stringify([row]) });
   return id;
@@ -393,7 +410,7 @@ function pubSection(r, old) {
   const c = r.photoCredit || {}, st = PHOTO_STATUS[r.id] || '', on = !!(old && old.src === 'builtin');
   return `<section class="sec admin-pub"><h2>Catalogue en ligne</h2>
     <label class="chk-line" for="rf-pub"><input type="checkbox" id="rf-pub"${on ? ' checked' : ''}> Publier dans le catalogue en ligne</label>
-    <p class="hint">Visible sur tous les appareils à leur prochaine ouverture. Une création perso est publiée comme « Cocktail Zeste ».</p>
+    <p class="hint">Visible sur tous les appareils à leur prochaine ouverture. Une création perso est publiée comme « Cocktail Zeste ». Les ingrédients et les préparations maison créés pour elle sont publiés avec.</p>
     <div class="pub-credit"><label class="field" for="rf-pc-by"><span>Photo : auteur (vide pour une photo Zeste)</span><input type="text" id="rf-pc-by" value="${esc(c.by || '')}" autocomplete="off"></label>
     <label class="field" for="rf-pc-lic"><span>Licence</span><input type="text" id="rf-pc-lic" value="${esc(c.lic || '')}" placeholder="ex. Licence Unsplash" autocomplete="off"></label>
     <label class="field" for="rf-pc-url"><span>Lien vers la photo d'origine</span><input type="url" id="rf-pc-url" value="${esc(c.url || '')}" placeholder="https://…" autocomplete="off"></label>
@@ -744,7 +761,7 @@ function renderCatalogue(m) {
       <label class="field" for="cf-tag"><span>Mood / tag</span><select id="cf-tag">${opts([['', 'Tous'], ...tags.map(x => [x, x])], UI.f.tag)}</select></label>
     </aside>
     <div class="cat-main">
-      <div class="cat-search"><label class="search" for="cf-q">${SEARCH_ICON}<input id="cf-q" type="search" placeholder="Nom, ingrédient, tag, barman…" value="${esc(UI.q)}" autocomplete="off"></label></div>
+      <div class="cat-search"><label class="search" for="cf-q">${SEARCH_ICON}<input id="cf-q" type="search" placeholder="Nom, barman, ingrédient, tag…" value="${esc(UI.q)}" autocomplete="off"></label></div>
       <div class="seg seg-avail" role="group" aria-label="Disponibilité">${[['all', 'Tous', all.length], ['ok', 'Réalisables', nOk], ['one', 'Manque 1', nOne]].map(([v, l, n]) => `<button data-act="avail" data-v="${v}" class="${UI.avail === v ? 'on' : ''}" aria-pressed="${UI.avail === v}">${l}<span class="n">${n}</span></button>`).join('')}</div>
       <div class="ctl-row">
         <button class="btn small btn-filters" data-act="toggle-filters" aria-expanded="${UI.filtersOpen}">Filtres<span id="nf-badge">${nf ? ` · ${nf}` : ''}</span></button>
@@ -761,9 +778,28 @@ function refreshFilterBadge() {
   const nf = filterCount(), b = $('#nf-badge'), c = $('#f-clear');
   if (b) b.textContent = nf ? ` · ${nf}` : ''; if (c) c.style.visibility = nf ? 'visible' : 'hidden';
 }
+const SEARCH_TIERS = ['Dans le nom', "Dans l'auteur ou la source", 'Dans les ingrédients', 'Ailleurs (tags, garniture, notes…)'];
+/* Recherche validée (touche Entrée ou « Rechercher » du clavier) qui ne trouve le mot que dans des ingrédients :
+   c'est sans doute un ingrédient. Il passe dans le filtre des ingrédients (plus complet : il compte aussi les remplacements)
+   et la recherche est vidée. Il faut qu'un seul ingrédient des recettes corresponde à tous les mots cherchés. */
+function searchToIngFilter() {
+  const t = UI.lastTiers || []; if (!t.length || t.some(k => k !== 2)) return false;
+  const toks = s => norm(s).split(/[^a-z0-9]+/).filter(Boolean), qT = toks(UI.q), qLong = qT.filter(w => w.length > 1 || /\d/.test(w)), words = qLong.length ? qLong : qT;
+  const used = [...new Set(S.recipes.flatMap(r => r.ings.map(i => i.id)))].filter(id => S.ings[id] && !UI.f.ings.includes(id));
+  const cand = used.filter(id => { const n = toks(ingName(id)); return words.every(w => n.some(x => x.startsWith(w))); });
+  const exact = cand.filter(id => toks(ingName(id)).join(' ') === qT.join(' '));
+  const id = exact.length === 1 ? exact[0] : cand.length === 1 ? cand[0] : null; if (!id) return false;
+  UI.f.ings.push(id); UI.q = '';
+  const inp = $('#cf-q'); if (inp) inp.blur();
+  renderCatalogue($('#view')); toast(`« ${ingName(id)} » ajouté au filtre des ingrédients`);
+  return true;
+}
 function renderResults() {
   const el = $('#results'); if (!el) return;
-  const own = ownedSet(), words = norm(UI.q).split(/\s+/).filter(Boolean), F = UI.f;
+  /* Mots cherchés découpés comme les textes des recettes : « d'agave » (ou « d’agave ») donne « d » et « agave ».
+     Les lettres seules (d', l', j'…) sont ignorées, sauf si la recherche ne contient rien d'autre. */
+  const qT = norm(UI.q).split(/[^a-z0-9]+/).filter(Boolean), qLong = qT.filter(w => w.length > 1 || /\d/.test(w));
+  const own = ownedSet(), words = qLong.length ? qLong : qT, F = UI.f;
   let list = S.recipes.map(r => ({ r, a: analyze(r, own) })).filter(({ r, a }) => {
     if (UI.avail === 'ok' && a.miss.length) return false;
     if (UI.avail === 'one' && a.miss.length !== 1) return false;
@@ -782,14 +818,16 @@ function renderResults() {
     for (const [k] of TASTE) { if (!tfActive(F.tf[k])) continue; const v = r.flavor[k], [lo, hi] = F.tf[k]; if (v == null || v < lo || v > hi) return false; }
     if (words.length) {
       /* Recherche par début de mot (« co » ne trouve plus « cocktail » ni un « co » au milieu d'un mot), sans le nom du verre.
-         Chaque mot cherché a un rang : 0 = dans le nom, 1 = dans un ingrédient, 2 = ailleurs (tags, auteur, notes…). Le rang de la recette est le pire de ses mots. */
+         Chaque mot cherché a un rang : 0 = dans le nom, 1 = dans l'auteur ou la source, 2 = dans un ingrédient, 3 = ailleurs (tags, garniture, notes…).
+         Le rang de la recette est le pire de ses mots ; les résultats sont groupés par rang (cf. SEARCH_TIERS). */
       const toks = s => norm(s).split(/[^a-z0-9]+/).filter(Boolean);
       const nameT = toks(r.name + ' ' + (r.subtitle || '')), ingT = toks(r.ings.map(i => ingName(i.id)).join(' '));
-      const otherT = toks([r.author, r.source || '', isNA(r) ? 'sans alcool mocktail' : '', garnLabel(r), origLabel(r), r.method, ...r.tags, S.notes[r.id] ? S.notes[r.id].text : '', (parentOf(r) || {}).name || ''].join(' '));
+      const srcT = toks([r.author, r.source || ''].join(' '));
+      const otherT = toks([isNA(r) ? 'sans alcool mocktail' : '', garnLabel(r), origLabel(r), r.method, ...r.tags, S.notes[r.id] ? S.notes[r.id].text : '', (parentOf(r) || {}).name || ''].join(' '));
       let tier = 0;
       for (const w of words) {
         const has = t => t.some(x => x.startsWith(w));
-        const k = has(nameT) ? 0 : has(ingT) ? 1 : has(otherT) ? 2 : -1;
+        const k = has(nameT) ? 0 : has(srcT) ? 1 : has(ingT) ? 2 : has(otherT) ? 3 : -1;
         if (k < 0) return false;
         tier = Math.max(tier, k);
       }
@@ -803,10 +841,13 @@ function renderResults() {
   else if (UI.sort === 'ready') list.sort((x, y) => x.a.miss.length - y.a.miss.length || byName(x, y));
   else if (UI.sort === 'recent') list.sort((x, y) => (y.r.created || 0) - (x.r.created || 0) || byName(x, y));
   else list.sort(byName);
-  UI.lastResults = list.map(x => x.r.id);
-  el.innerHTML = list.length ? list.map(({ r, a }) => {
+  UI.lastResults = list.map(x => x.r.id); UI.lastTiers = words.length ? list.map(x => x.a._tier) : [];
+  /* Recherche : un intertitre sépare les groupes (nom, source, ingrédients, ailleurs), sauf si tout vient du nom. */
+  const seps = words.length && list.some(x => x.a._tier > 0);
+  el.innerHTML = list.length ? list.map(({ r, a }, j) => {
     const [cls, txt] = statusPill(a), rt = S.ratings[r.id] || 0;
-    return `<button class="card" data-act="open" data-id="${esc(r.id)}" style="--c:${okColor(r.color)}">
+    const sep = seps && (j === 0 || list[j - 1].a._tier !== a._tier) ? `<p class="res-sep"><span>${SEARCH_TIERS[a._tier]}</span></p>` : '';
+    return sep + `<button class="card" data-act="open" data-id="${esc(r.id)}" style="--c:${okColor(r.color)}">
       <span class="cv">${visual(r)}<span class="pill ${cls}">${txt}</span></span>
       <span class="cb"><span class="cname">${esc(r.name)}</span>${r.subtitle ? `<span class="csub">${esc(r.subtitle)}</span>` : ''}<span class="cmeta">${esc(r.method)} · ${esc(r.glass)}</span>${parentOf(r) ? `<span class="cvar">Variante de ${esc(parentOf(r).name)}</span>` : ''}
       <span class="crow">${rt ? starsHTML(rt) : '<span class="unrated">Pas encore noté</span>'}${isNA(r) ? '<span class="otag">Sans alcool</span>' : r.origin === 'Original' ? `<span class="otag">${isZeste(r) ? 'Zeste' : r.by === 'other' ? 'Original' : 'Ma création'}</span>` : ''}</span></span></button>`;
@@ -1386,6 +1427,10 @@ window.addEventListener('popstate', e => {
   if (!$('#pick').hidden) closePick();
   if (!$('#crop').hidden) closeCrop();
   if (!$('#share').hidden) closeShare();
+  applyNav(st);
+});
+/* Remet l'écran décrit par une entrée d'historique (retour du téléphone, ou rechargement de la page). */
+function applyNav(st) {
   restoring = true;
   try {
     UI.view = st.view || 'home';
@@ -1403,7 +1448,41 @@ window.addEventListener('popstate', e => {
       if (st.scroll) { const box = $('#sheet'), y = st.scroll; box.scrollTop = y; requestAnimationFrame(() => { box.scrollTop = y; }); }
     }
   } finally { restoring = false; }
-});
+}
+
+/* ---------- formulaire en cours et rechargement de la page ----------
+   Une actualisation (sur mobile, un glissement vers le bas suffit) ne doit pas faire perdre une recette en cours de saisie.
+   Quand la page est quittée avec un formulaire ouvert, il est copié tel quel (valeurs comprises) dans sessionStorage,
+   propre à l'onglet et conservé au rechargement. Au redémarrage, l'écran est rouvert d'après l'historique, puis le formulaire est remis. */
+const FORM_TYPES = ['form', 'pform', 'colled'], DRAFT_KEY = 'zeste-brouillon';
+function keepDraft() {
+  if (!sheetState || !FORM_TYPES.includes(sheetState.type)) return;
+  const sh = $('#sheet');
+  sh.querySelectorAll('input, textarea, select').forEach(el => {
+    if (el.tagName === 'TEXTAREA') el.textContent = el.value;
+    else if (el.tagName === 'SELECT') [...el.options].forEach(o => o.toggleAttribute('selected', o.selected));
+    else if (el.type === 'checkbox' || el.type === 'radio') el.toggleAttribute('checked', el.checked);
+    else if (el.type !== 'file') el.setAttribute('value', el.value);
+  });
+  const st = {}; Object.keys(sheetState).forEach(k => { if (!(sheetState[k] instanceof Map)) st[k] = sheetState[k]; });
+  try { sessionStorage.setItem(DRAFT_KEY, JSON.stringify({ st, html: sh.innerHTML, scroll: sh.scrollTop, rowN })); }
+  catch (e) { try { sessionStorage.removeItem(DRAFT_KEY); } catch (e2) { } }
+}
+window.addEventListener('pagehide', keepDraft);
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') keepDraft(); });
+/* Au démarrage : reprend l'écran d'avant le rechargement et, si c'était un formulaire, son contenu. */
+function restoreAfterReload(st) {
+  let d = null;
+  try { d = JSON.parse(sessionStorage.getItem(DRAFT_KEY) || 'null'); sessionStorage.removeItem(DRAFT_KEY); } catch (e) { }
+  if (!st || !st.z || (!st.sheet && (st.view || 'home') === 'home')) return false;
+  applyNav(st);
+  if (d && d.st && sheetState && st.sheet && d.st.type === sheetState.type && (d.st.id || null) === (sheetState.id || null)) {
+    const sh = $('#sheet');
+    sh.innerHTML = d.html; Object.assign(sheetState, d.st); rowN = Math.max(rowN, +d.rowN || 0);
+    sh.scrollTop = d.scroll || 0; requestAnimationFrame(() => { sh.scrollTop = d.scroll || 0; });
+  }
+  return true;
+}
 
 function rateHTML(id, rt) {
   const st = '<span>★</span>'.repeat(5);
@@ -2469,6 +2548,7 @@ document.addEventListener('keydown', e => {
     if (e.key === 'Delete' || e.key === 'Backspace' || e.key === '0') { e.preventDefault(); commitRate(rs.dataset.id, 0); return; }
   }
   if (e.key === 'Enter' && e.target.id === 'f-ing-i') { e.preventDefault(); addFilterIng(); return; }
+  if (e.key === 'Enter' && e.target.id === 'cf-q') { if (searchToIngFilter()) e.preventDefault(); return; }
   if (e.key === 'Enter' && e.target.id === 'shop-add-i') { e.preventDefault(); shopAddByName(); return; }
   if (e.target.id === 'nl-detail') {
     if (e.key === 'Enter') { e.preventDefault(); newListFromRecipe(sheetState.id); return; }
@@ -2545,8 +2625,9 @@ function syncTopbarH() { const t = document.querySelector('.topbar'); if (t) doc
 window.addEventListener('resize', syncTopbarH);
 new MutationObserver(enhanceSelects).observe(document.body, { childList: true, subtree: true });
 (async () => {
+  const navAtStart = history.state;
   await loadCachedCatalog(); await adminLoad();
-  S = await load(); render(); enhanceSelects(); replaceNav(); syncTopbarH(); openLinked();
+  S = await load(); render(); restoreAfterReload(navAtStart); enhanceSelects(); replaceNav(); syncTopbarH(); openLinked();
   refreshCatalog();
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => { });
 })();
