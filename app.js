@@ -778,7 +778,7 @@ function refreshFilterBadge() {
   const nf = filterCount(), b = $('#nf-badge'), c = $('#f-clear');
   if (b) b.textContent = nf ? ` · ${nf}` : ''; if (c) c.style.visibility = nf ? 'visible' : 'hidden';
 }
-const SEARCH_TIERS = ['Dans le nom', "Dans l'auteur ou la source", 'Dans les ingrédients', 'Ailleurs (tags, garniture, notes…)'];
+const SEARCH_TIERS = ['', "Dans l'auteur ou la source", 'Dans les ingrédients', 'Ailleurs (tags, garniture, notes…)'];
 /* Recherche validée (touche Entrée ou « Rechercher » du clavier) qui ne trouve le mot que dans des ingrédients :
    c'est sans doute un ingrédient. Il passe dans le filtre des ingrédients (plus complet : il compte aussi les remplacements)
    et la recherche est vidée. Il faut qu'un seul ingrédient des recettes corresponde à tous les mots cherchés. */
@@ -842,11 +842,11 @@ function renderResults() {
   else if (UI.sort === 'recent') list.sort((x, y) => (y.r.created || 0) - (x.r.created || 0) || byName(x, y));
   else list.sort(byName);
   UI.lastResults = list.map(x => x.r.id); UI.lastTiers = words.length ? list.map(x => x.a._tier) : [];
-  /* Recherche : un intertitre sépare les groupes (nom, source, ingrédients, ailleurs), sauf si tout vient du nom. */
-  const seps = words.length && list.some(x => x.a._tier > 0);
+  /* Recherche : un intertitre annonce chaque groupe (source, ingrédients, ailleurs) ; les résultats trouvés dans le nom viennent en tête, sans intertitre. */
+  const seps = words.length;
   el.innerHTML = list.length ? list.map(({ r, a }, j) => {
     const [cls, txt] = statusPill(a), rt = S.ratings[r.id] || 0;
-    const sep = seps && (j === 0 || list[j - 1].a._tier !== a._tier) ? `<p class="res-sep"><span>${SEARCH_TIERS[a._tier]}</span></p>` : '';
+    const sep = seps && a._tier > 0 && (j === 0 || list[j - 1].a._tier !== a._tier) ? `<p class="res-sep"><span>${SEARCH_TIERS[a._tier]}</span></p>` : '';
     return sep + `<button class="card" data-act="open" data-id="${esc(r.id)}" style="--c:${okColor(r.color)}">
       <span class="cv">${visual(r)}<span class="pill ${cls}">${txt}</span></span>
       <span class="cb"><span class="cname">${esc(r.name)}</span>${r.subtitle ? `<span class="csub">${esc(r.subtitle)}</span>` : ''}<span class="cmeta">${esc(r.method)} · ${esc(r.glass)}</span>${parentOf(r) ? `<span class="cvar">Variante de ${esc(parentOf(r).name)}</span>` : ''}
