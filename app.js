@@ -1,7 +1,7 @@
 /* Zeste : logique de l'application. Les données de départ sont dans data.js. */
 'use strict';
 
-const APP_VERSION = '0.51.1';
+const APP_VERSION = '0.51.2';
 const KEY = 'zeste-v1';
 const UNITS = ['ml', 'cl', ['oz', 'oz (→ ml)'], ['cup', 'cup (→ ml)'], 'g', ['', 'sans unité'], 'trait', 'goutte', 'c. de bar', 'c. à café', 'c. à soupe', 'pièce', 'feuille', 'brin', 'quartier', 'tranche', 'pincée', 'à compléter'];
 const PLURAL_UNITS = ['trait', 'goutte', 'pièce', 'feuille', 'brin', 'quartier', 'tranche', 'pincée'];
@@ -986,7 +986,7 @@ function renderBarTop() {
 }
 function ownRow(id, own) {
   const i = S.ings[id], cat = i.cat !== i.name ? i.cat : '', abv = +i.abv ? fr(+i.abv) + ' %' : '';
-  return `<div class="own"><label class="own-chk" for="own-${esc(id)}"><input type="checkbox" id="own-${esc(id)}" data-own="${esc(id)}"${own.has(id) ? ' checked' : ''}><span class="sr">Dans mon bar : ${esc(i.name)}</span></label><button type="button" class="own-i" data-act="ing-info" data-id="${esc(id)}" title="Voir la fiche de cet ingrédient"><span class="own-t"><span class="nm">${esc(i.name)}${i.custom ? '<span class="perso">perso</span>' : ''}</span>${abv ? `<small class="abv">${esc(abv)}</small>` : ''}${cat ? `<small class="cat">${esc(cat)}</small>` : ''}</span>${CHEV_R}</button></div>`;
+  return `<div class="own"><label class="own-chk" for="own-${esc(id)}"><input type="checkbox" id="own-${esc(id)}" data-own="${esc(id)}"${own.has(id) ? ' checked' : ''}><span class="sr">Dans mon bar : ${esc(i.name)}</span></label><button type="button" class="own-i" data-act="ing-info" data-id="${esc(id)}" title="Voir la fiche de cet ingrédient"><span class="own-t">${abv ? `<span class="abv"><small>${esc(abv)}</small></span>` : ''}${cat ? `<span class="cat"><small>${esc(cat)}</small></span>` : ''}<span class="nm">${esc(i.name)}${i.custom ? '<span class="perso">perso</span>' : ''}</span></span>${CHEV_R}</button></div>`;
 }
 function accHTML(key, title, ids, own, body, cls) {
   const n = ids.filter(id => own.has(id)).length, open = UI.barQ ? true : UI.open.has(key);
@@ -1012,6 +1012,19 @@ function renderBarList() {
     return accHTML('f:' + fid, fid, items, own, body);
   }).join('');
   el.innerHTML = html || `<p class="muted">Aucun ingrédient trouvé. Il peut être créé avec « Ajouter un ingrédient ».</p>`;
+  el.querySelectorAll('.own-t').forEach(t => ownRowObs.observe(t));
+}
+/* Ligne du bar (mobile) : le groupe se met à droite, à côté de la 2e ligne du nom. Si la suite du nom ne tient pas à côté de lui
+   et passe dessous, le nom serait coupé en deux par le groupe : il est alors placé sous le nom complet.
+   Recalculé quand la largeur de la ligne change (ouverture d'une catégorie, rotation de l'écran…). */
+const ownRowObs = new ResizeObserver(es => es.forEach(e => fitOwnRow(e.target)));
+function fitOwnRow(t) {
+  const cat = t.querySelector('.cat'), nm = t.querySelector('.nm'), w = t.clientWidth;
+  if (!cat || !nm || !w || +t.dataset.w === w) return;
+  t.dataset.w = w; t.insertBefore(cat, nm);
+  if (getComputedStyle(cat).float === 'none') return;
+  const rg = document.createRange(); rg.selectNodeContents(nm); const ls = rg.getClientRects(), last = ls[ls.length - 1];
+  if (last && last.top >= cat.getBoundingClientRect().bottom - 1) t.append(cat);
 }
 function updateAccCounts(input) {
   let d = input.closest('details.acc');
