@@ -1,7 +1,7 @@
 /* Zeste : logique de l'application. Les données de départ sont dans data.js. */
 'use strict';
 
-const APP_VERSION = '0.51.1';
+const APP_VERSION = '0.51.2';
 const KEY = 'zeste-v1';
 const UNITS = ['ml', 'cl', ['oz', 'oz (→ ml)'], ['cup', 'cup (→ ml)'], 'g', ['', 'sans unité'], 'trait', 'goutte', 'c. de bar', 'c. à café', 'c. à soupe', 'pièce', 'feuille', 'brin', 'quartier', 'tranche', 'pincée', 'à compléter'];
 const PLURAL_UNITS = ['trait', 'goutte', 'pièce', 'feuille', 'brin', 'quartier', 'tranche', 'pincée'];
@@ -986,7 +986,7 @@ function renderBarTop() {
 }
 function ownRow(id, own) {
   const i = S.ings[id], cat = i.cat !== i.name ? i.cat : '', abv = +i.abv ? fr(+i.abv) + ' %' : '';
-  return `<div class="own"><label class="own-chk" for="own-${esc(id)}"><input type="checkbox" id="own-${esc(id)}" data-own="${esc(id)}"${own.has(id) ? ' checked' : ''}><span class="sr">Dans mon bar : ${esc(i.name)}</span></label><button type="button" class="own-i" data-act="ing-info" data-id="${esc(id)}" title="Voir la fiche de cet ingrédient"><span class="own-t"><span class="nm">${esc(i.name)}${i.custom ? '<span class="perso">perso</span>' : ''}</span>${abv ? `<small class="abv">${esc(abv)}</small>` : ''}${cat ? `<small class="cat">${esc(cat)}</small>` : ''}</span>${CHEV_R}</button></div>`;
+  return `<div class="own"><label class="own-chk" for="own-${esc(id)}"><input type="checkbox" id="own-${esc(id)}" data-own="${esc(id)}"${own.has(id) ? ' checked' : ''}><span class="sr">Dans mon bar : ${esc(i.name)}</span></label><button type="button" class="own-i" data-act="ing-info" data-id="${esc(id)}" title="Voir la fiche de cet ingrédient"><span class="own-t">${abv ? `<span class="abv"><small>${esc(abv)}</small></span>` : ''}${cat ? `<span class="cat"><small>${esc(cat)}</small></span>` : ''}<span class="nm">${esc(i.name)}${i.custom ? '<span class="perso">perso</span>' : ''}</span></span>${CHEV_R}</button></div>`;
 }
 function accHTML(key, title, ids, own, body, cls) {
   const n = ids.filter(id => own.has(id)).length, open = UI.barQ ? true : UI.open.has(key);
