@@ -496,16 +496,17 @@ input[list]::-webkit-list-button{display:none !important}
 .own-i:hover .nm{text-decoration:underline;text-decoration-color:var(--line);text-underline-offset:3px}
 .own-i .chev{color:var(--muted);flex:none;width:14px;height:14px}
 /* Ligne du bar : le nom à gauche (il passe à la ligne si besoin), le degré à droite sur la dernière ligne du nom,
-   le groupe de substitution en dessous. Sur un écran large, le groupe remonte sur la même ligne, avant le degré. */
+   le groupe de substitution en dessous, à droite. Sur un écran large, comme avant : « Groupe · 40 % » sur la ligne du nom. */
 .own-t{flex:1;min-width:0;display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:10px;row-gap:1px}
 .own .nm{grid-column:1;grid-row:1;min-width:0}
-.own small{color:var(--muted);font-size:12px}
-.own .abv{grid-column:2;grid-row:1;align-self:end;align-self:last baseline;white-space:nowrap;text-align:right}
+.own small{color:var(--muted);font-size:12px;text-align:right}
+.own .abv{grid-column:2;grid-row:1;align-self:end;align-self:last baseline;white-space:nowrap}
 .own .cat{grid-column:1/-1;grid-row:2}
 @media (min-width:640px){
-  .own-t{grid-template-columns:minmax(0,1fr) auto auto;align-items:baseline}
-  .own .cat{grid-column:2;grid-row:1;text-align:right}
-  .own .abv{grid-column:3}
+  .own-t{grid-template-columns:minmax(0,1fr) auto auto;column-gap:0;align-items:baseline}
+  .own .cat{grid-column:2;grid-row:1;margin-left:10px}
+  .own .abv{grid-column:3;align-self:baseline}
+  .own .abv:not(:last-child)::before{content:"\00a0·\00a0"}
 }
 .own .perso{font:600 10px var(--font-body);letter-spacing:.06em;text-transform:uppercase;color:var(--accent);margin-left:6px}
 .addbox{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:12px}
