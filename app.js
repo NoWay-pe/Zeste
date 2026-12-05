@@ -1012,6 +1012,19 @@ function renderBarList() {
     return accHTML('f:' + fid, fid, items, own, body);
   }).join('');
   el.innerHTML = html || `<p class="muted">Aucun ingrédient trouvé. Il peut être créé avec « Ajouter un ingrédient ».</p>`;
+  el.querySelectorAll('.own-t').forEach(t => ownRowObs.observe(t));
+}
+/* Ligne du bar (mobile) : le groupe se met à droite, à côté de la 2e ligne du nom. Si la suite du nom ne tient pas à côté de lui
+   et passe dessous, le nom serait coupé en deux par le groupe : il est alors placé sous le nom complet.
+   Recalculé quand la largeur de la ligne change (ouverture d'une catégorie, rotation de l'écran…). */
+const ownRowObs = new ResizeObserver(es => es.forEach(e => fitOwnRow(e.target)));
+function fitOwnRow(t) {
+  const cat = t.querySelector('.cat'), nm = t.querySelector('.nm'), w = t.clientWidth;
+  if (!cat || !nm || !w || +t.dataset.w === w) return;
+  t.dataset.w = w; t.insertBefore(cat, nm);
+  if (getComputedStyle(cat).float === 'none') return;
+  const rg = document.createRange(); rg.selectNodeContents(nm); const ls = rg.getClientRects(), last = ls[ls.length - 1];
+  if (last && last.top >= cat.getBoundingClientRect().bottom - 1) t.append(cat);
 }
 function updateAccCounts(input) {
   let d = input.closest('details.acc');

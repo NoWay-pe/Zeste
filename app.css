@@ -504,11 +504,12 @@ input[list]::-webkit-list-button{display:none !important}
 .own .abv,.own .cat{float:right;clear:right;margin-left:10px;text-align:right}
 .own .abv{white-space:nowrap}
 .own .cat{max-width:100%;white-space:nowrap}
+.own .nm+.cat{float:none;display:block;margin-left:0}
 @media (min-width:640px){
   .own-t{display:flex;align-items:baseline}
   .own .nm{order:0;flex:1;min-width:0}
   .own .abv,.own .cat{float:none;order:2;margin-left:0}
-  .own .cat{order:1;max-width:none;margin-left:10px}
+  .own .cat,.own .nm+.cat{order:1;max-width:none;margin-left:10px}
   .own .abv+.cat small::after{content:"\00a0·\00a0"}
 }
 .own .perso{font:600 10px var(--font-body);letter-spacing:.06em;text-transform:uppercase;color:var(--accent);margin-left:6px}
