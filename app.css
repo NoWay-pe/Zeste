@@ -491,6 +491,7 @@ input[list]::-webkit-list-button{display:none !important}
 .acc.sub .acc-body{padding:0 0 6px 26px}
 .own{display:flex;align-items:stretch;border-top:1px solid var(--line)}
 .own-chk{display:flex;align-items:center;padding:11px 12px 11px 2px;cursor:pointer}
+.own-chk.on-name{align-items:flex-start}
 .own input{width:20px;height:20px;flex:none;margin:0}
 .own-i{appearance:none;flex:1;min-width:0;display:flex;align-items:center;gap:10px;background:none;border:0;border-left:1px solid transparent;padding:9px 2px;font:inherit;color:inherit;text-align:left;cursor:pointer}
 .own-i:hover .nm{text-decoration:underline;text-decoration-color:var(--line);text-underline-offset:3px}
