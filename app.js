@@ -1,7 +1,7 @@
 /* Zeste : logique de l'application. Les données de départ sont dans data.js. */
 'use strict';
 
-const APP_VERSION = '0.51.2';
+const APP_VERSION = '0.51.3';
 const KEY = 'zeste-v1';
 const UNITS = ['ml', 'cl', ['oz', 'oz (→ ml)'], ['cup', 'cup (→ ml)'], 'g', ['', 'sans unité'], 'trait', 'goutte', 'c. de bar', 'c. à café', 'c. à soupe', 'pièce', 'feuille', 'brin', 'quartier', 'tranche', 'pincée', 'à compléter'];
 const PLURAL_UNITS = ['trait', 'goutte', 'pièce', 'feuille', 'brin', 'quartier', 'tranche', 'pincée'];
@@ -1022,9 +1022,15 @@ function fitOwnRow(t) {
   const cat = t.querySelector('.cat'), nm = t.querySelector('.nm'), w = t.clientWidth;
   if (!cat || !nm || !w || +t.dataset.w === w) return;
   t.dataset.w = w; t.insertBefore(cat, nm);
+  const chk = t.closest('.own').querySelector('.own-chk'); chk.style.paddingTop = ''; chk.classList.remove('on-name');
   if (getComputedStyle(cat).float === 'none') return;
-  const rg = document.createRange(); rg.selectNodeContents(nm); const ls = rg.getClientRects(), last = ls[ls.length - 1];
-  if (last && last.top >= cat.getBoundingClientRect().bottom - 1) t.append(cat);
+  const rg = document.createRange(); rg.selectNodeContents(nm);
+  let ls = rg.getClientRects(), last = ls[ls.length - 1];
+  if (last && last.top >= cat.getBoundingClientRect().bottom - 1) { t.append(cat); ls = rg.getClientRects(); last = ls[ls.length - 1]; }
+  // La case est centrée sur le nom (une ou plusieurs lignes), pas sur toute la ligne avec le groupe.
+  if (!ls.length) return;
+  const box = chk.querySelector('input'), mid = (ls[0].top + last.bottom) / 2;
+  chk.classList.add('on-name'); chk.style.paddingTop = Math.max(0, mid - chk.getBoundingClientRect().top - box.offsetHeight / 2) + 'px';
 }
 function updateAccCounts(input) {
   let d = input.closest('details.acc');
