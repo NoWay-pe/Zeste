@@ -1,7 +1,7 @@
 /* Zeste : logique de l'application. Les données de départ sont dans data.js. */
 'use strict';
 
-const APP_VERSION = '0.50.1';
+const APP_VERSION = '0.50.2';
 const KEY = 'zeste-v1';
 const UNITS = ['ml', 'cl', ['oz', 'oz (→ ml)'], ['cup', 'cup (→ ml)'], 'g', ['', 'sans unité'], 'trait', 'goutte', 'c. de bar', 'c. à café', 'c. à soupe', 'pièce', 'feuille', 'brin', 'quartier', 'tranche', 'pincée', 'à compléter'];
 const PLURAL_UNITS = ['trait', 'goutte', 'pièce', 'feuille', 'brin', 'quartier', 'tranche', 'pincée'];
@@ -780,7 +780,10 @@ function refreshFilterBadge() {
 }
 function renderResults() {
   const el = $('#results'); if (!el) return;
-  const own = ownedSet(), words = norm(UI.q).split(/\s+/).filter(Boolean), F = UI.f;
+  /* Mots cherchés découpés comme les textes des recettes : « d'agave » (ou « d’agave ») donne « d » et « agave ».
+     Les lettres seules (d', l', j'…) sont ignorées, sauf si la recherche ne contient rien d'autre. */
+  const qT = norm(UI.q).split(/[^a-z0-9]+/).filter(Boolean), qLong = qT.filter(w => w.length > 1 || /\d/.test(w));
+  const own = ownedSet(), words = qLong.length ? qLong : qT, F = UI.f;
   let list = S.recipes.map(r => ({ r, a: analyze(r, own) })).filter(({ r, a }) => {
     if (UI.avail === 'ok' && a.miss.length) return false;
     if (UI.avail === 'one' && a.miss.length !== 1) return false;
