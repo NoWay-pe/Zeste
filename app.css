@@ -495,8 +495,10 @@ input[list]::-webkit-list-button{display:none !important}
 .own-i{appearance:none;flex:1;min-width:0;display:flex;align-items:center;gap:10px;background:none;border:0;border-left:1px solid transparent;padding:9px 2px;font:inherit;color:inherit;text-align:left;cursor:pointer}
 .own-i:hover .nm{text-decoration:underline;text-decoration-color:var(--line);text-underline-offset:3px}
 .own-i .chev{color:var(--muted);flex:none;width:14px;height:14px}
-.own .nm{flex:1;min-width:0}
-.own small{color:var(--muted);font-size:12px;text-align:right}
+.own-t{flex:1;min-width:0;display:flex;flex-wrap:wrap;align-items:baseline;column-gap:10px;row-gap:2px}
+.own .nm{flex:1 1 auto;min-width:0;overflow-wrap:break-word}
+.own small{color:var(--muted);font-size:12px;text-align:right;margin-left:auto}
+.own small span{white-space:nowrap}
 .own .perso{font:600 10px var(--font-body);letter-spacing:.06em;text-transform:uppercase;color:var(--accent);margin-left:6px}
 .addbox{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:12px}
 .addbox summary{cursor:pointer;font-weight:600}

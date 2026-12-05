@@ -1,7 +1,7 @@
 /* Zeste : logique de l'application. Les données de départ sont dans data.js. */
 'use strict';
 
-const APP_VERSION = '0.51.0';
+const APP_VERSION = '0.51.1';
 const KEY = 'zeste-v1';
 const UNITS = ['ml', 'cl', ['oz', 'oz (→ ml)'], ['cup', 'cup (→ ml)'], 'g', ['', 'sans unité'], 'trait', 'goutte', 'c. de bar', 'c. à café', 'c. à soupe', 'pièce', 'feuille', 'brin', 'quartier', 'tranche', 'pincée', 'à compléter'];
 const PLURAL_UNITS = ['trait', 'goutte', 'pièce', 'feuille', 'brin', 'quartier', 'tranche', 'pincée'];
@@ -778,17 +778,25 @@ function refreshFilterBadge() {
   const nf = filterCount(), b = $('#nf-badge'), c = $('#f-clear');
   if (b) b.textContent = nf ? ` · ${nf}` : ''; if (c) c.style.visibility = nf ? 'visible' : 'hidden';
 }
+/* Mots d'une recherche ou d'un texte : sans accents ni majuscules, coupés à la ponctuation ; les lettres élidées (d', l', j'…) sont retirées,
+   pour que « jus d'o » se lise « jus o » et corresponde à « Jus d'orange » (lu « jus orange »). */
+const searchToks = s => norm(s).replace(/(^|[^a-z0-9])[a-z]['’‘`]/g, '$1 ').split(/[^a-z0-9]+/).filter(Boolean);
+const PHRASE_LINKS = ['de', 'du', 'des', 'a', 'au', 'aux', 'la', 'le', 'les', 'en'];
+const isPhraseQuery = q => { const w = searchToks(q); return w.length > 1 && (/(^|[^a-z0-9])[a-z]['’‘`]/.test(norm(q)) || w.slice(0, -1).some(x => PHRASE_LINKS.includes(x))); };
+/* Les mots q se suivent dans t, chacun au début d'un mot de t. */
+const phraseIn = (t, q) => { for (let i = 0; i + q.length <= t.length; i++) if (q.every((w, k) => t[i + k].startsWith(w))) return true; return false; };
 const SEARCH_TIERS = ['', "Dans l'auteur ou la source", 'Dans les ingrédients', 'Ailleurs (tags, garniture, notes…)'];
 /* Recherche validée (touche Entrée ou « Rechercher » du clavier) qui ne trouve le mot que dans des ingrédients :
    c'est sans doute un ingrédient. Il passe dans le filtre des ingrédients (plus complet : il compte aussi les remplacements)
    et la recherche est vidée. Il faut qu'un seul ingrédient des recettes corresponde à tous les mots cherchés. */
 function searchToIngFilter() {
   const t = UI.lastTiers || []; if (!t.length || t.some(k => k !== 2)) return false;
-  const toks = s => norm(s).split(/[^a-z0-9]+/).filter(Boolean), qT = toks(UI.q), qLong = qT.filter(w => w.length > 1 || /\d/.test(w)), words = qLong.length ? qLong : qT;
+  const words = searchToks(UI.q); if (!words.length) return false;
   const used = [...new Set(S.recipes.flatMap(r => r.ings.map(i => i.id)))].filter(id => S.ings[id] && !UI.f.ings.includes(id));
-  const cand = used.filter(id => { const n = toks(ingName(id)); return words.every(w => n.some(x => x.startsWith(w))); });
-  const exact = cand.filter(id => toks(ingName(id)).join(' ') === qT.join(' '));
-  const id = exact.length === 1 ? exact[0] : cand.length === 1 ? cand[0] : null; if (!id) return false;
+  // Ingrédients dont le nom contient l'expression cherchée ; s'il y en a plusieurs : le nom exact, sinon le nom le plus court s'il est seul de sa longueur.
+  const cand = used.map(id => ({ id, t: searchToks(ingName(id)) })).filter(c => phraseIn(c.t, words)).sort((a, b) => a.t.length - b.t.length);
+  const exact = cand.filter(c => c.t.join(' ') === words.join(' '));
+  const id = exact.length === 1 ? exact[0].id : cand.length === 1 || (cand.length > 1 && cand[0].t.length < cand[1].t.length) ? cand[0].id : null; if (!id) return false;
   UI.f.ings.push(id); UI.q = '';
   const inp = $('#cf-q'); if (inp) inp.blur();
   renderCatalogue($('#view')); toast(`« ${ingName(id)} » ajouté au filtre des ingrédients`);
@@ -796,10 +804,7 @@ function searchToIngFilter() {
 }
 function renderResults() {
   const el = $('#results'); if (!el) return;
-  /* Mots cherchés découpés comme les textes des recettes : « d'agave » (ou « d’agave ») donne « d » et « agave ».
-     Les lettres seules (d', l', j'…) sont ignorées, sauf si la recherche ne contient rien d'autre. */
-  const qT = norm(UI.q).split(/[^a-z0-9]+/).filter(Boolean), qLong = qT.filter(w => w.length > 1 || /\d/.test(w));
-  const own = ownedSet(), words = qLong.length ? qLong : qT, F = UI.f;
+  const own = ownedSet(), words = searchToks(UI.q), F = UI.f;
   let list = S.recipes.map(r => ({ r, a: analyze(r, own) })).filter(({ r, a }) => {
     if (UI.avail === 'ok' && a.miss.length) return false;
     if (UI.avail === 'one' && a.miss.length !== 1) return false;
@@ -820,21 +825,30 @@ function renderResults() {
       /* Recherche par début de mot (« co » ne trouve plus « cocktail » ni un « co » au milieu d'un mot), sans le nom du verre.
          Chaque mot cherché a un rang : 0 = dans le nom, 1 = dans l'auteur ou la source, 2 = dans un ingrédient, 3 = ailleurs (tags, garniture, notes…).
          Le rang de la recette est le pire de ses mots ; les résultats sont groupés par rang (cf. SEARCH_TIERS). */
-      const toks = s => norm(s).split(/[^a-z0-9]+/).filter(Boolean);
-      const nameT = toks(r.name + ' ' + (r.subtitle || '')), ingT = toks(r.ings.map(i => ingName(i.id)).join(' '));
+      const toks = searchToks;
+      const nameT = toks(r.name + ' ' + (r.subtitle || '')), ingTs = r.ings.map(i => toks(ingName(i.id))), ingT = ingTs.flat();
       const srcT = toks([r.author, r.source || ''].join(' '));
       const otherT = toks([isNA(r) ? 'sans alcool mocktail' : '', garnLabel(r), origLabel(r), r.method, ...r.tags, S.notes[r.id] ? S.notes[r.id].text : '', (parentOf(r) || {}).name || ''].join(' '));
-      let tier = 0;
+      /* Rang de l'expression entière (mots qui se suivent, chacun pris en début de mot) et rang mot par mot. */
+      const pt = phraseIn(nameT, words) ? 0 : phraseIn(srcT, words) ? 1 : ingTs.some(t => phraseIn(t, words)) ? 2 : phraseIn(otherT, words) ? 3 : -1;
+      let wt = 0;
       for (const w of words) {
         const has = t => t.some(x => x.startsWith(w));
         const k = has(nameT) ? 0 : has(srcT) ? 1 : has(ingT) ? 2 : has(otherT) ? 3 : -1;
-        if (k < 0) return false;
-        tier = Math.max(tier, k);
+        if (k < 0) { wt = -1; break; }
+        wt = Math.max(wt, k);
       }
-      a._tier = tier;
+      if (pt < 0 && wt < 0) return false;
+      a._pt = pt; a._wt = wt;
     } else a._tier = 0;
     return true;
   });
+  /* Mots liés par une apostrophe ou un petit mot (« jus d'o », « jus de citron ») : on cherche l'expression entière, et seules ces recettes
+     restent si elle se trouve quelque part. Mots simplement juxtaposés (« gin citron ») : chacun peut être trouvé séparément. */
+  if (words.length) {
+    const phrase = isPhraseQuery(UI.q) && list.some(x => x.a._pt >= 0);
+    list = list.filter(x => (phrase ? x.a._pt : x.a._wt) >= 0); list.forEach(x => { x.a._tier = phrase ? x.a._pt : x.a._wt; });
+  }
   const byName = (x, y) => x.r.name.localeCompare(y.r.name, 'fr');
   if (words.length) { const by = list.slice().sort(UI.sort === 'rating' ? (x, y) => (S.ratings[y.r.id] || 0) - (S.ratings[x.r.id] || 0) || byName(x, y) : UI.sort === 'ready' ? (x, y) => x.a.miss.length - y.a.miss.length || byName(x, y) : UI.sort === 'recent' ? (x, y) => (y.r.created || 0) - (x.r.created || 0) || byName(x, y) : byName); list = by.sort((x, y) => x.a._tier - y.a._tier); }
   else if (UI.sort === 'rating') list.sort((x, y) => (S.ratings[y.r.id] || 0) - (S.ratings[x.r.id] || 0) || byName(x, y));
@@ -971,8 +985,8 @@ function renderBarTop() {
   ${gains.length ? `<section class="sec unlock"><h2>À acheter en priorité</h2><p class="hint">Les ingrédients qui débloquent le plus de recettes.</p><ol>${gains.map(g => `<li><span class="gain">+${g.won.length}</span><span>${esc(ingName(g.id))}<small>${esc(g.won.slice(0, 4).map(r => r.name).join(', '))}${g.won.length > 4 ? '…' : ''}</small></span><button class="btn small" data-act="own-add" data-id="${esc(g.id)}">Je l'ai</button></li>`).join('')}</ol></section>` : ''}`;
 }
 function ownRow(id, own) {
-  const i = S.ings[id], extra = [i.cat !== i.name ? i.cat : '', +i.abv ? fr(+i.abv) + ' %' : ''].filter(Boolean).join(' · ');
-  return `<div class="own"><label class="own-chk" for="own-${esc(id)}"><input type="checkbox" id="own-${esc(id)}" data-own="${esc(id)}"${own.has(id) ? ' checked' : ''}><span class="sr">Dans mon bar : ${esc(i.name)}</span></label><button type="button" class="own-i" data-act="ing-info" data-id="${esc(id)}" title="Voir la fiche de cet ingrédient"><span class="nm">${esc(i.name)}${i.custom ? '<span class="perso">perso</span>' : ''}</span><small>${esc(extra)}</small>${CHEV_R}</button></div>`;
+  const i = S.ings[id], extra = [i.cat !== i.name ? i.cat : '', +i.abv ? fr(+i.abv) + ' %' : ''].filter(Boolean).map(x => `<span>${esc(x)}</span>`).join('&nbsp;· ');
+  return `<div class="own"><label class="own-chk" for="own-${esc(id)}"><input type="checkbox" id="own-${esc(id)}" data-own="${esc(id)}"${own.has(id) ? ' checked' : ''}><span class="sr">Dans mon bar : ${esc(i.name)}</span></label><button type="button" class="own-i" data-act="ing-info" data-id="${esc(id)}" title="Voir la fiche de cet ingrédient"><span class="own-t"><span class="nm">${esc(i.name)}${i.custom ? '<span class="perso">perso</span>' : ''}</span>${extra ? `<small>${extra}</small>` : ''}</span>${CHEV_R}</button></div>`;
 }
 function accHTML(key, title, ids, own, body, cls) {
   const n = ids.filter(id => own.has(id)).length, open = UI.barQ ? true : UI.open.has(key);
