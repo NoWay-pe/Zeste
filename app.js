@@ -1,7 +1,7 @@
 /* Zeste : logique de l'application. Les données de départ sont dans data.js. */
 'use strict';
 
-const APP_VERSION = '0.51.3';
+const APP_VERSION = '0.51.4';
 const KEY = 'zeste-v1';
 const UNITS = ['ml', 'cl', ['oz', 'oz (→ ml)'], ['cup', 'cup (→ ml)'], 'g', ['', 'sans unité'], 'trait', 'goutte', 'c. de bar', 'c. à café', 'c. à soupe', 'pièce', 'feuille', 'brin', 'quartier', 'tranche', 'pincée', 'à compléter'];
 const PLURAL_UNITS = ['trait', 'goutte', 'pièce', 'feuille', 'brin', 'quartier', 'tranche', 'pincée'];
@@ -598,9 +598,11 @@ function analyze(r, owned) {
 const prepName = id => { const p = S.preps.find(x => x.id === id); return p ? p.name : id; }
 /* Recherche par ingrédient : l'ingrédient lui-même, un équivalent du même groupe, ou un remplaçant prévu. */
 function ingMatch(r, id) {
+  /* La recette contient l'ingrédient, un ingrédient du même groupe de substitution (Gin London dry ↔ Gin Plymouth),
+     ou le propose en remplacement. Le groupe doit être identique : « Gin » ne rapproche ni « Gingembre » ni « Ginger beer »,
+     « Eau gazeuse » ne rapproche pas « Eau » (plate), « Crème » ne rapproche pas « Crème de cacao ». */
   const cat = norm(S.ings[id] && S.ings[id].cat);
-  const near = c => { c = norm(c); return !!cat && !!c && (c.startsWith(cat) || cat.startsWith(c)); };
-  return r.ings.some(x => x.id === id || (S.ings[x.id] && near(S.ings[x.id].cat)) || (x.alts || []).some(a => altId(a) === id));
+  return r.ings.some(x => x.id === id || (!!cat && S.ings[x.id] && norm(S.ings[x.id].cat) === cat) || (x.alts || []).some(a => altId(a) === id));
 }
 function resolveIng(txt) {
   const k = norm(txt); if (!k) return null;
@@ -786,17 +788,22 @@ const isPhraseQuery = q => { const w = searchToks(q); return w.length > 1 && (/(
 /* Les mots q se suivent dans t, chacun au début d'un mot de t. */
 const phraseIn = (t, q) => { for (let i = 0; i + q.length <= t.length; i++) if (q.every((w, k) => t[i + k].startsWith(w))) return true; return false; };
 const SEARCH_TIERS = ['', "Dans l'auteur ou la source", 'Dans les ingrédients', 'Ailleurs (tags, garniture, notes…)'];
-/* Recherche validée (touche Entrée ou « Rechercher » du clavier) qui ne trouve le mot que dans des ingrédients :
-   c'est sans doute un ingrédient. Il passe dans le filtre des ingrédients (plus complet : il compte aussi les remplacements)
-   et la recherche est vidée. Il faut qu'un seul ingrédient des recettes corresponde à tous les mots cherchés. */
+/* Recherche validée (touche Entrée ou « Rechercher » du clavier) qui vise un ingrédient : il passe dans le filtre des ingrédients
+   (plus complet : il compte aussi les remplacements) et la recherche est vidée. Voir les conditions ci-dessous. */
 function searchToIngFilter() {
-  const t = UI.lastTiers || []; if (!t.length || t.some(k => k !== 2)) return false;
-  const words = searchToks(UI.q); if (!words.length) return false;
+  const words = searchToks(UI.q), res = (UI.lastResults || []).map(id => S.recipes.find(r => r.id === id)).filter(Boolean);
+  if (!words.length || !res.length) return false;
   const used = [...new Set(S.recipes.flatMap(r => r.ings.map(i => i.id)))].filter(id => S.ings[id] && !UI.f.ings.includes(id));
-  // Ingrédients dont le nom contient l'expression cherchée ; s'il y en a plusieurs : le nom exact, sinon le nom le plus court s'il est seul de sa longueur.
+  /* Ingrédient visé : son nom contient l'expression cherchée. S'il y en a plusieurs : le nom exact, sinon le seul dont le nom
+     contient les mots entiers (« gin » vise un « Gin … », pas « Gingembre »), sinon le nom le plus court s'il est seul de sa longueur. */
   const cand = used.map(id => ({ id, t: searchToks(ingName(id)) })).filter(c => phraseIn(c.t, words)).sort((a, b) => a.t.length - b.t.length);
+  const whole = cand.filter(c => c.t.some((x, i) => words.every((w, k) => c.t[i + k] === w)));
+  const pick = l => l.length === 1 || (l.length > 1 && l[0].t.length < l[1].t.length) ? l[0].id : null;
   const exact = cand.filter(c => c.t.join(' ') === words.join(' '));
-  const id = exact.length === 1 ? exact[0].id : cand.length === 1 || (cand.length > 1 && cand[0].t.length < cand[1].t.length) ? cand[0].id : null; if (!id) return false;
+  const id = exact.length === 1 ? exact[0].id : whole.length ? pick(whole) : pick(cand); if (!id) return false;
+  /* Le filtre ne doit rien faire perdre : toutes les recettes trouvées (par leur nom, leur source, leurs ingrédients…)
+     doivent contenir cet ingrédient ou un de ses remplaçants. Ainsi « limoncello » passe en filtre : le Limoncello Spritz en contient. */
+  if (!res.every(r => ingMatch(r, id))) return false;
   UI.f.ings.push(id); UI.q = '';
   const inp = $('#cf-q'); if (inp) inp.blur();
   renderCatalogue($('#view')); toast(`« ${ingName(id)} » ajouté au filtre des ingrédients`);
