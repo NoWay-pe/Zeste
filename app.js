@@ -1,7 +1,7 @@
 /* Zeste : logique de l'application. Les données de départ sont dans data.js. */
 'use strict';
 
-const APP_VERSION = '0.60.0';
+const APP_VERSION = '0.61.0';
 const KEY = 'zeste-v1';
 const UNITS = [['ml', 'mL'], ['cl', 'cL'], ['oz', 'oz (→ mL)'], ['cup', 'cup (→ mL)'], 'g', ['', 'sans unité'], 'trait', 'goutte', 'c. de bar', 'c. à café', 'c. à soupe', 'pièce', 'feuille', 'brin', 'quartier', 'tranche', 'pincée', 'à compléter'];
 const UNIT_LBL = { ml: 'mL', cl: 'cL', oz: 'oz' }; // unités affichées (SI : litre en L majuscule)
@@ -1514,6 +1514,7 @@ function renderAbout(m) {
     <p>Les données (bar, listes, avis, créations, photos) restent sur l'appareil. Seul le catalogue de recettes est téléchargé depuis la base en ligne de Zeste (Supabase).</p>
     <h3 class="lbl">Avec un compte</h3>
     <p>L'adresse e-mail sert à la connexion, à la confirmation de l'adresse et au mot de passe oublié ; ces e-mails partent par Brevo. Les données perso sont enregistrées dans la base de Zeste, lisibles par le compte seul. Les photos des créations sont rangées à une adresse longue et non publiée, que connaissent seulement ceux à qui la recette est montrée (invités d'une party compris).</p>
+    <p>Le compte se supprime depuis Données › Compte › Supprimer le compte, après confirmation par un code envoyé par e-mail : tout ce qui est enregistré en ligne est alors effacé (données, photos, party en cours). Les données de l'appareil restent, sans compte.</p>
     <h3 class="lbl">Zeste party</h3>
     <p>L'hôte choisit ce que voient ses invités : bar, créations, listes, étoiles, avis publics. Les avis privés, la liste de courses et l'adresse e-mail ne sont jamais partagés. Les invités n'ont pas besoin de compte : seuls leur prénom et leurs envies sont envoyés à l'hôte. Un code de party erroné garde l'adresse IP une heure, pour limiter les essais. Tout le journal de la party est effacé du serveur 48 h après la fin, ou tout de suite à la demande de l'hôte.</p>
     <p>La fiche de la soirée est calculée sur l'appareil de l'hôte et n'est envoyée nulle part par Zeste : l'hôte la partage lui-même s'il le souhaite. Elle est sans prénoms par défaut.</p></section>

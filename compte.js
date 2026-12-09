@@ -18,7 +18,7 @@
 /* Connexion par code reçu par e-mail : demande un serveur d'e-mails branché dans Supabase (Authentication › Emails › SMTP),
    l'envoi par défaut de Supabase ne va qu'aux membres de l'équipe. Tant qu'il est à false, seule la connexion par mot de passe est proposée. */
 const ACC_EMAIL_CODE = false;
-const ACC = { mode: 'login', s: null, meta: null, busy: null, again: false, timer: null, err: '', email: '', codeSent: false, checkedAt: 0 };
+const ACC = { mode: 'login', s: null, meta: null, busy: null, again: false, timer: null, err: '', email: '', codeSent: false, checkedAt: 0, del: null, delBusy: false };
 const SB_USER_PHOTO = () => SB.url + '/storage/v1/object/public/user-photos/';
 
 /* ---------- comparaison et fusion ---------- */
@@ -267,9 +267,79 @@ async function accFetch(path, o) {
   return res;
 }
 async function accLogout() {
-  const s = ACC.s; clearTimeout(ACC.timer); ACC.mode = 'login'; ADMIN.ok = false;
+  const s = ACC.s; clearTimeout(ACC.timer); ACC.mode = 'login'; ACC.del = null; ADMIN.ok = false;
   await accSetSession(null);
-  if (s) authPost('logout', {}, s.access_token).catch(() => { });
+  // scope=local : seule la session de cet appareil est fermée (par défaut, Supabase ferme celles de tous les appareils).
+  if (s) authPost('logout?scope=local', {}, s.access_token).catch(() => { });
+}
+
+/* ---------- suppression du compte ----------
+   Confirmée par un code reçu par e-mail (e-mail « Magic Link » de Supabase, envoyé sans création de compte). Le code ouvre
+   une session neuve dont le jeton prouve la confirmation (amr : otp, avec l'heure) : delete_my_account() refuse tout autre
+   jeton, une session volée ou restée ouverte ne suffit donc pas (voir supabase/suppression-compte.sql).
+   Les données de l'appareil restent, sans compte ; les photos des créations y sont gardées (récupérées avant d'être effacées). */
+async function accDelSend() {
+  try { await authPost('otp', { email: ACC.s.email, create_user: false }); }
+  catch (e) { throw new Error(authMsg(e.message)); }
+  ACC.del = 'code';
+}
+const delMsg = m => /confirmation par e-mail requise/.test(m) ? 'Code refusé : en demander un nouveau.'
+  : /could not find the function|PGRST202|schema cache/i.test(m) ? "La suppression du compte n'est pas encore disponible : réessayer plus tard."
+  : /^(suppression|Code refusé)/.test(m) ? m.replace(/^./, c => c.toUpperCase()) : authMsg(m);
+async function accDelete(code) {
+  const s = ACC.s; if (!s) throw new Error('Session expirée : se reconnecter.');
+  ACC.delBusy = true; clearTimeout(ACC.timer);
+  let t = null;
+  try {
+    if (ACC.busy) await ACC.busy.catch(() => { }); // une synchronisation en cours se termine d'abord
+    const j = await authPost('verify', { type: 'email', email: s.email, token: code });
+    t = j.access_token;
+    if (!t || !j.user || j.user.id !== s.uid) throw new Error('Code refusé : se reconnecter puis réessayer.');
+    const call = async (path, o) => {
+      const res = await fetch(`${SB.url}/${path}`, { ...o, cache: 'no-store', headers: { apikey: SB.key, Authorization: 'Bearer ' + t, 'Content-Type': 'application/json' } });
+      const x = await res.json().catch(() => null);
+      if (!res.ok) throw new Error((x && (x.message || x.error)) || 'erreur ' + res.status);
+      return x;
+    };
+    const photos = await accKeepPhotos(s.uid);
+    for (let i = 0; ; i++) {
+      const r = await call('rest/v1/rpc/delete_my_account', { method: 'POST', body: '{}' });
+      if (r && r.st === 'ok') break;
+      if (!r || r.st !== 'photos' || !Array.isArray(r.names) || !r.names.length || i > 20) throw new Error('réponse inattendue');
+      // Photos du compte effacées par l'API Storage (un fichier ne s'efface pas par SQL), par paquets de 1 000 au plus.
+      const gone = await call('storage/v1/object/user-photos', { method: 'DELETE', body: JSON.stringify({ prefixes: r.names }) });
+      if (!Array.isArray(gone) || !gone.length) throw new Error('photos impossibles à effacer');
+    }
+    t = null;
+    await accGone(photos);
+  } catch (e) {
+    if (t) authPost('logout?scope=local', {}, t).catch(() => { }); // la session ouverte par le code ne sert plus
+    console.warn('Zeste, suppression du compte :', e.message);
+    throw new Error(delMsg(e.message));
+  } finally { ACC.delBusy = false; }
+}
+/* Photos des créations enregistrées dans le compte : téléchargées avant la suppression pour rester sur cet appareil.
+   Une photo déjà absente du serveur est laissée telle quelle ; sans connexion, la suppression n'a pas lieu. */
+async function accKeepPhotos(uid) {
+  const pre = SB_USER_PHOTO() + uid + '/', out = new Map();
+  for (const r of realS().recipes) {
+    if (!ownRecipe(r) || typeof r.photo !== 'string' || !r.photo.startsWith(pre) || out.has(r.photo)) continue;
+    let res;
+    try { res = await fetch(r.photo); } catch (e) { throw new Error('suppression impossible hors ligne : réessayer une fois en ligne.'); }
+    if (!res.ok) continue;
+    const blob = await res.blob();
+    out.set(r.photo, await new Promise((ok, ko) => { const f = new FileReader(); f.onload = () => ok(f.result); f.onerror = () => ko(new Error('suppression impossible : photo illisible.')); f.readAsDataURL(blob); }));
+  }
+  return out;
+}
+async function accGone(photos) {
+  clearTimeout(ACC.timer); ACC.mode = 'login'; ACC.del = null; ACC.email = ''; ACC.err = ''; ADMIN.ok = false;
+  await accSetSession(null);
+  let n = 0;
+  for (const r of realS().recipes) if (typeof r.photo === 'string' && photos.has(r.photo)) { r.photo = photos.get(r.photo); n++; }
+  if (n) save();
+  // Party lancée avec ce compte : effacée avec lui.
+  if (typeof PT !== 'undefined' && PT.host) { PT.prof = null; hostApply({ st: 'none' }); }
 }
 
 /* ---------- photos des créations ----------
@@ -291,7 +361,7 @@ async function accUploadPhotos() {
 /* ---------- synchronisation ---------- */
 function accSchedule() { if (!ACC.s) return; clearTimeout(ACC.timer); ACC.timer = setTimeout(() => accSync(), 2500); }
 function accSync() {
-  if (!ACC.s) return Promise.resolve();
+  if (!ACC.s || ACC.delBusy) return Promise.resolve();
   if (ACC.busy) { ACC.again = true; return ACC.busy; }
   clearTimeout(ACC.timer);
   ACC.busy = (async () => {
@@ -360,6 +430,18 @@ function accPanel() {
   if (ACC.s && ACC.mode === 'newpass') return `${head}
     <p>Connecté : <b>${esc(ACC.s.email)}</b>. Choisir un nouveau mot de passe.</p>${newPass}${err}
     <div class="row-btns"><button type="button" class="btn small primary" data-act="acc-newpass">Enregistrer</button><button type="button" class="btn small" data-act="acc-back">Plus tard</button></div></section>`;
+  if (ACC.s && ACC.del) return `${head}
+    <p>Connecté : <b>${esc(ACC.s.email)}</b></p>
+    <h3 class="acc-del-h">Supprimer le compte</h3>
+    ${ACC.del === 'ask' ? `<p>La suppression efface définitivement tout ce qui est enregistré en ligne avec ce compte : bar, listes, notes, créations et leurs photos, courses, réglages de partage et party en cours.</p>
+    <p class="hint">Les données restent sur cet appareil, utilisables sans compte (photos des créations comprises). Les autres appareils connectés au compte gardent aussi leurs données, sauf les photos des créations, et ne se synchronisent plus.</p>
+    <p class="hint">Pour confirmer, un code est envoyé par e-mail à <b>${esc(ACC.s.email)}</b>.</p>${err}
+    <div class="row-btns"><button type="button" class="btn small danger" data-act="acc-del-send">Recevoir un code</button><button type="button" class="btn small" data-act="acc-del-cancel">Annuler</button></div>`
+    : `<p>Un code a été envoyé à <b>${esc(ACC.s.email)}</b>. Le saisir pour supprimer définitivement le compte et tout ce qui est enregistré en ligne.</p>
+    ${codeField('Code reçu par e-mail')}${err}
+    <div class="row-btns"><button type="button" class="btn small danger" data-act="acc-del-go">Supprimer définitivement</button><button type="button" class="btn small" data-act="acc-del-send">Renvoyer</button><button type="button" class="btn small" data-act="acc-del-cancel">Annuler</button></div>
+    <p class="hint">Pas d'e-mail ? Regarder dans les indésirables. Les données de cet appareil restent.</p>`}
+  </section>`;
   if (ACC.s) {
     const st = ACC.busy ? 'Synchronisation…' : ACC.err ? `Dernière synchronisation : ${accAgo(ACC.meta && ACC.meta.lastAt)} (${esc(ACC.err)})` : `Synchronisé ${accAgo(ACC.meta && ACC.meta.lastAt)}`;
     return `${head}
@@ -368,6 +450,7 @@ function accPanel() {
       <p class="hint${ACC.err ? ' warn' : ''}" id="acc-st">${st}</p>
       <div class="row-btns"><button type="button" class="btn small" data-act="acc-sync"${ACC.busy ? ' disabled' : ''}>Synchroniser</button><button type="button" class="btn small" data-act="acc-logout">${UI.confirm === 'acc-logout' ? 'Confirmer la déconnexion' : 'Se déconnecter'}</button></div>
       ${UI.confirm === 'acc-logout' ? '<p class="hint">Les données restent sur cet appareil, mais ne sont plus synchronisées.</p>' : ''}
+      <div class="row-btns"><button type="button" class="btn link" data-act="acc-del">Supprimer le compte</button></div>
     </section>`;
   }
   if (ACC.mode === 'confirm') return `${head}
@@ -483,12 +566,30 @@ async function accAction(a, b) {
     }
     case 'acc-change': ACC.codeSent = false; try { await idbSet('accountPending', null); } catch (e) { } accRefreshPanel(); return true;
     case 'acc-sync': accSync().then(() => { if (ACC.err) toast('Synchronisation impossible (' + ACC.err + ')'); else toast('Synchronisé'); }); accRefreshPanel(); return true;
+    case 'acc-del': if (!ACC.s) return true; ACC.del = 'ask'; accRefreshPanel(); return true;
+    case 'acc-del-cancel': ACC.del = null; accRefreshPanel(); return true;
+    case 'acc-del-send':
+      if (!ACC.s) return true;
+      b.disabled = true;
+      try { const again = ACC.del === 'code'; await accDelSend(); toast((again ? 'Code renvoyé à ' : 'Code envoyé à ') + ACC.s.email); accRefreshPanel(); const c = document.getElementById('acc-code'); if (c) c.focus(); }
+      catch (e) { b.disabled = false; accErr(e.message); }
+      return true;
+    case 'acc-del-go': {
+      const code = ((document.getElementById('acc-code') || {}).value || '').replace(/\D/g, '');
+      if (code.length < 6) { accErr('Le code a au moins 6 chiffres.'); return true; }
+      document.querySelectorAll('#acc-panel button').forEach(x => { x.disabled = true; });
+      try { await accDelete(code); toast('Compte supprimé : les données restent sur cet appareil'); if (UI.view === 'data' && !sheetState) render(); }
+      catch (e) { document.querySelectorAll('#acc-panel button').forEach(x => { x.disabled = false; }); accErr(e.message); }
+      return true;
+    }
     case 'acc-logout':
       if (UI.confirm !== 'acc-logout') { UI.confirm = 'acc-logout'; accRefreshPanel(); return true; }
       UI.confirm = null; await accLogout(); toast('Déconnecté : les données restent sur cet appareil'); if (UI.view === 'data' && !sheetState) render(); return true;
   }
   return false;
 }
+// Saisie dans le panneau Compte : le message d'erreur précédent n'a plus lieu d'être.
+document.addEventListener('input', e => { if (e.target && e.target.closest && e.target.closest('#acc-panel')) accErr(''); });
 // Entrée dans les champs du panneau Compte : même effet que le bouton.
 document.addEventListener('keydown', e => {
   if (e.key !== 'Enter' || !e.target || !['acc-email', 'acc-pass', 'acc-code', 'acc-newpass'].includes(e.target.id)) return;

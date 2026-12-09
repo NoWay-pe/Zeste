@@ -16,8 +16,9 @@ Zeste est une application web installable (PWA). Elle fonctionne hors ligne et g
 | `fiche.js` | Fiche de la soirée : faits marquants de la party, image à partager |
 | `qr.js` | QR code du lien d'invitation (encodeur SVG intégré, sans bibliothèque) |
 | `supabase/comptes.sql` | Tables, règles RLS et stockage des comptes (à lancer dans le SQL Editor de Supabase) |
-| `supabase/modeles-emails.md` | Modèles des e-mails de confirmation et de mot de passe oublié |
+| `supabase/modeles-emails.md` | Modèles des e-mails : confirmation, mot de passe oublié, code de suppression du compte |
 | `supabase/party.sql` | Zeste party : tables, fonctions et nettoyage (à lancer dans le SQL Editor, après `comptes.sql`) |
+| `supabase/suppression-compte.sql` | Suppression du compte par son propriétaire, confirmée par un code reçu par e-mail (après `party.sql`) |
 | `tests/party/` | Tests de `party.sql` sur un Postgres local avec PostgREST, et de la party en situation dans des navigateurs (`e2e.sh`) |
 | `tests/qr/` | Test de `qr.js` : chaque QR code est relu par un décodeur indépendant (jsQR) |
 | `data.js` | Données de départ : ingrédients, recettes, collections |
@@ -101,11 +102,17 @@ Supabase › Authentication › URL Configuration : Site URL `https://zeste-cock
   sauf si l'appareil n'a que les données d'exemple intactes : il prend alors celles du compte.
   Les photos des créations partent dans l'espace de stockage `user-photos` (dossier du compte, nom aléatoire, lecture par l'adresse publique).
   La table `profiles` garde le nom affiché aux invités d'une Zeste party et les réglages de ce qui leur est montré.
+  « Se déconnecter » ne ferme que la session de l'appareil (`logout?scope=local`).
+- Suppression du compte (Données › Compte › Supprimer le compte) : un code est envoyé par e-mail (`/auth/v1/otp` sans création de compte,
+  modèle « Magic Link ») ; saisi dans l'appli, il ouvre une session neuve dont le jeton porte la preuve (`amr` : `otp`, avec l'heure).
+  Avec ce jeton, `delete_my_account()` donne la liste des photos du compte, l'appli les efface par l'API Storage, puis la fonction supprime
+  le compte (profil, données et party en cascade). Un jeton sans code validé depuis moins de 15 minutes est refusé : une session volée ou
+  restée ouverte ne suffit pas. Les photos des créations sont d'abord téléchargées pour rester sur l'appareil, qui garde toutes ses données sans compte.
 - Mise en route des comptes dans Supabase (une fois) :
-  1. SQL Editor : lancer `supabase/comptes.sql`.
+  1. SQL Editor : lancer `supabase/comptes.sql`, puis `supabase/party.sql` et `supabase/suppression-compte.sql`.
   2. Authentication › Emails › SMTP Settings : brancher Brevo (hôte `smtp-relay.brevo.com`, port 587, identifiant et clé SMTP du compte Brevo,
      expéditeur dont l'adresse ou le domaine est validé dans Brevo). L'envoi par défaut de Supabase ne va qu'aux membres de l'équipe.
-  3. Authentication › Emails › Templates : modèles « Confirm signup » et « Reset password » de `supabase/modeles-emails.md` (avec le code `{{ .Token }}`).
+  3. Authentication › Emails › Templates : modèles « Confirm signup », « Reset password » et « Magic Link » de `supabase/modeles-emails.md` (avec le code `{{ .Token }}`).
   4. Authentication › Sign In / Providers › Email : autoriser les inscriptions, garder « Confirm email » activé.
   5. Authentication › URL Configuration : l'adresse de l'appli en Site URL et dans les Redirect URLs.
   6. Authentication › Rate Limits : ajuster le nombre d'e-mails par heure si besoin.
