@@ -14,6 +14,8 @@ Zeste est une application web installable (PWA). Elle fonctionne hors ligne et g
 | `compte.js` | Compte utilisateur et synchronisation des données perso |
 | `supabase/comptes.sql` | Tables, règles RLS et stockage des comptes (à lancer dans le SQL Editor de Supabase) |
 | `supabase/modeles-emails.md` | Modèles des e-mails de confirmation et de mot de passe oublié |
+| `supabase/party.sql` | Zeste party : tables, fonctions et nettoyage (à lancer dans le SQL Editor, après `comptes.sql`) |
+| `tests/party/` | Tests de `party.sql` sur un Postgres local avec PostgREST |
 | `data.js` | Données de départ : ingrédients, recettes, collections |
 | `infos.js` | Fiches des ingrédients (origine, conservation, rôle en cocktail) ; recettes maison de départ dans `data.js` (`PREPS`) |
 | `manifest.webmanifest` | Nom, icônes et couleurs de l'appli installée |
@@ -94,7 +96,7 @@ Supabase › Authentication › URL Configuration : Site URL `https://zeste-cock
   des deux côtés, celle de l'appareil gagne. À la première connexion, les données de l'appareil et du compte sont réunies (rien n'est supprimé),
   sauf si l'appareil n'a que les données d'exemple intactes : il prend alors celles du compte.
   Les photos des créations partent dans l'espace de stockage `user-photos` (dossier du compte, nom aléatoire, lecture par l'adresse publique).
-  La table `profiles` (réglages de confidentialité) prépare la future « Zeste party » : rien n'est partagé pour l'instant.
+  La table `profiles` garde le nom affiché aux invités d'une Zeste party et les réglages de ce qui leur est montré.
 - Mise en route des comptes dans Supabase (une fois) :
   1. SQL Editor : lancer `supabase/comptes.sql`.
   2. Authentication › Emails › SMTP Settings : brancher Brevo (hôte `smtp-relay.brevo.com`, port 587, identifiant et clé SMTP du compte Brevo,
@@ -103,6 +105,19 @@ Supabase › Authentication › URL Configuration : Site URL `https://zeste-cock
   4. Authentication › Sign In / Providers › Email : autoriser les inscriptions, garder « Confirm email » activé.
   5. Authentication › URL Configuration : l'adresse de l'appli en Site URL et dans les Redirect URLs.
   6. Authentication › Rate Limits : ajuster le nombre d'e-mails par heure si besoin.
+- Zeste party (`supabase/party.sql`) : un hôte connecté reçoit des invités sans compte, qui voient son bar et lui signalent leurs envies.
+  - L'appli de l'hôte publie une « vitrine », copie filtrée de ses données découpée en parties (bar, recettes, listes…) : les invités ne lisent jamais `user_data`.
+  - Le lien et le QR code portent un jeton de 128 bits ; le code court (6 caractères, sans 0, O, 1, I ni L) est limité à 10 essais faux
+    par tranche de 10 minutes et par adresse IP (en-tête `cf-connecting-ip`), et 600 par heure en tout. Chaque invité reçoit à l'arrivée
+    un secret de 128 bits, gardé sur son appareil ; la base n'en garde que l'empreinte SHA-256.
+  - Les tables sont dans le schéma `zeste_party`, que l'API ne publie pas : tout passe par les fonctions `party_*` (security definer).
+    Limites : 30 invités présents et 100 arrivées par party, 5 envies en attente par invité, vitrine de 300 Ko, fin au plus 7 jours après le lancement.
+  - Mise à jour : l'hôte interroge le serveur toutes les 5 s et l'invité toutes les 30 s, appli ouverte ; sans changement, la réponse fait une vingtaine d'octets,
+    et un invité ne retélécharge que les parties de la vitrine qui ont changé (empreinte de chaque partie).
+  - À la fin (bouton de l'hôte ou heure de fin), la vitrine, le code et le lien sont effacés ; le journal des envies et des verres servis reste
+    48 h au plus, pour l'hôte seulement (fiche de la soirée), puis tout est effacé. Les codes faux sont oubliés après une heure.
+  - Mise en route (une fois) : Database › Extensions › activer `pg_cron`, puis lancer `supabase/party.sql` dans le SQL Editor.
+    Sans `pg_cron`, tout marche quand même (chaque fonction vérifie l'heure de fin), mais les parties finies ne sont effacées qu'au lancement d'une autre party.
 - Sauvegarde et restauration : onglet **Données**, avec un fichier `.json` qui inclut les photos.
 
 ## Photos
