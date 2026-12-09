@@ -1639,14 +1639,14 @@ function servRow(r, a1 = 'serv', a2 = 'serv-set') {
 const ICE = [['sans', 'Sans glace'], ['peu', 'Quelques glaçons'], ['glacons', 'Sur glaçons'], ['pilee', 'Sur glace pilée']];
 const ICE_FILL = { sans: .8, peu: .7, glacons: .6, pilee: .5 };
 /* Verres qu'on ne remplit pas : un verre à vin se sert au tiers sans glace. */
-const TYPE_FILL = { 'Verre à vin': { sans: .35, peu: .4, glacons: .5, pilee: .45 } };
+const TYPE_FILL = { 'Verre à vin': { sans: .35, peu: .4, glacons: .5, pilee: .45 }, 'Tasse': { sans: .95 } }; // une tasse se remplit presque jusqu'en haut
 /* Alcool pur au-delà duquel la recette n'est plus augmentée (36 mL, environ 3 verres standard), sauf si l'original en contient déjà plus. */
 const ALC_MAX = 36;
 const VOL_DIL = { 'Shaker': .25, 'Verre à mélange': .18, 'Dans le verre': .1, 'Dans un pichet': .05, 'À la casserole': 0, 'Blender': .9 };
 const ICE_TYPES = ['Highball', 'Old fashioned', 'Hurricane', 'Mug cuivre', 'Timbale'], NEAT_TYPES = ['Coupe', 'Martini', 'Flûte', 'Tasse', 'Irish coffee'];
-/* Verres des cocktails courts (old fashioned sur glace ou un gros glaçon, julep en timbale) : ils restent bas dans le verre, c'est voulu.
+/* Verres des cocktails courts (old fashioned sur glace ou un gros glaçon, julep en timbale) et tasses (boissons chaudes) : ils restent bas dans le verre, c'est voulu.
    La recette n'y est jamais augmentée, seulement réduite si le verre est trop petit. */
-const SHORT_TYPES = ['Old fashioned', 'Timbale'];
+const SHORT_TYPES = ['Old fashioned', 'Timbale', 'Tasse'];
 const FIT_MIN = .5, FIT_MAX = 2;
 /* Glace servie dans le verre, d'après les étapes : on écarte celles du shaker, du verre à mélange et du blender. */
 function inferIce(r) {
@@ -1702,7 +1702,7 @@ function fitTo(r, g) {
   const ice = iceFor(r, g.type), fillMl = g.ml * ((TYPE_FILL[g.type] || {})[ice] || ICE_FILL[ice]);
   /* Au blender, l'eau de fonte dépend de la glace mixée avec : aucune, quelques glaçons, ou beaucoup (boisson frappée). */
   const blend = (r.steps || []).map(norm).filter(t => /mixer|blender/.test(t) && /\bglaces?\b|\bglacons?\b/.test(t));
-  const dil = r.method === 'Blender' ? (!blend.length ? 0 : blend.every(t => /quelques glacons/.test(t)) ? .3 : VOL_DIL.Blender) : VOL_DIL[r.method] != null ? VOL_DIL[r.method] : .15;
+  const dil = r.method === 'Dans le verre' && ice === 'sans' ? 0 : r.method === 'Blender' ? (!blend.length ? 0 : blend.every(t => /quelques glacons/.test(t)) ? .3 : VOL_DIL.Blender) : VOL_DIL[r.method] != null ? VOL_DIL[r.method] : .15;
   let rest = 0, len = 0, fill = false, alcR = 0, alcL = 0;
   /* Ingrédient servi à côté (ex. le prosecco du Porn Star Martini) : hors du verre, il ne compte pas et ne change pas. */
   const aside = new Set(r.ings.filter(row => (r.steps || []).some(s => { const t = norm(s); return /a cote|a part\b/.test(t) && t.includes(norm(ingName(row.id)).split(' ')[0]); })).map(row => row.id));
@@ -1710,14 +1710,16 @@ function fitTo(r, g) {
     if (aside.has(row.id)) return;
     if (row.unit === 'à compléter') { fill = true; return; }
     const i = S.ings[row.id] || {};
-    /* En grammes : compté comme des mL (yaourt, purée…), sauf le sucre, les épices et les herbes, qui ne prennent guère de place. */
-    const f = row.unit === 'g' ? (['Sirops & sucres', 'Herbes & épices'].includes(i.fam) ? null : 1) : ML[row.unit]; if (f == null) return;
+    /* En grammes : environ 0,8 mL par gramme (yaourt, chocolat…), sauf le sucre, les épices et les herbes, qui ne prennent guère de place. */
+    const f = row.unit === 'g' ? (['Sirops & sucres', 'Herbes & épices'].includes(i.fam) ? null : .8) : ML[row.unit]; if (f == null) return;
     const v = qMid(row) * f, a = v * (+i.abv || 0) / 100;
     if (isLong(row.id)) { len += v; alcL += a; } else { rest += v; alcR += a; }
   });
   const base = rest * (1 + dil), now = base + len, out = { rows: r.ings, k: 1, kr: 1, capped: false, ice, fillMl };
   if (!now) return out;
-  const hi = SHORT_TYPES.includes(g.type) ? 1 : FIT_MAX;
+  /* Boisson chaude versée sur la glace (cà phê sữa đá) : la glace fond et remplit le verre d'elle-même, la recette n'est pas augmentée. */
+  const hot = ice !== 'sans' && r.ings.some(row => /chaud/.test(norm(ingName(row.id)))) && !(r.steps || []).some(s => /refroidi|froid/.test(norm(s)));
+  const hi = SHORT_TYPES.includes(g.type) || hot ? 1 : FIT_MAX;
   const clamp = k => { const c = Math.max(FIT_MIN, Math.min(hi, k)); if (c !== k && hi === FIT_MAX) out.capped = true; return c; };
   let kr, kl;
   if (fill) { kr = base ? Math.max(FIT_MIN, Math.min(1, (fillMl - FILL_MIN) / base)) : 1; kl = 1; }
@@ -1728,8 +1730,8 @@ function fitTo(r, g) {
   const lim = Math.max(ALC_MAX, alcR + alcL);
   if (kr > 1 && alcR && alcR * kr + alcL * kl > lim) { kr = Math.max(1, (lim - alcL * kl) / alcR); out.capped = false; out.alc = true; }
   if (kl > 1 && alcL && alcR * kr + alcL * kl > lim) { kl = Math.max(1, (lim - alcR * kr) / alcL); out.alc = true; }
-  if (Math.abs(kr - 1) < .08) kr = 1;
-  if (Math.abs(kl - 1) < .08) kl = 1;
+  if (Math.abs(kr - 1) <= .1) kr = 1; // écart de 10 % au plus : la recette d'origine convient
+  if (Math.abs(kl - 1) <= .1) kl = 1;
   out.kr = kr;
   out.k = (base * kr + len * kl) / now;
   out.rows = r.ings.map(row => fitRow(row, row.unit === 'à compléter' || aside.has(row.id) ? 1 : isLong(row.id) ? kl : kr));

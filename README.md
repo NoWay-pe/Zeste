@@ -59,10 +59,11 @@ Supabase › Authentication › URL Configuration : Site URL `https://zeste-cock
   synchronisés avec le compte dans la section `prefs` (avec `glassPick`, le verre choisi sur chaque fiche ou `orig` pour la recette d'origine).
   Sur la fiche, la recette s'ajuste automatiquement au verre par défaut de son type (`fitTo` dans `app.js`) :
   - volume servi = ingrédients (les grammes comptent comme des mL, sauf sucres, herbes et épices) + eau de fonte selon la méthode
-    (shaker 25 %, verre à mélange 18 %, dans le verre 10 %, blender 90 % avec de la glace mixée, 30 % avec quelques glaçons, 0 sans) ;
+    (shaker 25 %, verre à mélange 18 %, dans le verre 10 % sur glace et 0 sans, blender 90 % avec de la glace mixée, 30 % avec quelques glaçons, 0 sans) ;
   - volume visé = contenance × remplissage : 80 % sans glace, 70 % avec quelques glaçons, 60 % sur glaçons, 50 % sur glace pilée ;
-    verre à vin : 35 % sans glace, 50 % sur glaçons ;
-  - verres old fashioned et timbale (cocktails courts) : jamais augmentés, seulement réduits si le verre est trop petit ;
+    verre à vin : 35 % sans glace, 50 % sur glaçons ; tasse : 95 % ;
+  - old fashioned, timbale et tasse (cocktails courts, boissons chaudes), et boisson chaude versée sur la glace : jamais augmentés,
+    seulement réduits si le verre est trop petit ; un écart de 10 % au plus garde la recette d'origine ;
   - les allongeurs (eau gazeuse, tonic, soda, vin effervescent…) absorbent l'écart quand ils le peuvent, le reste de la recette ne bouge pas ;
     « à compléter » remplit de lui-même ; un ingrédient servi « à côté » ne compte pas ;
   - limites : ×0,5 à ×2, et pas d'augmentation au-delà de 36 mL d'alcool pur (environ 3 verres standard), sauf si l'original en contient déjà plus ;
