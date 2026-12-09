@@ -344,6 +344,15 @@ await host.$eval('[data-act="share-close"]', b => b.click()); // le toast peut r
 await host.click('[data-act="party-launch-open"]');
 ok(await host.evaluate(() => UI.confirm === 'party-launch-open'), 'fiche pas gardée : confirmation avant une nouvelle party');
 
+// ---------- fiche recette partagée : même charte, clair ou sombre ----------
+await host.evaluate(() => { closeSheetRaw(); openShare('negroni'); });
+await host.waitForSelector('#share-prev img');
+ok(await host.evaluate(() => document.querySelector('[data-act="share-dark"][data-v="0"]').classList.contains('on')), 'fiche recette : thème de l\'appli par défaut');
+await host.click('[data-act="share-dark"][data-v="1"]');
+await host.waitForSelector('[data-act="share-dark"][data-v="1"].on'); await host.waitForSelector('#share-prev img');
+await shot(host, '30-fiche-recette-sombre');
+await host.$eval('[data-act="share-close"]', b => b.click());
+
 // ---------- confidentialité ----------
 await host.evaluate(() => { closeSheetRaw(); navView('about'); });
 await host.waitForSelector('#confidentialite');

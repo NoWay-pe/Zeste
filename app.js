@@ -2027,89 +2027,146 @@ function wrapText(ctx, t, max) {
   t.split(/\s+/).forEach(w => { const n = cur ? cur + ' ' + w : w; if (cur && ctx.measureText(n).width > max) { out.push(cur); cur = w; } else cur = n; });
   if (cur) out.push(cur); return out;
 }
-async function drawCard(r) {
-  const { W, H, M, fg, muted } = CARD, cw = W - 2 * M, col = okColor(r.color);
+async function drawCard(r, dark) {
+  /* Même charte que la fiche de la soirée (fiche.js) : fond teinté, blocs arrondis, pastille penchée, accent tiré de la couleur du cocktail,
+     clair ou sombre. Haut : nom ; puis la photo (ou le verre dessiné) avec, à côté, l'essentiel et le profil de goût ;
+     puis les ingrédients et la préparation, dont le texte s'ajuste à la place qui reste. */
+  const W = 1080, H = 1920, M = 60, G = 22, PAD = 36, cw = W - 2 * M, col = okColor(r.color), A = fAccent(col), C = cardPalette(A, dark);
   const css = getComputedStyle(document.documentElement), fam = k => css.getPropertyValue(k).trim() || 'sans-serif';
   const FD = fam('--font-display'), FB = fam('--font-body'), FM = fam('--font-mono');
-  await Promise.all([`800 100px ${FD}`, `500 30px ${FB}`, `600 30px ${FB}`, `500 30px ${FM}`].map(f => document.fonts.load(f, r.name + ' Zeste 0123').catch(() => { })));
+  await Promise.all([`800 100px ${FD}`, `500 30px ${FB}`, `600 30px ${FB}`, `italic 400 30px ${FB}`, `500 30px ${FM}`].map(f => document.fonts.load(f, r.name + ' Zeste 0123').catch(() => { })));
   const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
   const ctx = cv.getContext('2d'); ctx.textBaseline = 'alphabetic';
-  ctx.fillStyle = mixHex(col, CARD.bg, .14); ctx.fillRect(0, 0, W, H);
-  const accent = mixHex(col, fg, .58);
+  const disp = s => `800 ${s}px ${FD}`, box = (x, y, w, h, c) => { ctx.fillStyle = c; rrect(ctx, x, y, w, h, 34); ctx.fill(); };
+  const label = (t, x, y, c) => { ctx.font = `700 23px ${FB}`; ctx.fillStyle = c; ctx.fillText(t, x, y); };
+  ctx.fillStyle = C.bg; ctx.fillRect(0, 0, W, H);
 
-  /* Textes mesurés d'abord : la photo prend la place qui reste. */
-  const name = r.name.toUpperCase(); let size = 136, lines;
-  for (; ; size -= 6) { ctx.font = `800 ${size}px ${FD}`; lines = wrapText(ctx, name, cw); if (lines.length <= 2 || size <= 88) break; }
+  // ----- Pastille (origine) et nom -----
+  ctx.save(); ctx.translate(M + 6, 118); ctx.rotate(-.06);
+  ctx.font = `700 25px ${FB}`; const bt = fitText(ctx, origLabel(r).toUpperCase(), 700), bw = ctx.measureText(bt).width + 40;
+  ctx.fillStyle = A; rrect(ctx, 0, -36, bw, 52, 26); ctx.fill(); ctx.fillStyle = '#FFFFFF'; ctx.fillText(bt, 20, -1); ctx.restore();
+  const name = r.name.toUpperCase(); let size = 176, lines;
+  for (; ; size -= 6) { ctx.font = disp(size); lines = wrapText(ctx, name, cw); if ((lines.length <= 1 && size <= 176) || (lines.length <= 2 && size <= 140) || size <= 84) break; }
   lines = lines.slice(0, 3);
-  const c = r.photoCredit, photo = okPhoto(r.photo) ? await loadImg(r.photo).catch(() => null) : null, credit = photo && c && c.by ? `Photo : ${c.by}${c.lic ? ' · ' + c.lic : ''}` : '';
-  const abv = estAbv(r), cfg = servCfg(r);
-  const facts = [r.method, r.glass, cfg.vol ? 'Pour ' + fmtVol(cfg.base) : '', isNA(r) ? 'Sans alcool' : abv == null ? '' : `≈ ${abv} % vol.`].filter(Boolean).join('  ·  ');
-  const head = (credit ? 44 : 14) + 58 + lines.length * size * .94 + (r.subtitle ? 52 : 0) + 62 + 50;
-  const room = CARD.bottom - CARD.top;
-  /* Longue liste : lignes resserrées. La photo garde au moins un cadre 16:9 (le haut du verre n'est pas coupé), l'illustration peut être plus basse. */
-  let rows = r.ings.slice(), more = 0;
-  const minPh = photo ? 513 : 420, ROW = room - head - minPh >= rows.length * 60 ? 60 : 50;
-  const maxRows = Math.max(3, Math.floor((room - head - minPh) / ROW));
-  if (rows.length > maxRows) { more = rows.length - (maxRows - 1); rows = rows.slice(0, maxRows - 1); }
-  const ph = Math.round(Math.min(cw, room - head - (rows.length + (more ? 1 : 0)) * ROW));
+  let y = 176;
+  ctx.fillStyle = C.fg; ctx.font = disp(size);
+  lines.forEach((l, i) => ctx.fillText(i === 2 ? fitText(ctx, l, cw) : l, M - 4, y + size * .8 + i * size * .9));
+  y += size * .8 + (lines.length - 1) * size * .9;
+  if (r.subtitle) { ctx.font = `italic 400 33px ${FB}`; ctx.fillStyle = C.muted; ctx.fillText(fitText(ctx, r.subtitle, cw), M, y + 50); y += 50; }
+  y += 40;
 
-  /* Photo (même cadrage « en croix » que dans l'appli, voir « Photos » dans app.css) ou illustration du verre. */
-  let y = CARD.top;
-  ctx.save(); rrect(ctx, M, y, cw, ph, 36); ctx.clip();
-  ctx.fillStyle = mixHex(col, CARD.s2, .2); ctx.fillRect(M, y, cw, ph);
+  // ----- Mesures : ingrédients, préparation, colonne de droite -----
+  const rows = r.ings.slice(), garn = garnLabel(r), qty = rows.map(row => fmtQty(row, 1));
+  const two = rows.length > 6, perCol = two ? Math.ceil(rows.length / 2) : rows.length, RH = 50;
+  const ingH = 2 * PAD + 40 + Math.min(perCol, 9) * RH + (garn || r.rim ? 50 : 0);
+  const abv = estAbv(r), cfg = servCfg(r), na = isNA(r);
+  const facts = [[r.method, isEasy(r) ? 'méthode · facile' : 'méthode'], [r.glass, 'verre'], cfg.vol ? [fmtVol(cfg.base), 'au total'] : null, [na ? 'Sans alcool' : abv == null ? '—' : `≈ ${abv} % vol.`, na ? 'pour tous' : 'degré estimé']].filter(Boolean);
+  const taste = TASTE.some(([k]) => r.flavor && r.flavor[k] != null);
+  const BH = 140, colH = taste ? 2 * PAD + 40 + TASTE.length * 40 : 300;
+  /* Préparation : lignes à une taille donnée, et hauteur du bloc qu'elles demandent. La photo cède la place aux étapes, jusqu'à la colonne de droite. */
+  const steps = (r.steps || []).filter(Boolean), bottom = 1742, STW = cw - 2 * PAD - 54;
+  const stepLines = fs => { ctx.font = `500 ${fs}px ${FB}`; return steps.map(t => fWrap(ctx, fGlue(t), STW)); };
+  const stepNeed = fs => { const lh = Math.round(fs * 1.3); return 2 * PAD + 44 + stepLines(fs).reduce((a, l) => a + l.length * lh + 14, 0) - 14; };
+  const stepMin = steps.length ? Math.min(stepNeed(36), 600) : 0;
+  const ph = Math.max(colH, Math.min(620, bottom - y - BH - G - ingH - stepMin - (steps.length ? 2 : 1) * G));
+
+  // ----- Bandeau sombre : méthode, verre, volume, degré (comme le bandeau de la fiche de la soirée) -----
+  box(M, y, cw, BH, C.dark);
+  facts.forEach(([v, l], i) => {
+    const w = cw / facts.length, x = M + i * w;
+    if (i) { ctx.fillStyle = 'rgba(255,255,255,.14)'; ctx.fillRect(x, y + 30, 2, BH - 60); }
+    ctx.textAlign = 'center'; let fs = 36; for (; fs > 24; fs -= 2) { ctx.font = `700 ${fs}px ${FB}`; if (ctx.measureText(v).width <= w - 36) break; }
+    ctx.fillStyle = '#FFFFFF'; ctx.fillText(fitText(ctx, v, w - 30), x + w / 2, y + 72);
+    ctx.font = `600 23px ${FB}`; ctx.fillStyle = C.lite; ctx.fillText(l, x + w / 2, y + 108); ctx.textAlign = 'left';
+  });
+  y += BH + G;
+
+  // ----- Photo ou verre dessiné, et profil de goût à côté -----
+  const pw = taste ? Math.round(cw * .56 - G / 2) : cw, rx = M + pw + G, rw = cw - pw - G;
+  const photo = okPhoto(r.photo) ? await loadImg(r.photo).catch(() => null) : null, c = r.photoCredit;
+  ctx.save(); rrect(ctx, M, y, pw, ph, 34); ctx.clip();
+  ctx.fillStyle = dark ? mixHex(col, C.bg, .22) : mixHex(col, '#FFFFFF', .28); ctx.fillRect(M, y, pw, ph);
   if (photo) {
-    const k = photo.naturalWidth / photo.naturalHeight, dw = Math.min(Math.max(cw, ph * 4 / 3), Math.max(cw * 4 / 3 * k, ph * k)), dh = dw / k;
-    ctx.drawImage(photo, M + (cw - dw) / 2, y + (ph - dh) / 2, dw, dh);
+    const k = Math.max(pw / photo.naturalWidth, ph / photo.naturalHeight), dw = photo.naturalWidth * k, dh = photo.naturalHeight * k;
+    ctx.drawImage(photo, M + (pw - dw) / 2, y + (ph - dh) / 2, dw, dh);
+    if (c && c.by) { const t = `Photo : ${c.by}${c.lic ? ' · ' + c.lic : ''}`; ctx.font = `500 20px ${FB}`; const tw = Math.min(pw - 40, ctx.measureText(t).width);
+      ctx.fillStyle = 'rgba(0,0,0,.5)'; rrect(ctx, M + 16, y + ph - 50, tw + 24, 34, 17); ctx.fill(); ctx.fillStyle = '#FFFFFF'; ctx.fillText(fitText(ctx, t, pw - 40), M + 28, y + ph - 26); }
   } else {
-    const svg = glassSVG(r.glass, col, r.garn, r.rim).replace('<svg class="glass"', `<svg xmlns="http://www.w3.org/2000/svg" width="720" height="940" style="color:${fg}"`);
+    const svg = glassSVG(r.glass, col, r.garn, r.rim).replace('<svg class="glass"', `<svg xmlns="http://www.w3.org/2000/svg" width="720" height="940" style="color:${dark ? '#EEE9EC' : CARD.fg}"`);
     const g = await loadImg('data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg)).catch(() => null);
-    if (g) { const gh = ph * .84, gw = gh * 72 / 94; ctx.drawImage(g, M + (cw - gw) / 2, y + (ph - gh) / 2, gw, gh); }
+    if (g) { const gh = Math.min(ph * .82, pw * .94 * 94 / 72), gw = gh * 72 / 94; ctx.drawImage(g, M + (pw - gw) / 2, y + (ph - gh) / 2, gw, gh); }
   }
   ctx.restore();
-  y += ph;
-  if (credit) { ctx.font = `400 22px ${FB}`; ctx.fillStyle = muted; ctx.fillText(fitText(ctx, credit, cw), M, y + 34); y += 44; } else y += 14;
+  if (taste) {
+    const ty = y, th = ph; box(rx, ty, rw, th, C.tint);
+    /* Titre et lignes centrés ensemble dans le bloc, pastilles un peu plus grandes quand il y a de la place. */
+    const avail = th - 2 * PAD - 40, rowH = Math.min(60, avail / TASTE.length), off = (avail - rowH * TASTE.length) / 2, big = rowH >= 52;
+    label('PROFIL DE GOÛT', rx + PAD, ty + PAD + 16 + off, C.muted);
+    const pr = big ? 12 : 10, pg = big ? 34 : 30, px0 = rx + rw - PAD - 4 * pg - pr;
+    TASTE.forEach(([k, l], i) => {
+      const v = r.flavor[k], yy = ty + PAD + 40 + off + i * rowH + rowH / 2;
+      ctx.font = `600 ${big ? 30 : 27}px ${FB}`; ctx.fillStyle = C.fg; ctx.fillText(l, rx + PAD, yy + 10);
+      for (let n = 1; n <= 5; n++) { ctx.beginPath(); ctx.arc(px0 + (n - 1) * pg, yy, pr, 0, Math.PI * 2); ctx.fillStyle = v != null && n <= v ? C.acc : dark ? 'rgba(255,255,255,.14)' : 'rgba(0,0,0,.1)'; ctx.fill(); }
+    });
+  }
+  y += ph + G;
 
-  ctx.font = `600 27px ${FB}`; ctx.fillStyle = accent; ctx.fillText(fitText(ctx, origLabel(r).toUpperCase(), cw), M, y + 42); y += 58;
-  ctx.font = `800 ${size}px ${FD}`; ctx.fillStyle = fg;
-  lines.forEach((l, i) => { ctx.fillText(i === 2 ? fitText(ctx, l, cw) : l, M - 3, y + size * .82); y += size * .94; });
-  if (r.subtitle) { ctx.font = `italic 400 33px ${FB}`; ctx.fillStyle = muted; ctx.fillText(fitText(ctx, r.subtitle, cw), M, y + 38); y += 52; }
-  ctx.font = `500 30px ${FB}`; ctx.fillStyle = muted; ctx.fillText(fitText(ctx, facts, cw), M, y + 40); y += 62;
-  ctx.fillStyle = mixHex(col, CARD.line, .3); ctx.fillRect(M, y, cw, 2); y += 44; y += 6;
-
-  /* Ingrédients : quantités de la recette de base, dans l'unité choisie. */
-  const qty = rows.map(row => fmtQty(row, 1));
-  ctx.font = `500 30px ${FM}`; const qw = Math.min(300, Math.max(...qty.map(q => ctx.measureText(q).width), 0)) + 34;
-  rows.forEach((row, i) => {
-    const by = y;
-    ctx.font = `500 30px ${FM}`; ctx.fillStyle = accent; ctx.fillText(fitText(ctx, qty[i], 300), M, by);
-    ctx.font = `500 ${ROW < 60 ? 33 : 36}px ${FB}`; ctx.fillStyle = fg; const nm = fitText(ctx, ingName(row.id), cw - qw - (row.opt ? 190 : 0)); ctx.fillText(nm, M + qw, by);
-    if (row.opt) { const w = ctx.measureText(nm).width; ctx.font = `400 27px ${FB}`; ctx.fillStyle = muted; ctx.fillText('facultatif', M + qw + w + 16, by); }
-    y += ROW;
+  // ----- Ingrédients -----
+  box(M, y, cw, ingH, C.surf);
+  label('INGRÉDIENTS', M + PAD, y + PAD + 16, C.muted);
+  const colW = two ? (cw - 2 * PAD - 30) / 2 : cw - 2 * PAD;
+  ctx.font = `500 27px ${FM}`; const qw = Math.min(two ? 150 : 230, Math.max(0, ...qty.map(q => ctx.measureText(q).width))) + 24;
+  rows.slice(0, two ? 18 : 9).forEach((row, i) => {
+    const cI = two && i >= perCol ? 1 : 0, x0 = M + PAD + cI * (colW + 30), yy = y + PAD + 40 + (i - cI * perCol) * RH + 36;
+    if (i - cI * perCol >= 9) return;
+    ctx.font = `500 27px ${FM}`; ctx.fillStyle = C.acc; ctx.fillText(fitText(ctx, qty[i], qw - 20), x0, yy);
+    ctx.font = `500 ${two ? 29 : 32}px ${FB}`; ctx.fillStyle = C.fg; ctx.fillText(fitText(ctx, ingName(row.id) + (row.opt ? ' (facultatif)' : ''), colW - qw), x0 + qw, yy);
   });
-  if (more) { ctx.font = `500 30px ${FB}`; ctx.fillStyle = muted; ctx.fillText(`+ ${more} ${more > 1 ? 'autres ingrédients' : 'autre ingrédient'}`, M + qw, y); }
+  if (garn || r.rim) {
+    const yy = y + ingH - PAD - 4, t = [garn ? 'Garniture : ' + garn : '', r.rim ? 'Bord : ' + rimLabel(r.rim) : ''].filter(Boolean).join(' · ');
+    ctx.font = `italic 400 28px ${FB}`; ctx.fillStyle = C.muted; ctx.fillText(fitText(ctx, t, cw - 2 * PAD), M + PAD, yy);
+  }
+  y += ingH + G;
 
-  /* Pied : marque, adresse du site, mention légale pour les recettes avec alcool. */
-  const fy = CARD.bottom + 62;
-  ctx.save(); ctx.translate(M, fy - 37); ctx.scale(1.9, 1.9); ctx.strokeStyle = fg; ctx.lineWidth = 2.2; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  // ----- Préparation : numéros dans l'accent, texte à la plus grande taille qui tient ; sinon coupé, avec « … » -----
+  if (steps.length && bottom - y >= 150) {
+    const sh = bottom - y; box(M, y, cw, sh, C.tint);
+    label('PRÉPARATION', M + PAD, y + PAD + 16, C.muted);
+    let fs = 40; while (fs > 24 && stepNeed(fs) > sh) fs -= 2;
+    const lh = Math.round(fs * 1.3), plan = stepLines(fs), maxY = y + sh - PAD;
+    const flat = []; let yy = y + PAD + 44 + fs * .95;
+    plan.forEach((ls, i) => { ls.forEach((l, j) => { flat.push({ i, j, l, y: yy }); yy += lh; }); yy += 14; });
+    const shown = flat.filter(x => x.y <= maxY), cut = shown.length < flat.length;
+    shown.forEach((x, n) => {
+      if (!x.j) { ctx.fillStyle = C.acc; ctx.font = disp(Math.round(fs * 1.25)); ctx.fillText(String(x.i + 1), M + PAD, x.y + 2); }
+      ctx.font = `500 ${fs}px ${FB}`; ctx.fillStyle = C.fg;
+      ctx.fillText(cut && n === shown.length - 1 ? fitText(ctx, x.l + ' …', STW) : x.l, M + PAD + 54, x.y);
+    });
+  }
+
+  // ----- Pied -----
+  const fy = 1822;
+  ctx.save(); ctx.translate(M, fy - 37); ctx.scale(1.9, 1.9); ctx.strokeStyle = C.fg; ctx.lineWidth = 2.2; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
   ctx.stroke(new Path2D('M3 5h18L12 15z')); ctx.stroke(new Path2D('M12 15v6M8 21h8')); ctx.restore();
-  ctx.font = `800 46px ${FD}`; ctx.fillStyle = fg; ctx.fillText('ZESTE', M + 56, fy);
+  ctx.font = `800 46px ${FD}`; ctx.fillStyle = C.fg; ctx.fillText('ZESTE', M + 56, fy);
   const site = (location.host + location.pathname).replace(/(index\.html)?$/, '').replace(/\/$/, '');
-  ctx.font = `500 26px ${FB}`; ctx.fillStyle = muted; ctx.textAlign = 'right'; ctx.fillText(fitText(ctx, site, cw - 260), W - M, fy - 3); ctx.textAlign = 'left';
-  if (!isNA(r)) { ctx.font = `400 21px ${FB}`; ctx.fillStyle = muted; ctx.fillText("L'abus d'alcool est dangereux pour la santé. À consommer avec modération.", M, fy + 48); }
+  ctx.font = `600 26px ${FB}`; ctx.fillStyle = C.muted; ctx.textAlign = 'right'; ctx.fillText(fitText(ctx, site, cw - 260), W - M, fy - 3); ctx.textAlign = 'left';
+  if (!na) { ctx.font = `400 21px ${FB}`; ctx.fillText("L'abus d'alcool est dangereux pour la santé. À consommer avec modération.", M, fy + 46); }
   return cv;
 }
 
 /* Fenêtre de partage. L'image est fabriquée dès l'ouverture : le partage doit partir directement du geste (clic) sur le bouton,
    sans attente entre les deux, sinon le téléphone le refuse. */
-const SHARE = { id: null, file: null, url: '' };
+const SHARE = { id: null, file: null, url: '', dark: null };
 const SHARE_ICON = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V4M8 8l4-4 4 4M5 12v7a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-7"/></svg>';
 const canShareFile = f => { try { return !!(f && navigator.canShare && navigator.canShare({ files: [f] })); } catch (e) { return false; } };
 async function openShare(id) {
   const r = S.recipes.find(x => x.id === id), p = $('#share'); if (!r) return;
   closeShare(); SHARE.id = id;
-  const link = isShared(r);
+  const link = isShared(r), dark = SHARE.dark == null ? appDark() : SHARE.dark;
   p.querySelector('.share-in').innerHTML = `<p class="crop-t" id="share-t">Partager « ${esc(r.name)} »</p>
   <div class="share-prev" id="share-prev"><span class="hint">Préparation de la fiche…</span></div>
+  <div class="pset"><span>Thème</span><div class="seg mini">${[['0', 'Clair'], ['1', 'Sombre']].map(([v, l]) => `<button data-act="share-dark" data-v="${v}" class="${(dark ? '1' : '0') === v ? 'on' : ''}" aria-pressed="${(dark ? '1' : '0') === v}">${l}</button>`).join('')}</div></div>
   <div class="share-btns"><button class="btn primary" data-act="share-img" disabled>Partager la fiche</button>
   ${link ? `${navigator.share ? '<button class="btn" data-act="share-link">Partager le lien</button>' : ''}<button class="btn" data-act="share-copy">Copier le lien</button>` : ''}
   <button class="btn ghost" data-act="share-close">Fermer</button></div>
@@ -2117,7 +2174,7 @@ async function openShare(id) {
   p.hidden = false; lockScroll();
   const btn = p.querySelector('[data-act="share-img"]'); btn.focus({ preventScroll: true });
   try {
-    const cv = await drawCard(r), blob = await new Promise(res => cv.toBlob(res, 'image/jpeg', .92));
+    const cv = await drawCard(r, dark), blob = await new Promise(res => cv.toBlob(res, 'image/jpeg', .92));
     if (SHARE.id !== id || p.hidden) return;
     if (!blob) throw new Error('image');
     SHARE.file = new File([blob], `zeste-${makeId(r.name, [])}.jpg`, { type: 'image/jpeg' }); SHARE.url = URL.createObjectURL(blob);
@@ -2745,6 +2802,7 @@ document.addEventListener('click', async e => {
     case 'share-copy': copyShareUrl(); break;
     case 'share-close': closeShare(); break;
     case 'fiche-named': FICHE.named = b.dataset.v === '1'; openFiche(FICHE.f); break;
+    case 'share-dark': { const sid = SHARE.id; SHARE.dark = b.dataset.v === '1'; if (sid) openShare(sid); break; }
     case 'fiche-dark': FICHE.dark = b.dataset.v === '1'; openFiche(FICHE.f); break;
     case 'fiche-open': { const l = S.lists.find(x => x.id === b.dataset.list), f = l && ficheClean(l.fiche); if (f) openFiche(f); else toast('Fiche illisible.'); break; }
     case 'csel': openPick(b); break;

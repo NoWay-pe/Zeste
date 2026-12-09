@@ -240,6 +240,14 @@ function fRibbon(cols) {
   return hs.map(([h, s]) => s < 18 || !keep.length ? hslToHex(h, 8, 84) : hslToHex(near(q(h)), 52, 70));
 }
 
+/* Palette des fiches image (soirée et recette). Deux thèmes, mêmes rôles, mêmes rôles : fond, blocs neutres, bloc teinté, bloc sombre (bandeau, bloc étroit), accent des chiffres. */
+function cardPalette(A, dark) {
+  const ah = hexToHsl(A)[0];
+  return dark
+    ? { bg: hslToHex(ah, 14, 7), surf: hslToHex(ah, 10, 13), tint: mixHex(hslToHex(ah, 60, 66), hslToHex(ah, 14, 7), .17), dark: hslToHex(ah, 16, 18), lite: hslToHex(ah, 72, 76), acc: hslToHex(ah, 62, 70), fg: '#EEE9EC', muted: '#A79EA4' }
+    : { bg: hslToHex(ah, 22, 95), surf: '#FFFFFF', tint: mixHex(A, '#FFFFFF', .13), dark: hslToHex(ah, 26, 13), lite: hslToHex(ah, 72, 76), acc: A, fg: CARD.fg, muted: CARD.muted };
+}
+
 /* ---------- image ----------
    Mise en page en blocs, façon infographie : en-tête (titre à gauche, anneau des verres à droite), bandeau de chiffres sombre,
    grille asymétrique des faits (un grand bloc couleur, un bloc étroit sombre, puis des demi-blocs et des blocs pleine largeur),
@@ -247,10 +255,7 @@ function fRibbon(cols) {
    teinte claire, sombre teinté, accent ; les couleurs du ruban ne servent qu'à l'anneau. */
 async function ficheDraw(f, named, dark) {
   const W = 1080, H = 1920, M = 60, G = 22, cw = W - 2 * M, A = f.accent, ah = hexToHsl(A)[0];
-  /* Deux thèmes, mêmes rôles : fond, blocs neutres, bloc teinté, bloc sombre (bandeau, bloc étroit), accent des chiffres. */
-  const C = dark
-    ? { bg: hslToHex(ah, 14, 7), surf: hslToHex(ah, 10, 13), tint: mixHex(hslToHex(ah, 60, 66), hslToHex(ah, 14, 7), .17), dark: hslToHex(ah, 16, 18), lite: hslToHex(ah, 72, 76), acc: hslToHex(ah, 62, 70), fg: '#EEE9EC', muted: '#A79EA4' }
-    : { bg: hslToHex(ah, 22, 95), surf: '#FFFFFF', tint: mixHex(A, '#FFFFFF', .13), dark: hslToHex(ah, 26, 13), lite: hslToHex(ah, 72, 76), acc: A, fg: CARD.fg, muted: CARD.muted };
+  const C = cardPalette(A, dark);
   const css = getComputedStyle(document.documentElement), fam = k => css.getPropertyValue(k).trim() || 'sans-serif';
   const FD = fam('--font-display'), FB = fam('--font-body');
   await Promise.all([`800 100px ${FD}`, `500 30px ${FB}`, `600 30px ${FB}`, `700 30px ${FB}`].map(x => document.fonts.load(x, 'Zeste 0123 ' + f.host).catch(() => { })));
@@ -313,7 +318,7 @@ async function ficheDraw(f, named, dark) {
     const ns = x.big ? fitSize(x.big, disp, nw, Math.round(s.ns * k), 40) : 0, fs = Math.round(s.fs * k * (x.big ? 1 : 1.14)), lh = Math.round(fs * 1.27);
     ctx.font = disp(ns || 40); const bw = wide ? Math.max(150, ctx.measureText(x.big).width + 48) : 0;
     ctx.font = `600 ${fs}px ${FB}`; const tw = w - 2 * PAD - bw, ls = fWrap(ctx, fGlue(x.t), tw).slice(0, 4);
-    const head = x.big ? (wide ? 0 : ns * .8 + 22) : 30;
+    const head = x.big ? (wide ? 0 : ns * .8 + 22) : 96;
     return { x, st, ns, fs, lh, ls, wide, h: Math.max(wide ? ns * .8 + 2 * PAD : 0, 2 * PAD + head + ls.length * lh) };
   };
   let k = 1, laid;
@@ -330,13 +335,14 @@ async function ficheDraw(f, named, dark) {
   const cellW = (r, c) => r.cells.length > 1 ? (c.st === 'hero' ? cw * .64 : c.st === 'side' ? cw * .36 : cw * .5) - G / 2 : cw;
   const fits = (c, w, h, fs) => {
     const lh = Math.round(fs * 1.24); ctx.font = disp(c.ns || 40);
-    const bw = c.wide ? Math.max(150, ctx.measureText(c.x.big).width + 48) : 0, head = c.wide ? 0 : c.x.big ? c.ns * .8 + 26 : 74;
+    const bw = c.wide ? Math.max(150, ctx.measureText(c.x.big).width + 48) : 0, head = c.wide ? 0 : c.x.big ? c.ns * .8 + 26 : 96;
     ctx.font = `600 ${fs}px ${FB}`; const ls = fWrap(ctx, fGlue(c.x.t), w - 2 * PAD - bw);
     return ls.length <= 4 && ls.every(l => ctx.measureText(l).width <= w - 2 * PAD - bw) && head + ls.length * lh <= h - 2 * PAD ? { ls, lh } : null;
   };
   laid.forEach(r => {
     r.h += grow;
-    const best = r.cells.map(c => { const w = cellW(r, c); let fs = c.fs; for (let t = c.fs + 2; t <= 52; t += 2) { if (fits(c, w, r.h, t)) fs = t; else break; } return fs; });
+    /* Bloc pleine largeur : il grossit sans passer à une ligne de plus (une phrase coupée en deux paraît étrange en grand). */
+    const best = r.cells.map(c => { const w = cellW(r, c); let fs = c.fs; for (let t = c.fs + 2; t <= (c.wide ? 44 : 52); t += 2) { const x = fits(c, w, r.h, t); if (x && (!c.wide || x.ls.length <= c.ls.length)) fs = t; else break; } return fs; });
     const fs = Math.min(...best);
     r.cells.forEach(c => { const w = cellW(r, c), x = fits(c, w, r.h, fs); if (x && fs >= c.fs) Object.assign(c, { fs, ls: x.ls, lh: x.lh }); });
   });
