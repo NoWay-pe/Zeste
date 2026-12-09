@@ -6,24 +6,24 @@ Le code compte : sur iPhone, l'appli installée ne voit pas ce qui s'ouvre dans 
 
 ## Confirm signup
 
-Sujet : `Confirme ton adresse pour Zeste`
+Sujet : `Confirmation de l'adresse e-mail pour Zeste`
 
 ```html
 <h2>Bienvenue sur Zeste</h2>
-<p>Pour finir ton inscription, saisis ce code dans l'appli :</p>
+<p>Pour terminer l'inscription, saisir ce code dans l'appli :</p>
 <p style="font-size:28px;font-weight:700;letter-spacing:4px">{{ .Token }}</p>
-<p>Ou ouvre ce lien sur l'appareil où tu utilises Zeste : <a href="{{ .ConfirmationURL }}">confirmer mon adresse</a>.</p>
-<p>Si tu n'as pas créé de compte Zeste, ignore cet e-mail.</p>
+<p>Ou ouvrir ce lien sur l'appareil où Zeste est utilisé : <a href="{{ .ConfirmationURL }}">confirmer l'adresse</a>.</p>
+<p>Sans demande d'inscription à Zeste, cet e-mail peut être ignoré.</p>
 ```
 
 ## Reset password
 
-Sujet : `Ton code pour changer de mot de passe Zeste`
+Sujet : `Code pour changer le mot de passe Zeste`
 
 ```html
 <h2>Nouveau mot de passe</h2>
-<p>Saisis ce code dans l'appli, avec ton nouveau mot de passe :</p>
+<p>Saisir ce code dans l'appli, avec le nouveau mot de passe :</p>
 <p style="font-size:28px;font-weight:700;letter-spacing:4px">{{ .Token }}</p>
-<p>Ou ouvre ce lien sur l'appareil où tu utilises Zeste : <a href="{{ .ConfirmationURL }}">choisir un nouveau mot de passe</a>.</p>
-<p>Si tu n'as rien demandé, ignore cet e-mail : ton mot de passe ne change pas.</p>
+<p>Ou ouvrir ce lien sur l'appareil où Zeste est utilisé : <a href="{{ .ConfirmationURL }}">choisir un nouveau mot de passe</a>.</p>
+<p>Sans demande de changement, cet e-mail peut être ignoré : le mot de passe reste le même.</p>
 ```

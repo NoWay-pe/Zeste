@@ -332,7 +332,7 @@ function accPanel() {
   const newPass = `<label class="field" for="acc-newpass"><span>Nouveau mot de passe</span><input type="password" id="acc-newpass" autocomplete="new-password" minlength="6"></label>`;
   const codeField = (lbl) => `<label class="field" for="acc-code"><span>${lbl}</span><input type="text" id="acc-code" inputmode="numeric" autocomplete="one-time-code" maxlength="10"></label>`;
   if (ACC.s && ACC.mode === 'newpass') return `${head}
-    <p>Connecté : <b>${esc(ACC.s.email)}</b>. Choisis ton nouveau mot de passe.</p>${newPass}${err}
+    <p>Connecté : <b>${esc(ACC.s.email)}</b>. Choisir un nouveau mot de passe.</p>${newPass}${err}
     <div class="row-btns"><button type="button" class="btn small primary" data-act="acc-newpass">Enregistrer</button><button type="button" class="btn small" data-act="acc-back">Plus tard</button></div></section>`;
   if (ACC.s) {
     const st = ACC.busy ? 'Synchronisation…' : ACC.err ? `Dernière synchronisation : ${accAgo(ACC.meta && ACC.meta.lastAt)} (${esc(ACC.err)})` : `Synchronisé ${accAgo(ACC.meta && ACC.meta.lastAt)}`;
@@ -345,13 +345,13 @@ function accPanel() {
     </section>`;
   }
   if (ACC.mode === 'confirm') return `${head}
-    <p>Pour finir l'inscription, confirme ton adresse : un e-mail a été envoyé à <b>${esc(ACC.email)}</b>.</p>
-    <p class="hint">Saisis ici le code qu'il contient. Si tu as plutôt ouvert son lien, reviens ici : la connexion se fait toute seule. Pas d'e-mail ? Regarder dans les indésirables.</p>
+    <p>Inscription presque terminée : un e-mail de confirmation a été envoyé à <b>${esc(ACC.email)}</b>.</p>
+    <p class="hint">Saisir ici le code qu'il contient. Après un clic sur son lien, la connexion se fait toute seule au retour dans l'appli. Pas d'e-mail ? Regarder dans les indésirables.</p>
     ${codeField('Code de confirmation')}${err}
     <div class="row-btns"><button type="button" class="btn small primary" data-act="acc-confirm">Valider</button><button type="button" class="btn small" data-act="acc-resend-confirm">Renvoyer l'e-mail</button></div>
     <div class="row-btns"><button type="button" class="btn link" data-act="acc-back">Retour à la connexion</button></div></section>`;
   if (ACC.mode === 'forgot') return `${head}
-    <p>Indique ton adresse : un e-mail avec un code arrive pour choisir un nouveau mot de passe.</p>${email('email')}${err}
+    <p>Un e-mail avec un code est envoyé à cette adresse, pour choisir un nouveau mot de passe.</p>${email('email')}${err}
     <div class="row-btns"><button type="button" class="btn small primary" data-act="acc-forgot-send">Recevoir un code</button><button type="button" class="btn small" data-act="acc-back">Annuler</button></div></section>`;
   if (ACC.mode === 'reset') return `${head}
     <p>Un code a été envoyé à <b>${esc(ACC.email)}</b>.</p>
@@ -365,7 +365,7 @@ function accPanel() {
     <p class="hint">Le lien du même e-mail marche aussi, s'il est ouvert sur cet appareil. Pas d'e-mail ? Regarder dans les indésirables.</p>
   </section>`;
   return `${head}
-    <p>Avec un compte, ton bar, tes listes, tes notes et tes créations te suivent sur tous tes appareils. Sans compte, tout reste sur cet appareil.</p>
+    <p>Avec un compte, le bar, les listes, les notes et les créations se retrouvent sur tous les appareils. Sans compte, tout reste sur cet appareil.</p>
     ${email()}
     <label class="field" for="acc-pass"><span>Mot de passe</span><input type="password" id="acc-pass" autocomplete="current-password" minlength="6"></label>
     ${err}

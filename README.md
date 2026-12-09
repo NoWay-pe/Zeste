@@ -1,6 +1,6 @@
 # Zeste Cocktails
 
-Ton carnet de cocktails : un catalogue de classiques, tes propres créations avec photo, ton bar, et ce que tu peux préparer avec.
+Un carnet de cocktails : un catalogue de classiques, ses propres créations avec photo, son bar, et ce qu'il permet de préparer.
 
 Zeste est une application web installable (PWA). Elle fonctionne hors ligne et garde les données de l'utilisateur sur l'appareil, dans le navigateur. Sans compte, rien n'est envoyé en ligne ; avec un compte (facultatif), les données perso sont aussi synchronisées entre les appareils. Le catalogue de départ est lu dans une base Supabase.
 
