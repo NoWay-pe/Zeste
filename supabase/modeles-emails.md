@@ -27,3 +27,19 @@ Sujet : `Code pour changer le mot de passe Zeste`
 <p>Ou ouvrir ce lien sur l'appareil où Zeste est utilisé : <a href="{{ .ConfirmationURL }}">choisir un nouveau mot de passe</a>.</p>
 <p>Sans demande de changement, cet e-mail peut être ignoré : le mot de passe reste le même.</p>
 ```
+
+## Magic Link
+
+Sert à confirmer la suppression du compte (Données › Compte › Supprimer le compte) : l'appli demande cet e-mail sans créer de compte,
+et seul le code compte. Pas de lien dans cet e-mail : il ouvrirait une simple connexion dans le navigateur, sans rien supprimer.
+(Le même e-mail servirait aussi à la connexion par code, désactivée dans l'appli : `ACC_EMAIL_CODE` dans compte.js.)
+
+Sujet : `Code de confirmation Zeste`
+
+```html
+<h2>Code de confirmation</h2>
+<p>Ce code a été demandé dans l'appli Zeste pour confirmer la suppression du compte :</p>
+<p style="font-size:28px;font-weight:700;letter-spacing:4px">{{ .Token }}</p>
+<p>Le saisir dans l'appli pour continuer. Il marche pendant une heure.</p>
+<p>Sans cette demande, cet e-mail peut être ignoré : le compte reste intact.</p>
+```
