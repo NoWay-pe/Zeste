@@ -792,3 +792,35 @@ input[list]::-webkit-list-button{display:none !important}
   .detail .d-full{grid-column:1/-1}
   .detail .d-full .rgrid{grid-template-columns:repeat(auto-fill,minmax(240px,1fr))}
 }
+
+/* Verre de la fiche : contenance, ajustement des quantités, choix du verre (surfenêtre #pick) */
+.fit{display:contents}
+.fit-g{appearance:none;display:inline-flex;align-items:center;gap:8px;flex:1 1 200px;min-width:0;max-width:100%;border:1px solid var(--line);background:var(--surface);color:var(--fg);border-radius:12px;padding:6px 10px 6px 10px;font:500 14px var(--font-body);text-align:left;cursor:pointer}
+.fit-g:hover{border-color:var(--accent)}
+.fit-g>svg{flex:none;color:var(--muted)}
+.fit-n{flex:1;min-width:0;display:flex;flex-direction:column;line-height:1.25;overflow:hidden;text-overflow:ellipsis}
+.fit-n small{font-size:12px;color:var(--muted);font-weight:400}
+.fit-b{flex:none;font:600 12px var(--font-body);color:var(--muted);background:var(--surface-2);border-radius:99px;padding:4px 9px;white-space:nowrap}
+.fit-b.on{color:var(--accent-fg);background:var(--accent)}
+.fit-b::after{content:" ›";font-weight:400}
+.fit-h{flex-basis:100%;margin:-4px 0 0;font-size:13px}
+.linkish{appearance:none;border:0;background:none;padding:0;font:inherit;color:var(--accent);text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+.pick-o small.pick-s{display:block;font:400 13px var(--font-body);color:var(--muted);margin-top:2px}
+.pick-o.on small.pick-s{color:var(--muted)}
+.pick-e{padding:6px 20px 10px;font-size:14px;color:var(--muted)}
+.pick-f{display:flex;flex-wrap:wrap;gap:8px;padding:10px 20px 6px;border-top:1px solid var(--line);margin-top:6px}
+
+/* Ma verrerie (onglet du bar) */
+.glasses{display:grid;gap:16px;max-width:720px}
+.gl-add .fgrid{grid-template-columns:repeat(auto-fit,minmax(140px,1fr))}
+.glass-list{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.glass-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap;border:1px solid var(--line);border-radius:12px;padding:8px 10px;background:var(--surface)}
+.glass-ic{flex:none;width:30px;height:38px;display:grid;place-items:center;color:var(--fg)}
+.glass-ic svg{width:30px;height:38px}
+.glass-row input{font:500 15px var(--font-body);color:var(--fg);background:transparent;border:1px solid transparent;border-radius:8px;padding:6px 8px;min-width:0}
+.glass-row input:hover,.glass-row input:focus{border-color:var(--line);background:var(--bg)}
+.gl-name{flex:1 1 140px}
+.gl-ml{display:inline-flex;align-items:center;gap:2px;color:var(--muted);font-size:14px}
+.gl-ml input{width:64px;text-align:right;font-variant-numeric:tabular-nums}
+.glass-row .icon-btn{width:34px;height:34px;flex:none}
+.gl-type h2{margin-bottom:8px}

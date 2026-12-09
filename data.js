@@ -468,7 +468,7 @@ const RECIPES = [
   R('daiquiri', 'Daiquiri', 'S', 'Coupe', 'wheel-lime', '', '', '#E4E2B0', '24003', 'Rafraîchissant,Estival',
     [['rhum-blanc', 60], ['citron-vert', 20], ['sucre-blanc', 2, 'c. de bar', { alts: ['sirop-sucre'] }]],
     ['Verser le rhum, le jus de citron vert et le sucre dans le shaker et remuer pour dissoudre le sucre.', 'Ajouter des glaçons et shaker énergiquement.', 'Filtrer finement dans une coupe refroidie.'],
-    'Avec 15 ml de sirop de sucre à la place du sucre, on peut shaker directement.'),
+    'Avec 15 mL de sirop de sucre à la place du sucre, on peut shaker directement.'),
   R('dry-martini', 'Dry Martini', 'V', 'Martini', 'olive', 'ou zeste de citron', '', '#E9EDE0', '00115', 'Apéritif',
     [['gin', 60], ['vermouth-sec', 10]],
     ['Verser le gin et le vermouth dans un verre à mélange rempli de glaçons.', 'Remuer 30 secondes.', 'Filtrer dans un verre à martini refroidi et ajouter une olive ou exprimer un zeste de citron.']),
@@ -504,7 +504,7 @@ const RECIPES = [
   R('old-fashioned', 'Old Fashioned', 'D', 'Old fashioned', 'zest-orange', 'Cerise', '', '#B5651D', '20215', 'Digestif,Réconfortant',
     [['bourbon', 45, 'ml', 's'], ['sucre-morceau', 1, 'pièce', 's'], ['angostura', 3, 'trait'], ['eau', 2, 'trait']],
     ['Déposer le sucre dans le verre, l’imbiber d’Angostura et de quelques traits d’eau.', 'Écraser et mélanger jusqu’à dissolution.', 'Remplir de glaçons, ajouter le whisky et remuer.', 'Exprimer un zeste d’orange au-dessus du verre.'],
-    'Avec 7,5 ml de sirop de sucre, on saute l’étape d’écrasement.'),
+    'Avec 7,5 mL de sirop de sucre, on saute l’étape d’écrasement.'),
   R('paradise', 'Paradise', 'S', 'Coupe', 'zest-orange', '', '', '#F3B04F', '32013', 'Fruité',
     [['gin', 30], ['liqueur-abricot', 20], ['orange', 15]],
     ['Shaker tous les ingrédients avec des glaçons.', 'Filtrer dans une coupe refroidie.']),
@@ -883,7 +883,7 @@ RECIPES.push(
     ['Mixer tous les ingrédients avec une bonne poignée de glaçons.', 'Servir aussitôt, comme une granita.']), 'Recette traditionnelle du Proche-Orient', 'https://en.wikipedia.org/wiki/Limonana'),
   NA(R('cafe-frappe', 'Café frappé', 'S', 'Highball', '', '', '', '#7A5034', '20320', 'Brunch',
     [['cafe-soluble', 2, 'c. à café'], ['sucre-blanc', 2, 'c. à café', 'o'], ['eau', 160], ['lait', 30, 'ml', 'o']],
-    ['Shaker le café soluble, le sucre et 60 ml d’eau froide jusqu’à obtenir une mousse épaisse.', 'Verser dans un verre rempli de glace.', 'Compléter avec le reste de l’eau froide, et le lait si on le souhaite.'],
+    ['Shaker le café soluble, le sucre et 60 mL d’eau froide jusqu’à obtenir une mousse épaisse.', 'Verser dans un verre rempli de glace.', 'Compléter avec le reste de l’eau froide, et le lait si on le souhaite.'],
     'Inventé en 1957 à Thessalonique, lors d’une foire où un employé de Nestlé improvisa un café au shaker.'), 'Classique grec', 'https://fr.wikipedia.org/wiki/Caf%C3%A9_frapp%C3%A9'),
   NA(R('ca-phe-sua-da', 'Cà phê sữa đá', 'D', 'Old fashioned', '', '', '', '#6A4028', '40320', 'Réconfortant,Brunch',
     [['cafe', 60], ['lait-concentre', 30]],
@@ -894,7 +894,7 @@ RECIPES.push(
   NA(R('shrub-soda', 'Shrub soda à la framboise', 'D', 'Highball', 'berry', '', '', '#D9405A', '33000', 'Rafraîchissant,Fruité',
     [['shrub-framboise', 30], ['eau-gazeuse', 150]],
     ['Verser le shrub dans un verre rempli de glace.', 'Compléter avec l’eau gazeuse et remuer.'],
-    'Shrub : 250 g de framboises écrasées et 250 g de sucre macérés deux jours, puis 250 ml de vinaigre de cidre ; filtrer et garder au frais.'), 'Recette traditionnelle américaine', 'https://en.wikipedia.org/wiki/Shrub_(drink)'),
+    'Shrub : 250 g de framboises écrasées et 250 g de sucre macérés deux jours, puis 250 mL de vinaigre de cidre ; filtrer et garder au frais.'), 'Recette traditionnelle américaine', 'https://en.wikipedia.org/wiki/Shrub_(drink)'),
   NA(R('mazagran', 'Mazagran', 'D', 'Highball', 'wheel-lemon', '', '', '#5A3828', '23310', 'Rafraîchissant',
     [['cafe', 100], ['citron', 20], ['sirop-sucre', 15, 'ml', 's']],
     ['Préparer un café et le laisser refroidir.', 'Le verser sur de la glace avec le jus de citron et le sirop, puis remuer.'],
@@ -954,7 +954,7 @@ RECIPES.push(
   BY(R('dawn-patrol', 'Dawn Patrol', 'D', 'Old fashioned', 'mint', '', '', '#E0A526', '33120', 'Rafraîchissant,Brunch',
     [['the-noir', 45], ['sirop-curcuma', 22.5], ['citron', 22.5], ['bitters-sans-alcool', 3, 'trait']],
     ['Remplir un verre de glace pilée.', 'Ajouter le thé glacé, le sirop de curcuma, le jus de citron et les bitters.', 'Remuer brièvement et décorer d’un bouquet de menthe.'],
-    'Variation autour de l’Arnold Palmer. La recette d’origine propose aussi d’ajouter 30 ml de mezcal. Sirop de curcuma : 2 parts de sucre pour 1 part d’eau, avec du curcuma en poudre.'), 'Iain Griffiths, Bar Snack (New York)', ''),
+    'Variation autour de l’Arnold Palmer. La recette d’origine propose aussi d’ajouter 30 mL de mezcal. Sirop de curcuma : 2 parts de sucre pour 1 part d’eau, avec du curcuma en poudre.'), 'Iain Griffiths, Bar Snack (New York)', ''),
   BY(R('big-juicy', 'Big Juicy', 'S', 'Highball', 'wedge-lime', '', '', '#D6405A', '43000', 'Fruité,Festif',
     [['cranberry', 75], ['ananas', 45], ['citron-vert', 30], ['sirop-sucre-riche', 7.5, 'ml', 's'], ['grenadine', 7.5], ['eau-gazeuse', 0, 'à compléter']],
     ['Shaker le cranberry, l’ananas, le citron vert, le sirop et la grenadine avec des glaçons.', 'Filtrer dans un verre rempli de glace.', 'Compléter avec l’eau gazeuse, remuer et servir avec des pailles.']), 'Jose « Juice » Miranda, WD-50 (New York, 2006)', ''),
@@ -1278,7 +1278,7 @@ RECIPES.push(
     { origin: 'Original', by: 'other', author: 'Zeste', subtitle: 'Pastis, amaretto & limoncello' }
   )
 );
-/* Quantité « de 10 à 20 ml » pour le tonic du Red Negronito. */
+/* Quantité « de 10 à 20 mL » pour le tonic du Red Negronito. */
 RECIPES.find(r => r.id === 'red-negronito').ings[3].qty2 = 20;
 
 /* Corpse Reviver No.1 : ajouté depuis l'appli (sauvegarde du 22/11/2026). */
@@ -1659,7 +1659,7 @@ const RECIPE_EDITS = {
     tags: ["Rafraîchissant", "Pétillant"],
     ings: [{"id": "rhum-ambre", "qty": 60, "unit": "ml", "sub": false, "opt": false, "alts": []}, {"id": "ginger-beer", "qty": 100, "unit": "ml", "sub": false, "opt": false, "alts": []}],
     steps: ["Remplir un verre highball de glaçons et verser la ginger beer.", "Faire flotter le rhum sur le dessus.", "Décorer d’une rondelle de citron vert."],
-    note: "Le Difford’s Guide en donne une version plus proche d’un Daiquiri, avec 20 ml de jus de citron vert, 10 ml de sirop de sucre (1:1) et 2 traits d’Angostura.",
+    note: "Le Difford’s Guide en donne une version plus proche d’un Daiquiri, avec 20 mL de jus de citron vert, 10 mL de sirop de sucre (1:1) et 2 traits d’Angostura.",
     source: "Aurait été inventé aux Bermudes après la 1ere Guerre Mondiale"
   },
   'espresso-martini': {
@@ -1682,7 +1682,7 @@ const RECIPE_EDITS = {
     steps: ["Remplir un verre de glaçons et verser le tonic bien froid.", "Laisser l’expresso refroidir quelques minutes, puis le verser doucement par-dessus pour créer deux couches.", "Exprimer un zeste de citron au-dessus du verre, puis le déposer."]
   },
   'dawn-patrol': {
-    note: "Variation autour de l’Arnold Palmer. La recette d’origine propose aussi d’ajouter 30 ml de mezcal."
+    note: "Variation autour de l’Arnold Palmer. La recette d’origine propose aussi d’ajouter 30 mL de mezcal."
   },
   'strawberry-daiquiri': {
     garn: "",

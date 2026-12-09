@@ -97,7 +97,18 @@ const SYNC = {
   },
   collections: { get: d => toMap(d.collections), set: (d, v) => { d.collections = fromMap(v); } },
   shop: { get: d => clone(d.shop || { recs: [] }), set: (d, v) => { d.shop = isPlainObj(v) && Array.isArray(v.recs) ? clone(v) : { recs: [] }; } },
-  prefs: { get: d => ({ unit: d.unit || 'ml', views: clone(d.views || {}) }), set: (d, v) => { v = v || {}; if (v.unit) d.unit = v.unit; d.views = clone(v.views || {}); } }
+  /* Préférences, avec Ma verrerie (verres et contenances) et le verre choisi sur chaque fiche. */
+  prefs: {
+    get: d => ({ unit: d.unit || 'ml', views: clone(d.views || {}), glasses: toMap(d.glasses), glassPick: clone(d.glassPick || {}) }),
+    set: (d, v) => {
+      v = v || {}; if (v.unit) d.unit = v.unit; d.views = clone(v.views || {});
+      d.glasses = fromMap(v.glasses).filter(g => g && g.type && +g.ml > 0);
+      const seen = new Set(); // un seul verre par défaut par type, même après une fusion entre deux appareils
+      d.glasses.forEach(g => { if (g.def && !seen.has(g.type)) seen.add(g.type); else g.def = false; });
+      d.glasses.forEach(g => { if (!seen.has(g.type)) { g.def = true; seen.add(g.type); } });
+      d.glassPick = isPlainObj(v.glassPick) ? clone(v.glassPick) : {};
+    }
+  }
 };
 const SYNC_KEYS = Object.keys(SYNC);
 
