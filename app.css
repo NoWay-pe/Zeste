@@ -190,6 +190,8 @@ input[type=radio]{accent-color:var(--accent)}
 .note-banner b{color:var(--amber)}
 .note-banner.install{border-color:var(--accent)}
 .note-banner.install b{color:var(--accent)}
+.note-banner.move{border-color:var(--accent);border-style:solid}
+.note-banner.move b{color:var(--accent)}
 .note-banner .row-btns{flex:none;flex-wrap:nowrap;gap:6px}
 @media (max-width:480px){.note-banner{flex-wrap:wrap}}
 .panel{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:14px;display:flex;flex-direction:column;gap:10px;min-width:0}

@@ -1,7 +1,7 @@
 /* Zeste : logique de l'application. Les données de départ sont dans data.js. */
 'use strict';
 
-const APP_VERSION = '0.53.0';
+const APP_VERSION = '0.55.0';
 const KEY = 'zeste-v1';
 const UNITS = ['ml', 'cl', ['oz', 'oz (→ ml)'], ['cup', 'cup (→ ml)'], 'g', ['', 'sans unité'], 'trait', 'goutte', 'c. de bar', 'c. à café', 'c. à soupe', 'pièce', 'feuille', 'brin', 'quartier', 'tranche', 'pincée', 'à compléter'];
 const PLURAL_UNITS = ['trait', 'goutte', 'pièce', 'feuille', 'brin', 'quartier', 'tranche', 'pincée'];
@@ -421,6 +421,19 @@ function pubSection(r, old) {
 /* ---------- appli installable et mises à jour ---------- */
 let deferredInstall = null, swReg = null;
 const BOOT_AT = Date.now();
+/* Déménagement vers zeste-cocktail.fr : les données de l'appareil (localStorage, IndexedDB) sont liées à l'adresse du site
+   et ne suivent pas. Sur l'ancienne adresse, un bandeau invite à se connecter à un compte avant d'ouvrir la nouvelle :
+   les données y sont alors retrouvées à la connexion. Après la bascule, l'ancienne adresse redirige vers la nouvelle,
+   mais l'appli déjà ouverte ou installée continue de tourner depuis son cache : le bandeau y reste visible. */
+const NEW_SITE = 'https://zeste-cocktail.fr/';
+const OLD_HOST = /\.github\.io$/i.test(location.hostname);
+function moveBanner() {
+  if (!OLD_HOST) return '';
+  const signed = typeof ACC !== 'undefined' && !!ACC.s;
+  return signed
+    ? `<div class="note-banner move"><p><b>Zeste déménage sur zeste-cocktail.fr.</b> Les données de cet appareil sont enregistrées dans le compte : elles seront retrouvées en se connectant au même compte sur la nouvelle adresse${isStandalone() ? ", puis en y installant l'appli" : ''}.</p><div class="row-btns"><a class="btn small primary" href="${NEW_SITE}" target="_blank" rel="noopener">Ouvrir</a></div></div>`
+    : `<div class="note-banner move"><p><b>Zeste déménage sur zeste-cocktail.fr.</b> Les données de cet appareil (bar, listes, notes, créations) ne suivront pas d'elles-mêmes : se connecter ici à un compte Zeste (ou en créer un) les enregistre, et elles seront retrouvées sur la nouvelle adresse.</p><div class="row-btns"><button class="btn small primary" data-act="move-login">Se connecter</button></div></div>`;
+}
 const isStandalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
 const isSamsung = () => /SamsungBrowser/i.test(navigator.userAgent);
 const isIOS = () => /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
@@ -741,6 +754,7 @@ function renderCatalogue(m) {
   const nf = filterCount();
   m.innerHTML = `
   ${S.example ? `<div class="note-banner"><p><b>Données d'exemple.</b> Le bar, les notes et les listes sont pré-remplis pour la découverte. Tout reste modifiable.</p><button class="btn small" data-act="dismiss-example">Compris</button></div>` : ''}
+  ${moveBanner()}
   ${deferredInstall && !S.installDismissed && !isStandalone() && !isSamsung() ? `<div class="note-banner install"><p><b>Installer Zeste</b> pour l'ouvrir comme une appli, même hors ligne.</p><div class="row-btns"><button class="btn small ghost" data-act="install-later">Plus tard</button><button class="btn small primary" data-act="install">Installer</button></div></div>` : ''}
   <h1 class="view">Catalogue</h1>
   <div class="cat-layout">
@@ -930,6 +944,7 @@ function renderHome(m) {
   m.innerHTML = `
   ${late ? `<div class="late" role="note"><div><b>Il est <span class="now-h">${esc(hour)}</span>.</b> Un verre d’eau entre deux cocktails, et pas de volant ce soir. Besoin d’en parler ? Alcool Info Service répond au <b>0 980 980 930</b> de 8 h à 23 h, tous les jours (appel anonyme et non surtaxé). En dehors de ces horaires, leur site propose questions-réponses et forums : <a href="https://www.alcool-info-service.fr" target="_blank" rel="noopener">alcool-info-service.fr</a>, rubrique « En parler ».</div><button class="btn small" data-act="late-ok">Compris</button></div>` : ''}
   ${S.example ? `<div class="note-banner"><p><b>Données d'exemple.</b> Le bar, les notes et les listes sont pré-remplis pour la découverte. Tout reste modifiable.</p><button class="btn small" data-act="dismiss-example">Compris</button></div>` : ''}
+  ${moveBanner()}
   ${deferredInstall && !S.installDismissed && !isStandalone() && !isSamsung() ? `<div class="note-banner install"><p><b>Installer Zeste</b> pour l'ouvrir comme une appli, même hors ligne.</p><div class="row-btns"><button class="btn small ghost" data-act="install-later">Plus tard</button><button class="btn small primary" data-act="install">Installer</button></div></div>` : ''}
   ${feat ? `<section class="moment" style="--c:${okColor(feat.color)}">
     <button class="moment-v" data-act="open" data-id="${esc(feat.id)}" aria-label="${esc(feat.name)}">${visual(feat)}</button>
@@ -2512,6 +2527,7 @@ document.addEventListener('click', async e => {
     }
     case 'imp-pick': $('#imp-file').click(); break;
     case 'install': { if (!deferredInstall) break; const ev = deferredInstall; deferredInstall = null; ev.prompt(); try { await ev.userChoice; } catch (err) { } render(); break; }
+    case 'move-login': navView('data'); break;
     case 'install-later': S.installDismissed = true; save(); render(); break;
     case 'apply-update': if (swReg && swReg.waiting) swReg.waiting.postMessage({ type: 'SKIP_WAITING' }); else location.reload(); break;
     case 'import': {
