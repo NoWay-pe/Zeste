@@ -2,7 +2,7 @@
    Les étapes sont rédigées pour Zeste. */
 'use strict';
 
-const DATA_VERSION = 32;
+const DATA_VERSION = 33;
 
 /* Familles du bar, dans l'ordre d'affichage. Les sous-familles s'affichent en volets dépliables. */
 const FAMILIES = [
@@ -402,6 +402,7 @@ const INGREDIENTS = [
   ['confiture-framboise', 'Confiture de framboise', 'Confiture', 'Épicerie', '', 0],
   ['gelee-groseille', 'Gelée de groseille', 'Confiture', 'Épicerie', '', 0],
   ['sucre-vanille', 'Sucre vanillé', 'Sucre', 'Épicerie', '', 0],
+  ['speculoos', 'Speculoos', 'Speculoos', 'Épicerie', '', 0],
 ];
 
 /* Garnitures dessinées. Les fruits se déclinent en rondelle, quartier ou zeste. */
