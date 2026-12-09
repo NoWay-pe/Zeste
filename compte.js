@@ -199,11 +199,12 @@ async function accResetPassword(code, password) {
 function accAfterBoot() {
   if (ACC.linkMsg) toast(ACC.linkMsg);
   if (ACC.s && ACC.mode === 'newpass' && UI.view !== 'data') navView('data');
-  if (ACC.s) accSync();
+  if (ACC.s) { adminCheck(); accSync(); }
 }
 async function accLoggedIn(s) {
   await accSetSession(s); ACC.codeSent = false; ACC.err = '';
   try { await idbSet('accountPending', null); } catch (e) { }
+  await adminCheck();
   await accSync();
 }
 /* Lien de l'e-mail ouvert sur cet appareil : la session arrive dans l'adresse (#access_token=…). */
@@ -231,7 +232,7 @@ async function accToken() {
     if (!navigator.onLine || /fetch|network/i.test(e.message)) throw e;
     await accSetSession(null); throw new Error('session expirée, se reconnecter');
   }
-  await accSetSession({ ...accSession(j, s.email), uid: s.uid });
+  await accSetSession({ ...accSession(j, s.email), uid: s.uid, admin: s.admin });
   return ACC.s.access_token;
 }
 async function accFetch(path, o) {
@@ -241,7 +242,7 @@ async function accFetch(path, o) {
   return res;
 }
 async function accLogout() {
-  const s = ACC.s; clearTimeout(ACC.timer); ACC.mode = 'login';
+  const s = ACC.s; clearTimeout(ACC.timer); ACC.mode = 'login'; ADMIN.ok = false;
   await accSetSession(null);
   if (s) authPost('logout', {}, s.access_token).catch(() => { });
 }
@@ -337,7 +338,7 @@ function accPanel() {
   if (ACC.s) {
     const st = ACC.busy ? 'Synchronisation…' : ACC.err ? `Dernière synchronisation : ${accAgo(ACC.meta && ACC.meta.lastAt)} (${esc(ACC.err)})` : `Synchronisé ${accAgo(ACC.meta && ACC.meta.lastAt)}`;
     return `${head}
-      <p>Connecté : <b>${esc(ACC.s.email)}</b></p>
+      <p>Connecté : <b>${esc(ACC.s.email)}</b>${ADMIN.ok ? ' · <b>admin</b>' : ''}</p>
       <p class="hint">Le bar, les listes, les notes, les créations et les courses sont enregistrés dans le compte et sur cet appareil : ils se retrouvent sur chaque appareil connecté au compte, et l'appli marche toujours hors ligne.</p>
       <p class="hint${ACC.err ? ' warn' : ''}" id="acc-st">${st}</p>
       <div class="row-btns"><button type="button" class="btn small" data-act="acc-sync"${ACC.busy ? ' disabled' : ''}>Synchroniser</button><button type="button" class="btn small" data-act="acc-logout">${UI.confirm === 'acc-logout' ? 'Confirmer la déconnexion' : 'Se déconnecter'}</button></div>
