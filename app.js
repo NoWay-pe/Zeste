@@ -2677,7 +2677,6 @@ new MutationObserver(enhanceSelects).observe(document.body, { childList: true, s
   await loadCachedCatalog(); await adminLoad(); await accLoad();
   S = await load(); render(); restoreAfterReload(navAtStart); enhanceSelects(); replaceNav(); syncTopbarH(); openLinked();
   refreshCatalog();
-  if (ACC.linkMsg) toast(ACC.linkMsg);
-  if (ACC.s) accSync();
+  accAfterBoot();
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => { });
 })();

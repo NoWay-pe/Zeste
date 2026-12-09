@@ -13,6 +13,7 @@ Zeste est une application web installable (PWA). Elle fonctionne hors ligne et g
 | `app.js` | Logique de l'application |
 | `compte.js` | Compte utilisateur et synchronisation des données perso |
 | `supabase/comptes.sql` | Tables, règles RLS et stockage des comptes (à lancer dans le SQL Editor de Supabase) |
+| `supabase/modeles-emails.md` | Modèles des e-mails de confirmation et de mot de passe oublié |
 | `data.js` | Données de départ : ingrédients, recettes, collections |
 | `infos.js` | Fiches des ingrédients (origine, conservation, rôle en cocktail) ; recettes maison de départ dans `data.js` (`PREPS`) |
 | `manifest.webmanifest` | Nom, icônes et couleurs de l'appli installée |
@@ -51,8 +52,9 @@ Les appareils qui ont déjà l'appli affichent alors « Une nouvelle version de 
   (`photos-zeste`), conservé d'une version à l'autre.
 - Stockage : IndexedDB, sur l'appareil.
 - Comptes (`compte.js`, Données › Compte) : facultatifs. Connexion par e-mail et mot de passe (Supabase Auth), comme le mode admin.
-  Prévu en option (`ACC_EMAIL_CODE` dans `compte.js`) : connexion sans mot de passe par un code à usage unique envoyé par e-mail,
-  à activer une fois un serveur d'e-mails branché (le code plutôt qu'un lien seul, car sur iPhone l'appli installée ne partage pas ses données avec Safari).
+  L'adresse est confirmée à l'inscription, et un mot de passe oublié se change avec un code reçu par e-mail : dans les deux cas l'e-mail
+  contient un code à saisir dans l'appli et un lien. Le code compte, car sur iPhone l'appli installée ne partage pas ses données avec Safari, où s'ouvre le lien.
+  Prévu en option (`ACC_EMAIL_CODE` dans `compte.js`) : connexion sans mot de passe, par un code reçu par e-mail.
   Les données perso sont synchronisées dans la table `user_data`, une ligne par compte et par section : `bar`, `ings` (ingrédients créés),
   `lists`, `ratings`, `notes`, `recipes` (créations et recettes du catalogue modifiées), `preps`, `collections`, `shop`, `prefs` (unité, recettes vues).
   Chaque compte ne lit et n'écrit que ses lignes (RLS). Fusion section par section, à trois voies : la dernière version reçue du compte,
@@ -61,10 +63,14 @@ Les appareils qui ont déjà l'appli affichent alors « Une nouvelle version de 
   sauf si l'appareil n'a que les données d'exemple intactes : il prend alors celles du compte.
   Les photos des créations partent dans l'espace de stockage `user-photos` (dossier du compte, nom aléatoire, lecture par l'adresse publique).
   La table `profiles` (réglages de confidentialité) prépare la future « Zeste party » : rien n'est partagé pour l'instant.
-- Mise en route des comptes dans Supabase (une fois) : lancer `supabase/comptes.sql` ; Authentication › Sign In / Providers : autoriser les inscriptions
-  et, tant qu'aucun serveur d'e-mails n'est branché, désactiver « Confirm email » (l'envoi par défaut ne va qu'aux membres de l'équipe Supabase).
-  Plus tard, pour le mot de passe oublié et le code par e-mail : brancher un serveur d'e-mails (Authentication › Emails › SMTP, par exemple Resend ou Brevo),
-  ajouter `{{ .Token }}` dans les modèles « Magic link » et « Confirm signup », mettre l'adresse de l'appli dans Authentication › URL Configuration, et passer `ACC_EMAIL_CODE` à `true`.
+- Mise en route des comptes dans Supabase (une fois) :
+  1. SQL Editor : lancer `supabase/comptes.sql`.
+  2. Authentication › Emails › SMTP Settings : brancher Brevo (hôte `smtp-relay.brevo.com`, port 587, identifiant et clé SMTP du compte Brevo,
+     expéditeur dont l'adresse ou le domaine est validé dans Brevo). L'envoi par défaut de Supabase ne va qu'aux membres de l'équipe.
+  3. Authentication › Emails › Templates : modèles « Confirm signup » et « Reset password » de `supabase/modeles-emails.md` (avec le code `{{ .Token }}`).
+  4. Authentication › Sign In / Providers › Email : autoriser les inscriptions, garder « Confirm email » activé.
+  5. Authentication › URL Configuration : l'adresse de l'appli en Site URL et dans les Redirect URLs.
+  6. Authentication › Rate Limits : ajuster le nombre d'e-mails par heure si besoin.
 - Sauvegarde et restauration : onglet **Données**, avec un fichier `.json` qui inclut les photos.
 
 ## Photos

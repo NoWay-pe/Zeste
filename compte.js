@@ -1,7 +1,8 @@
 /* Zeste : compte utilisateur et synchronisation des données perso.
    Chargé avant app.js : ce fichier ne définit que des fonctions, appelées par app.js (SB, S, save, upgrade… y sont définis).
 
-   Compte : Supabase Auth, avec e-mail et mot de passe (comme le mode admin). En option (ACC_EMAIL_CODE), connexion sans mot de passe
+   Compte : Supabase Auth, avec e-mail et mot de passe (comme le mode admin). L'adresse est confirmée à l'inscription (e-mail avec lien et code),
+   et un mot de passe oublié se change avec un code reçu par e-mail, saisi dans l'appli (ou le lien du même e-mail). En option (ACC_EMAIL_CODE), connexion sans mot de passe
    par un code à usage unique envoyé par e-mail (le même e-mail contient un lien, qui marche aussi s'il est ouvert sur l'appareil).
    Le code plutôt que le lien seul : sur iPhone, l'appli installée et Safari ne partagent pas leurs données, un lien ouvert depuis l'e-mail arriverait dans Safari.
    La session reste sur l'appareil (IndexedDB, clé 'account').
@@ -17,7 +18,7 @@
 /* Connexion par code reçu par e-mail : demande un serveur d'e-mails branché dans Supabase (Authentication › Emails › SMTP),
    l'envoi par défaut de Supabase ne va qu'aux membres de l'équipe. Tant qu'il est à false, seule la connexion par mot de passe est proposée. */
 const ACC_EMAIL_CODE = false;
-const ACC = { s: null, meta: null, busy: null, again: false, timer: null, err: '', email: '', codeSent: false, checkedAt: 0 };
+const ACC = { mode: 'login', s: null, meta: null, busy: null, again: false, timer: null, err: '', email: '', codeSent: false, checkedAt: 0 };
 const SB_USER_PHOTO = () => SB.url + '/storage/v1/object/public/user-photos/';
 
 /* ---------- comparaison et fusion ---------- */
@@ -147,18 +148,48 @@ async function accSendCode(email) {
 async function accPassword(email, password, create) {
   let j;
   try { j = await authPost(create ? `signup?redirect_to=${encodeURIComponent(accRedirect())}` : 'token?grant_type=password', { email, password }); }
-  catch (e) { throw new Error(authMsg(e.message)); }
+  catch (e) { if (/email not confirmed/i.test(e.message)) { ACC.email = email; ACC.mode = 'confirm'; } throw new Error(authMsg(e.message)); }
   ACC.email = email;
-  // Confirmation de l'adresse activée dans Supabase : pas de session tant que le lien de l'e-mail n'a pas été ouvert.
-  if (!j.access_token) return false;
+  // Confirmation de l'adresse activée dans Supabase : pas de session tant que l'adresse n'est pas confirmée (lien ou code de l'e-mail).
+  if (!j.access_token) { ACC.mode = 'confirm'; return false; }
   await accLoggedIn(accSession(j, email));
   return true;
 }
-async function accVerify(code) {
+async function accVerify(code, type) {
   let j;
-  try { j = await authPost('verify', { type: 'email', email: ACC.email, token: code }); }
+  try { j = await authPost('verify', { type: type || 'email', email: ACC.email, token: code }); }
   catch (e) { throw new Error(authMsg(e.message)); }
   await accLoggedIn(accSession(j, ACC.email));
+}
+/* Renvoi de l'e-mail de confirmation d'inscription. */
+async function accResendConfirm() {
+  try { await authPost(`resend?redirect_to=${encodeURIComponent(accRedirect())}`, { type: 'signup', email: ACC.email }); }
+  catch (e) { throw new Error(authMsg(e.message)); }
+}
+/* Mot de passe oublié : e-mail avec un code (et un lien). Le code, saisi dans l'appli avec le nouveau mot de passe, ouvre une session. */
+async function accForgot(email) {
+  try { await authPost(`recover?redirect_to=${encodeURIComponent(accRedirect())}`, { email }); }
+  catch (e) { throw new Error(authMsg(e.message)); }
+  ACC.email = email; ACC.mode = 'reset';
+}
+async function accSetPassword(password) {
+  const res = await fetch(`${SB.url}/auth/v1/user`, { method: 'PUT', headers: { apikey: SB.key, 'Content-Type': 'application/json', Authorization: 'Bearer ' + await accToken() }, body: JSON.stringify({ password }) });
+  if (!res.ok) { const j = await res.json().catch(() => ({})); throw new Error(authMsg(j.msg || j.error_description || j.message || String(res.status))); }
+}
+async function accResetPassword(code, password) {
+  let j;
+  try { j = await authPost('verify', { type: 'recovery', email: ACC.email, token: code }); }
+  catch (e) { throw new Error(authMsg(e.message)); }
+  await accSetSession(accSession(j, ACC.email));
+  await accSetPassword(password);
+  ACC.mode = 'login';
+  await accLoggedIn(ACC.s);
+}
+/* Après le démarrage (appelé par app.js) : message du lien de l'e-mail, écran Données si un nouveau mot de passe est attendu, synchro. */
+function accAfterBoot() {
+  if (ACC.linkMsg) toast(ACC.linkMsg);
+  if (ACC.s && ACC.mode === 'newpass' && UI.view !== 'data') navView('data');
+  if (ACC.s) accSync();
 }
 async function accLoggedIn(s) {
   await accSetSession(s); ACC.codeSent = false; ACC.err = '';
@@ -170,14 +201,16 @@ async function accFromLink() {
   const h = new URLSearchParams(location.hash.slice(1));
   if (!h.get('access_token') && !h.get('error_description')) return;
   history.replaceState(history.state, '', location.pathname + location.search);
-  if (h.get('error_description')) { ACC.linkMsg = authMsg(h.get('error_description')); return; }
+  if (h.get('error_description')) { ACC.linkMsg = /expired|invalid/i.test(h.get('error_description')) ? 'Ce lien ne marche plus (déjà utilisé ou expiré).' : authMsg(h.get('error_description')); return; }
   try {
     const res = await fetch(`${SB.url}/auth/v1/user`, { headers: { apikey: SB.key, Authorization: 'Bearer ' + h.get('access_token') } });
     const user = await res.json(); if (!res.ok || !user.id) throw new Error('lien invalide');
     await accSetSession(accSession({ access_token: h.get('access_token'), refresh_token: h.get('refresh_token'), expires_at: +h.get('expires_at') || 0, expires_in: h.get('expires_in'), user }, user.email));
     ACC.codeSent = false; try { await idbSet('accountPending', null); } catch (e) { }
-    ACC.linkMsg = 'Connecté : ' + user.email;
-  } catch (e) { ACC.linkMsg = 'Connexion impossible avec ce lien : demander un nouveau code.'; }
+    // Lien « mot de passe oublié » : connecté, il reste à choisir le nouveau mot de passe.
+    if (h.get('type') === 'recovery') { ACC.mode = 'newpass'; ACC.linkMsg = 'Choisir un nouveau mot de passe'; }
+    else ACC.linkMsg = h.get('type') === 'signup' ? 'Adresse confirmée, connecté : ' + user.email : 'Connecté : ' + user.email;
+  } catch (e) { ACC.linkMsg = 'Ce lien ne marche plus (déjà utilisé ou expiré).'; }
 }
 async function accToken() {
   const s = ACC.s; if (!s) throw new Error('non connecté');
@@ -198,7 +231,7 @@ async function accFetch(path, o) {
   return res;
 }
 async function accLogout() {
-  const s = ACC.s; clearTimeout(ACC.timer);
+  const s = ACC.s; clearTimeout(ACC.timer); ACC.mode = 'login';
   await accSetSession(null);
   if (s) authPost('logout', {}, s.access_token).catch(() => { });
 }
@@ -284,9 +317,16 @@ function accAgo(t) {
   return m < 1 ? "à l'instant" : m < 60 ? `il y a ${m} min` : new Date(t).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' });
 }
 function accPanel() {
+  const head = `<section class="panel" id="acc-panel"><h2>Compte</h2>`, err = '<p class="err" id="acc-err" hidden></p>';
+  const email = (ac) => `<label class="field" for="acc-email"><span>E-mail</span><input type="email" id="acc-email" autocomplete="${ac || 'username'}" value="${esc(ACC.email)}"></label>`;
+  const newPass = `<label class="field" for="acc-newpass"><span>Nouveau mot de passe</span><input type="password" id="acc-newpass" autocomplete="new-password" minlength="6"></label>`;
+  const codeField = (lbl) => `<label class="field" for="acc-code"><span>${lbl}</span><input type="text" id="acc-code" inputmode="numeric" autocomplete="one-time-code" maxlength="10"></label>`;
+  if (ACC.s && ACC.mode === 'newpass') return `${head}
+    <p>Connecté : <b>${esc(ACC.s.email)}</b>. Choisis ton nouveau mot de passe.</p>${newPass}${err}
+    <div class="row-btns"><button type="button" class="btn small primary" data-act="acc-newpass">Enregistrer</button><button type="button" class="btn small" data-act="acc-back">Plus tard</button></div></section>`;
   if (ACC.s) {
     const st = ACC.busy ? 'Synchronisation…' : ACC.err ? `Dernière synchronisation : ${accAgo(ACC.meta && ACC.meta.lastAt)} (${esc(ACC.err)})` : `Synchronisé ${accAgo(ACC.meta && ACC.meta.lastAt)}`;
-    return `<section class="panel" id="acc-panel"><h2>Compte</h2>
+    return `${head}
       <p>Connecté : <b>${esc(ACC.s.email)}</b></p>
       <p class="hint">Le bar, les listes, les notes, les créations et les courses sont enregistrés dans le compte et sur cet appareil : ils se retrouvent sur chaque appareil connecté au compte, et l'appli marche toujours hors ligne.</p>
       <p class="hint${ACC.err ? ' warn' : ''}" id="acc-st">${st}</p>
@@ -294,20 +334,33 @@ function accPanel() {
       ${UI.confirm === 'acc-logout' ? '<p class="hint">Les données restent sur cet appareil, mais ne sont plus synchronisées.</p>' : ''}
     </section>`;
   }
-  if (ACC.codeSent) return `<section class="panel" id="acc-panel"><h2>Compte</h2>
+  if (ACC.mode === 'confirm') return `${head}
+    <p>Pour finir l'inscription, confirme ton adresse : un e-mail a été envoyé à <b>${esc(ACC.email)}</b>.</p>
+    <p class="hint">Ouvre son lien, ou saisis ici le code qu'il contient. Pas d'e-mail ? Regarder dans les indésirables.</p>
+    ${codeField('Code de confirmation')}${err}
+    <div class="row-btns"><button type="button" class="btn small primary" data-act="acc-confirm">Valider</button><button type="button" class="btn small" data-act="acc-resend-confirm">Renvoyer l'e-mail</button><button type="button" class="btn small" data-act="acc-back">J'ai confirmé : me connecter</button></div></section>`;
+  if (ACC.mode === 'forgot') return `${head}
+    <p>Indique ton adresse : un e-mail avec un code arrive pour choisir un nouveau mot de passe.</p>${email('email')}${err}
+    <div class="row-btns"><button type="button" class="btn small primary" data-act="acc-forgot-send">Recevoir un code</button><button type="button" class="btn small" data-act="acc-back">Annuler</button></div></section>`;
+  if (ACC.mode === 'reset') return `${head}
     <p>Un code a été envoyé à <b>${esc(ACC.email)}</b>.</p>
-    <label class="field" for="acc-code"><span>Code reçu par e-mail</span><input type="text" id="acc-code" inputmode="numeric" autocomplete="one-time-code" maxlength="10" pattern="[0-9]*"></label>
-    <p class="err" id="acc-err" hidden></p>
+    ${codeField('Code reçu par e-mail')}${newPass}${err}
+    <div class="row-btns"><button type="button" class="btn small primary" data-act="acc-reset">Changer le mot de passe</button><button type="button" class="btn small" data-act="acc-forgot">Renvoyer</button><button type="button" class="btn small" data-act="acc-back">Annuler</button></div>
+    <p class="hint">Le lien du même e-mail marche aussi. Pas d'e-mail ? Regarder dans les indésirables.</p></section>`;
+  if (ACC.codeSent) return `${head}
+    <p>Un code a été envoyé à <b>${esc(ACC.email)}</b>.</p>
+    ${codeField('Code reçu par e-mail')}${err}
     <div class="row-btns"><button type="button" class="btn small primary" data-act="acc-verify">Valider</button><button type="button" class="btn small" data-act="acc-resend">Renvoyer</button><button type="button" class="btn small" data-act="acc-change">Changer d'adresse</button></div>
     <p class="hint">Le lien du même e-mail marche aussi, s'il est ouvert sur cet appareil. Pas d'e-mail ? Regarder dans les indésirables.</p>
   </section>`;
-  return `<section class="panel" id="acc-panel"><h2>Compte</h2>
+  return `${head}
     <p>Avec un compte, ton bar, tes listes, tes notes et tes créations te suivent sur tous tes appareils. Sans compte, tout reste sur cet appareil.</p>
-    <label class="field" for="acc-email"><span>E-mail</span><input type="email" id="acc-email" autocomplete="username" value="${esc(ACC.email)}"></label>
+    ${email()}
     <label class="field" for="acc-pass"><span>Mot de passe</span><input type="password" id="acc-pass" autocomplete="current-password" minlength="6"></label>
-    <p class="err" id="acc-err" hidden></p>
+    ${err}
     <div class="row-btns"><button type="button" class="btn small primary" data-act="acc-login">Se connecter</button><button type="button" class="btn small" data-act="acc-signup">Créer un compte</button>${ACC_EMAIL_CODE ? '<button type="button" class="btn small" data-act="acc-send">Recevoir un code par e-mail</button>' : ''}</div>
     <p class="hint">Les données déjà sur cet appareil sont ajoutées au compte.</p>
+    <div class="row-btns"><button type="button" class="btn link" data-act="acc-forgot">Mot de passe oublié ?</button></div>
   </section>`;
 }
 function accRefreshPanel() {
@@ -326,10 +379,53 @@ async function accAction(a, b) {
       try {
         const ok = await accPassword(em, pw, a === 'acc-signup');
         if (ok) { toast(a === 'acc-signup' ? 'Compte créé' : 'Connecté'); if (UI.view === 'data' && !sheetState) render(); }
-        else { b.disabled = false; accErr('Compte créé : ouvrir le lien de confirmation reçu par e-mail, puis se connecter.'); }
-      } catch (e) { b.disabled = false; accErr(e.message); }
+        else accRefreshPanel();
+      } catch (e) { b.disabled = false; if (ACC.mode === 'confirm') accRefreshPanel(); accErr(e.message); }
       return true;
     }
+    case 'acc-back': ACC.mode = 'login'; accRefreshPanel(); return true;
+    case 'acc-forgot': {
+      const f = document.getElementById('acc-email'), em = ((f && f.value) || ACC.email || '').trim();
+      if (a === 'acc-forgot' && ACC.mode === 'reset' && em) { b.disabled = true; try { await accForgot(em); toast('Code renvoyé'); } catch (e) { accErr(e.message); } b.disabled = false; return true; }
+      ACC.email = em; ACC.mode = 'forgot'; accRefreshPanel(); const n = document.getElementById('acc-email'); if (n) n.focus(); return true;
+    }
+    case 'acc-forgot-send': {
+      const em = ((document.getElementById('acc-email') || {}).value || '').trim();
+      if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(em)) { accErr('Indiquer une adresse e-mail valide.'); return true; }
+      b.disabled = true;
+      try { await accForgot(em); toast('E-mail envoyé à ' + em); accRefreshPanel(); const c = document.getElementById('acc-code'); if (c) c.focus(); }
+      catch (e) { b.disabled = false; accErr(e.message); }
+      return true;
+    }
+    case 'acc-reset': {
+      const code = ((document.getElementById('acc-code') || {}).value || '').replace(/\D/g, ''), pw = (document.getElementById('acc-newpass') || {}).value || '';
+      if (code.length < 6) { accErr('Le code a au moins 6 chiffres.'); return true; }
+      if (pw.length < 6) { accErr('Le mot de passe a au moins 6 caractères.'); return true; }
+      b.disabled = true;
+      try { await accResetPassword(code, pw); toast('Mot de passe changé, connecté'); if (UI.view === 'data' && !sheetState) render(); }
+      catch (e) { b.disabled = false; accErr(e.message); if (ACC.s && ACC.mode === 'reset') { ACC.mode = 'newpass'; accRefreshPanel(); accErr(e.message); } }
+      return true;
+    }
+    case 'acc-newpass': {
+      const pw = (document.getElementById('acc-newpass') || {}).value || '';
+      if (pw.length < 6) { accErr('Le mot de passe a au moins 6 caractères.'); return true; }
+      b.disabled = true;
+      try { await accSetPassword(pw); ACC.mode = 'login'; toast('Mot de passe changé'); accRefreshPanel(); }
+      catch (e) { b.disabled = false; accErr(e.message); }
+      return true;
+    }
+    case 'acc-confirm': {
+      const code = ((document.getElementById('acc-code') || {}).value || '').replace(/\D/g, '');
+      if (code.length < 6) { accErr('Le code a au moins 6 chiffres.'); return true; }
+      b.disabled = true;
+      try { ACC.mode = 'login'; await accVerify(code, 'signup'); toast('Adresse confirmée, connecté'); if (UI.view === 'data' && !sheetState) render(); }
+      catch (e) { ACC.mode = 'confirm'; b.disabled = false; accErr(e.message); }
+      return true;
+    }
+    case 'acc-resend-confirm':
+      b.disabled = true;
+      try { await accResendConfirm(); toast('E-mail renvoyé à ' + ACC.email); } catch (e) { accErr(e.message); }
+      b.disabled = false; return true;
     case 'acc-send': case 'acc-resend': {
       const em = a === 'acc-send' ? (document.getElementById('acc-email') || {}).value || '' : ACC.email;
       if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(em.trim())) { accErr('Indiquer une adresse e-mail valide.'); return true; }
@@ -356,6 +452,7 @@ async function accAction(a, b) {
 }
 // Entrée dans les champs du panneau Compte : même effet que le bouton.
 document.addEventListener('keydown', e => {
-  if (e.key !== 'Enter' || !e.target || !['acc-email', 'acc-pass', 'acc-code'].includes(e.target.id)) return;
-  e.preventDefault(); const b = document.querySelector(e.target.id === 'acc-code' ? '[data-act="acc-verify"]' : '[data-act="acc-login"]'); if (b) b.click();
+  if (e.key !== 'Enter' || !e.target || !['acc-email', 'acc-pass', 'acc-code', 'acc-newpass'].includes(e.target.id)) return;
+  // Le bouton principal du panneau (Se connecter, Valider, Changer le mot de passe…).
+  const b = document.querySelector('#acc-panel .btn.primary'); if (b) { e.preventDefault(); b.click(); }
 });
