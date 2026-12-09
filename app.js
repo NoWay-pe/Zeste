@@ -1,7 +1,7 @@
 /* Zeste : logique de l'application. Les données de départ sont dans data.js. */
 'use strict';
 
-const APP_VERSION = '0.57.1';
+const APP_VERSION = '0.58.0';
 const KEY = 'zeste-v1';
 const UNITS = [['ml', 'mL'], ['cl', 'cL'], ['oz', 'oz (→ mL)'], ['cup', 'cup (→ mL)'], 'g', ['', 'sans unité'], 'trait', 'goutte', 'c. de bar', 'c. à café', 'c. à soupe', 'pièce', 'feuille', 'brin', 'quartier', 'tranche', 'pincée', 'à compléter'];
 const UNIT_LBL = { ml: 'mL', cl: 'cL', oz: 'oz' }; // unités affichées (SI : litre en L majuscule)
@@ -522,7 +522,10 @@ const GLASS = {
   'Mug cuivre': { o: 'M13 22L15.5 72H44.5L47 22', l: 'M13.5 32L15.6 70.5H44.4L46.5 32Z', handle: 'M46.6 30Q58 31 57 45Q56 57 45 57', rim: [13, 22, 47], lt: 32 },
   'Timbale': { o: 'M14 20L16 72H44L46 20', l: 'M14.3 27L16.1 70.5H43.9L45.7 27Z', ice: [20, 30, 20, 9], thick: [16, 72, 44, 72], rim: [14, 20, 46], lt: 27 },
   'Irish coffee': { o: 'M16 10L18 46Q19 50 23 50H37Q41 50 42 46L44 10', l: 'M16.4 16L18.3 45.5Q19.2 48.6 23 48.6H37Q40.8 48.6 41.7 45.5L43.6 16Z', stem: [30, 50, 30, 69], base: [21, 70, 39, 70], handle: 'M43.5 16Q53 17 52 28Q51 38 42.3 38', rim: [16, 10, 44], lt: 16 },
-  'Tasse': { o: 'M11 38L13 66Q14 72 20 72H40Q46 72 47 66L49 38', l: 'M11.4 44L13.2 65.5Q14.2 70.6 20 70.6H40Q45.8 70.6 46.8 65.5L48.6 44Z', handle: 'M48.6 44Q58 45 57 54Q56 63 46.8 62', rim: [11, 38, 49], lt: 44 }
+  'Tasse': { o: 'M11 38L13 66Q14 72 20 72H40Q46 72 47 66L49 38', l: 'M11.4 44L13.2 65.5Q14.2 70.6 20 70.6H40Q45.8 70.6 46.8 65.5L48.6 44Z', handle: 'M48.6 44Q58 45 57 54Q56 63 46.8 62', rim: [11, 38, 49], lt: 44 },
+  'Shooter': { o: 'M20 38L22 72H38L40 38', l: 'M20.6 46L22.2 70.5H37.8L39.4 46Z', thick: [22, 72, 38, 72], rim: [20, 38, 40], lt: 46 },
+  /* Pas un verre de recette : la carafe (ou le pichet) de Ma verrerie, pour les recettes données au volume. */
+  'Carafe ou pichet': { o: 'M24 6V18Q11 28 11 50Q11 72 30 72Q49 72 49 50Q49 28 36 18V6', l: 'M14.6 34Q12.4 41 12.4 50Q12.4 70.6 30 70.6Q47.6 70.6 47.6 50Q47.6 41 45.4 34Z', rim: [24, 6, 36], lt: 34 }
 };
 const FRUIT = Object.fromEntries(GARNISH_FRUITS.map(([k, l, c]) => [k, c]));
 /* Agrume déshydraté (garniture « …-dry », ex. wheel-orange-dry) : couleur plus sombre et ambrée, chair moins translucide. */
@@ -745,7 +748,14 @@ function fmtQty(row, k) {
     const [na, ua] = sp(a), [nb, ub] = sp(b), base = u => u.replace(/(es|s)$/, '');
     return base(ua) === base(ub) ? `${na} à ${nb} ${ub}`.trim() : `${a} à ${b}`;
   }
-  const q = (+row.qty || 0) * (k || 1);
+  let q = (+row.qty || 0) * (k || 1);
+  /* Volume réglé librement (carafe, pichet) : arrondi à ce qui se mesure, pas de « 438,75 mL ». */
+  if (k && k !== Math.round(k) && q) {
+    const ml = row.unit === 'cl' ? q * 10 : q, st = (v, s) => Math.max(s, Math.round(v / s) * s);
+    if (row.unit === 'ml' || row.unit === 'cl') { const m = st(ml, ml < 15 ? 2.5 : ml < 100 ? 5 : ml < 1000 ? 10 : 50); q = row.unit === 'cl' ? m / 10 : m; }
+    else if (row.unit === 'g') q = st(q, q < 20 ? 1 : q < 200 ? 5 : 10);
+    else if (row.unit !== 'à compléter') q = st(q, .5);
+  }
   if (row.unit === 'à compléter') return 'Compléter';
   if (row.unit === 'ml' || row.unit === 'cl') {
     const ml = row.unit === 'cl' ? q * 10 : q;
@@ -1618,7 +1628,9 @@ function servCfg(r) {
   const step = b <= 1000 ? 250 : b <= 5000 ? 500 : 1000;
   return { vol: true, base: b, step, min: step, max: 50000, fmt: fmtVol, presets: [...new Set([b / 2, b, b * 2, b * 5].map(v => Math.round(v / 10) * 10))].filter(v => v >= step) };
 }
-const servAmt = r => { const a = UI.serv[r.id]; return a > 0 ? a : servCfg(r).base; };
+const servAmt = r => { const a = UI.serv[r.id]; if (a > 0) return a;
+  if (r.glass && batchBase(r)) { const f = fitOf(r); if (f.state === 'von') return clampServ(servCfg(r), f.vol); } // recette au volume : celui de la carafe
+  return servCfg(r).base; };
 const servK = r => servAmt(r) / servCfg(r).base;
 const clampServ = (c, v) => Math.max(c.min, Math.min(c.max, v));
 const stepperHTML = (act, r, amt, label) => { const c = servCfg(r); return `<span class="stepper" role="group" aria-label="${esc(label)}"><button data-act="${act}" data-id="${esc(r.id)}" data-v="-1" aria-label="${c.vol ? 'Moins' : 'Un verre de moins'}"${amt <= c.min ? ' disabled' : ''}>−</button><span class="stepper-v">${c.vol ? `<b>${esc(c.fmt(amt))}</b>` : `<b>${amt}</b> ${plural(amt, 'verre')}`}</span><button data-act="${act}" data-id="${esc(r.id)}" data-v="1" aria-label="${c.vol ? 'Plus' : 'Un verre de plus'}"${amt >= c.max ? ' disabled' : ''}>+</button></span>`; };
@@ -1639,15 +1651,19 @@ function servRow(r, a1 = 'serv', a2 = 'serv-set') {
 const ICE = [['sans', 'Sans glace'], ['peu', 'Quelques glaçons'], ['glacons', 'Sur glaçons'], ['pilee', 'Sur glace pilée']];
 const ICE_FILL = { sans: .8, peu: .7, glacons: .6, pilee: .5 };
 /* Verres qu'on ne remplit pas : un verre à vin se sert au tiers sans glace. */
-const TYPE_FILL = { 'Verre à vin': { sans: .35, peu: .4, glacons: .5, pilee: .45 }, 'Tasse': { sans: .95 } }; // une tasse se remplit presque jusqu'en haut
+const TYPE_FILL = { 'Verre à vin': { sans: .35, peu: .4, glacons: .5, pilee: .45 }, 'Tasse': { sans: .95 }, 'Shooter': { sans: .9 } }; // une tasse se remplit presque jusqu'en haut
 /* Alcool pur au-delà duquel la recette n'est plus augmentée (36 mL, environ 3 verres standard), sauf si l'original en contient déjà plus. */
 const ALC_MAX = 36;
 const VOL_DIL = { 'Shaker': .25, 'Verre à mélange': .18, 'Dans le verre': .1, 'Dans un pichet': .05, 'À la casserole': 0, 'Blender': .9 };
-const ICE_TYPES = ['Highball', 'Old fashioned', 'Hurricane', 'Mug cuivre', 'Timbale'], NEAT_TYPES = ['Coupe', 'Martini', 'Flûte', 'Tasse', 'Irish coffee'];
+const ICE_TYPES = ['Highball', 'Old fashioned', 'Hurricane', 'Mug cuivre', 'Timbale'], NEAT_TYPES = ['Coupe', 'Martini', 'Flûte', 'Tasse', 'Irish coffee', 'Shooter'];
 /* Verres des cocktails courts (old fashioned sur glace ou un gros glaçon, julep en timbale) et tasses (boissons chaudes) : ils restent bas dans le verre, c'est voulu.
    La recette n'y est jamais augmentée, seulement réduite si le verre est trop petit. */
 const SHORT_TYPES = ['Old fashioned', 'Timbale', 'Tasse'];
 const FIT_MIN = .5, FIT_MAX = 2;
+/* Carafes et pichets de Ma verrerie : une recette donnée au volume (r.batch) prend le volume du récipient, rempli à 90 % pour servir sans renverser. */
+const VESSEL = 'Carafe ou pichet', VESSEL_FILL = .9, GLASS_TYPES = [...GLASSES, VESSEL];
+const fitType = r => batchBase(r) ? VESSEL : r.glass;
+const vesselMl = g => Math.max(250, Math.round(g.ml * VESSEL_FILL / 50) * 50);
 /* Glace servie dans le verre, d'après les étapes : on écarte celles du shaker, du verre à mélange et du blender. */
 function inferIce(r) {
   let ice = '';
@@ -1737,12 +1753,12 @@ function fitTo(r, g) {
   out.rows = r.ings.map(row => fitRow(row, row.unit === 'à compléter' || aside.has(row.id) ? 1 : isLong(row.id) ? kl : kr));
   return out;
 }
-/* État de la fiche : 'batch' (volume, pas d'ajustement), 'none' (aucun verre de ce type), 'off' (recette d'origine), 'on'. */
+/* État de la fiche : 'vnone', 'voff', 'von' pour une recette au volume (carafe ou pichet), 'none' (aucun verre de ce type), 'off' (recette d'origine), 'on'. */
 function fitOf(r) {
   const none = { rows: r.ings, k: 1, kr: 1 };
-  if (batchBase(r)) return { ...none, state: 'batch' };
-  const pick = (S.glassPick || {})[r.id];
-  const g = (pick && pick !== 'orig' && (S.glasses || []).find(x => x.id === pick)) || defGlass(r.glass);
+  const pick = (S.glassPick || {})[r.id], t = fitType(r);
+  const g = (pick && pick !== 'orig' && (S.glasses || []).find(x => x.id === pick && (x.type === VESSEL) === (t === VESSEL))) || defGlass(t);
+  if (batchBase(r)) return { ...none, state: !g ? 'vnone' : pick === 'orig' ? 'voff' : 'von', g, vol: g ? vesselMl(g) : 0 };
   if (!g) return { ...none, state: 'none' };
   if (pick === 'orig') return { ...none, state: 'off', g };
   return { ...fitTo(r, g), state: 'on', g };
@@ -1752,7 +1768,13 @@ const kTxt = k => '×' + fr(Math.round(k * 10) / 10);
 const GLASS_ICON = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h12l-1.5 17a1 1 0 0 1-1 .9h-7a1 1 0 0 1-1-.9z"/><path d="M6.6 9h10.8"/></svg>';
 /* Zone du verre sur la fiche : le verre utilisé, l'ajustement, et l'ouverture du choix des verres. */
 function fitHTML(r, f) {
-  if (f.state === 'batch') return '';
+  if (f.state === 'vnone') return `<div class="fit"><button class="fit-g" data-act="fit-open" data-id="${esc(r.id)}" aria-haspopup="dialog">${GLASS_ICON}<span class="fit-n">Volume de la recette<small>${esc(fmtVol(batchBase(r)))}</small></span></button><p class="hint fit-h">Aucune carafe ni aucun pichet dans Ma verrerie. <button class="linkish" data-act="go-glasses">Ajouter une carafe</button></p></div>`;
+  if (f.state === 'von' || f.state === 'voff') {
+    const on = f.state === 'von', manual = on && UI.serv[r.id] > 0 && UI.serv[r.id] !== f.vol;
+    const hint = on ? `${manual ? `Ce récipient se remplit avec ${esc(fmtVol(f.vol))}` : 'Rempli à 90 % pour servir sans renverser'} · <button class="linkish" data-act="fit-off" data-id="${esc(r.id)}">Volume de la recette (${esc(fmtVol(batchBase(r)))})</button>`
+      : `<button class="linkish" data-act="fit-on" data-id="${esc(r.id)}">Ajuster à ce récipient (${esc(fmtVol(f.vol))})</button>`;
+    return `<div class="fit"><button class="fit-g" data-act="fit-open" data-id="${esc(r.id)}" aria-haspopup="dialog" aria-label="Changer de récipient (actuel : ${esc(f.g.name)}, ${esc(mlTxt(f.g.ml))})">${GLASS_ICON}<span class="fit-n">${esc(f.g.name)} · ${esc(mlTxt(f.g.ml))}</span><span class="fit-b${on ? ' on' : ''}">${on ? 'Volume ajusté' : 'Volume de la recette'}</span></button><p class="hint fit-h">${hint}</p></div>`;
+  }
   if (f.state === 'none') return `<div class="fit"><button class="fit-g" data-act="fit-open" data-id="${esc(r.id)}" aria-haspopup="dialog">${GLASS_ICON}<span class="fit-n">${esc(r.glass)}<small>Recette d'origine</small></span></button><p class="hint fit-h">Aucun verre de ce type dans Ma verrerie : les quantités sont celles de la recette. <button class="linkish" data-act="go-glasses">Ajouter mes verres</button></p></div>`;
   const g = f.g, other = g.type !== r.glass;
   const same = f.state === 'on' && f.rows.every((x, i) => x === r.ings[i]);
@@ -1764,10 +1786,11 @@ function fitHTML(r, f) {
 /* Surfenêtre du choix du verre : les verres du type de la recette, puis, à la demande, tous les autres. */
 function openFit(r, all) {
   const p = $('#pick'), f = fitOf(r), cur = f.g ? f.g.id : '';
-  const opt = g => `<button type="button" class="pick-o${g.id === cur && f.state === 'on' ? ' on' : ''}" role="option" aria-selected="${g.id === cur}" data-act="fit-pick" data-id="${esc(r.id)}" data-v="${esc(g.id)}"><span>${esc(g.name)}<small class="pick-s">${esc(mlTxt(g.ml))}</small></span></button>`;
-  const mine = myGlasses(r.glass), others = GLASSES.filter(t => t !== r.glass).map(t => [t, myGlasses(t)]).filter(([, l]) => l.length);
-  let h = `<p class="pick-t">${esc(r.glass)}</p>` + (mine.length ? mine.map(opt).join('') : `<p class="pick-e">Aucun verre de ce type dans Ma verrerie.</p>`);
-  h += `<button type="button" class="pick-o${f.state !== 'on' ? ' on' : ''}" role="option" data-act="fit-pick" data-id="${esc(r.id)}" data-v="orig"><span>Recette d'origine<small class="pick-s">Sans ajustement</small></span></button>`;
+  const opt = g => `<button type="button" class="pick-o${g.id === cur && (f.state === 'on' || f.state === 'von') ? ' on' : ''}" role="option" aria-selected="${g.id === cur}" data-act="fit-pick" data-id="${esc(r.id)}" data-v="${esc(g.id)}"><span>${esc(g.name)}<small class="pick-s">${esc(mlTxt(g.ml))}</small></span></button>`;
+  const vol = fitType(r) === VESSEL, isOn = f.state === 'on' || f.state === 'von';
+  const mine = myGlasses(fitType(r)), others = vol ? [] : GLASSES.filter(t => t !== r.glass).map(t => [t, myGlasses(t)]).filter(([, l]) => l.length);
+  let h = `<p class="pick-t">${esc(fitType(r))}</p>` + (mine.length ? mine.map(opt).join('') : `<p class="pick-e">${vol ? 'Aucune carafe ni aucun pichet' : 'Aucun verre de ce type'} dans Ma verrerie.</p>`);
+  h += `<button type="button" class="pick-o${isOn ? '' : ' on'}" role="option" data-act="fit-pick" data-id="${esc(r.id)}" data-v="orig"><span>${vol ? 'Volume de la recette' : "Recette d'origine"}<small class="pick-s">${vol ? esc(fmtVol(batchBase(r))) : 'Sans ajustement'}</small></span></button>`;
   if (all) h += others.length ? others.map(([t, l]) => `<p class="pick-t">${esc(t)}</p>` + l.map(opt).join('')).join('') : '<p class="pick-e">Aucun verre d\'un autre type dans Ma verrerie.</p>';
   h += `<div class="pick-f">${all || !others.length ? '' : `<button type="button" class="btn small" data-act="fit-all" data-id="${esc(r.id)}">Utiliser un autre type de verre</button>`}<button type="button" class="btn small ghost" data-act="go-glasses">Gérer Ma verrerie</button></div>`;
   p.querySelector('.pick-in').innerHTML = h; PICK.b = document.querySelector('[data-act="fit-open"]');
@@ -1776,9 +1799,9 @@ function openFit(r, all) {
 }
 
 /* Onglet « Ma verrerie » du bar : les verres de l'utilisateur, par type, avec leur contenance. */
-const GLASS_HINT = { 'Coupe': '150 à 250', 'Martini': '150 à 250', 'Old fashioned': '250 à 350', 'Highball': '300 à 450', 'Verre à vin': '350 à 550', 'Flûte': '150 à 200', 'Hurricane': '400 à 600', 'Mug cuivre': '400 à 550', 'Timbale': '250 à 400', 'Irish coffee': '230 à 300', 'Tasse': '200 à 300' };
+const GLASS_HINT = { 'Coupe': '150 à 250', 'Martini': '150 à 250', 'Old fashioned': '250 à 350', 'Highball': '300 à 450', 'Verre à vin': '350 à 550', 'Flûte': '150 à 200', 'Hurricane': '400 à 600', 'Mug cuivre': '400 à 550', 'Timbale': '250 à 400', 'Irish coffee': '230 à 300', 'Tasse': '200 à 300', 'Shooter': '40 à 70', [VESSEL]: '1000 à 2500' };
 function renderGlassesTab() {
-  const types = GLASSES.filter(t => myGlasses(t).length), add = UI.glassAdd || GLASSES[0];
+  const types = GLASS_TYPES.filter(t => myGlasses(t).length), add = UI.glassAdd || GLASSES[0];
   const row = g => { const n = myGlasses(g.type).length, d = defGlass(g.type) === g; return `<li class="glass-row">
     <span class="glass-ic">${glassSVG(g.type, '#E8C47A', '', '')}</span>
     <input type="text" class="gl-name" data-glass="${esc(g.id)}" data-f="name" value="${esc(g.name)}" aria-label="Nom du verre" maxlength="40">
@@ -1786,11 +1809,11 @@ function renderGlassesTab() {
     ${n > 1 ? `<button class="icon-btn gl-def${d ? ' on' : ''}" data-act="glass-def" data-id="${esc(g.id)}" aria-pressed="${d}" title="${d ? 'Verre par défaut' : 'Utiliser par défaut'}" aria-label="${d ? esc(g.name) + ' : verre par défaut' : 'Utiliser ' + esc(g.name) + ' par défaut'}">${d ? '★' : '☆'}</button>` : ''}
     <button class="icon-btn" data-act="glass-del" data-id="${esc(g.id)}" aria-label="Retirer ${esc(g.name)}">×</button></li>`; };
   return `<div class="glasses">
-    <p class="pro-note">Avec la contenance de chaque verre, les recettes s'ajustent pour le remplir, glace comprise. Plusieurs verres d'un même type : celui par défaut (★) est utilisé, les autres se choisissent sur la fiche.</p>
+    <p class="pro-note">Avec la contenance de chaque verre, les recettes s'ajustent pour le remplir, glace comprise. Plusieurs verres d'un même type : celui par défaut (★) est utilisé, les autres se choisissent sur la fiche. Une carafe ou un pichet règle le volume des recettes à préparer en grande quantité.</p>
     <section class="panel gl-add"><h2>Ajouter un verre</h2>
       <div class="fgrid">
-        <label class="field ofield" for="gl-type"><span>Type</span><select id="gl-type">${opts(GLASSES, add)}</select></label>
-        <label class="field" for="gl-name"><span>Nom</span><input id="gl-name" type="text" maxlength="40" placeholder="ex. ${esc(add)} du buffet" autocomplete="off"></label>
+        <label class="field ofield" for="gl-type"><span>Type</span><select id="gl-type">${opts(GLASS_TYPES, add)}</select></label>
+        <label class="field" for="gl-name"><span>Nom</span><input id="gl-name" type="text" maxlength="40" placeholder="ex. ${esc(add === VESSEL ? 'Pichet' : add)} du buffet" autocomplete="off"></label>
         <label class="field" for="gl-ml"><span>Contenance (mL)</span><input id="gl-ml" type="text" inputmode="numeric" placeholder="ex. ${esc((GLASS_HINT[add] || '200').split(' ')[0])}" autocomplete="off"></label>
       </div>
       <p class="hint" id="gl-hint">Contenance jusqu'au bord : remplir le verre d'eau, puis la verser dans un verre doseur. Courant pour ce type : ${esc(GLASS_HINT[add] || '')} mL.</p>
@@ -1802,7 +1825,7 @@ function renderGlassesTab() {
 }
 function addGlass() {
   const type = $('#gl-type').value, name = $('#gl-name').value.trim().replace(/\s+/g, ' ') || type, ml = Math.round(parseFloat(String($('#gl-ml').value).replace(',', '.'))), err = $('#gl-err');
-  if (!(ml >= 30 && ml <= 2000)) { err.textContent = 'Indiquer une contenance entre 30 et 2000 mL.'; err.hidden = false; $('#gl-ml').focus(); return; }
+  if (!(ml >= 20 && ml <= 10000)) { err.textContent = 'Indiquer une contenance entre 20 mL et 10 L.'; err.hidden = false; $('#gl-ml').focus(); return; }
   S.glasses = S.glasses || [];
   S.glasses.push({ id: 'g-' + Date.now().toString(36), type, name, ml, def: !myGlasses(type).length });
   UI.glassAdd = type; save(); toast(`${name} ajouté à Ma verrerie`); renderBar($('#view'));
@@ -2612,10 +2635,10 @@ document.addEventListener('click', async e => {
     case 'serv': { const r = S.recipes.find(x => x.id === sheetState.id), c = servCfg(r); UI.serv[r.id] = clampServ(c, servAmt(r) + (+b.dataset.v) * c.step); openDetail(r.id, true); break; }
     case 'fit-open': case 'fit-all': { const r = S.recipes.find(x => x.id === id); if (r) openFit(r, a === 'fit-all'); break; }
     case 'fit-pick': { S.glassPick = S.glassPick || {}; const r = S.recipes.find(x => x.id === id), v = b.dataset.v;
-      if (v === 'orig') S.glassPick[id] = 'orig'; else if (r && defGlass(r.glass) && defGlass(r.glass).id === v) delete S.glassPick[id]; else S.glassPick[id] = v;
-      save(); closePick(); openDetail(id, true); break; }
-    case 'fit-on': S.glassPick = S.glassPick || {}; delete S.glassPick[id]; save(); openDetail(id, true); break;
-    case 'fit-off': S.glassPick = S.glassPick || {}; S.glassPick[id] = 'orig'; save(); openDetail(id, true); break;
+      if (v === 'orig') S.glassPick[id] = 'orig'; else if (r && defGlass(fitType(r)) && defGlass(fitType(r)).id === v) delete S.glassPick[id]; else S.glassPick[id] = v;
+      delete UI.serv[id]; save(); closePick(); openDetail(id, true); break; }
+    case 'fit-on': S.glassPick = S.glassPick || {}; delete S.glassPick[id]; delete UI.serv[id]; save(); openDetail(id, true); break;
+    case 'fit-off': S.glassPick = S.glassPick || {}; S.glassPick[id] = 'orig'; delete UI.serv[id]; save(); openDetail(id, true); break;
     case 'go-glasses': if (!$('#pick').hidden) closePick(); UI.barTab = 'glasses'; if (sheetState) { closeSheetRaw(); UI.view = 'bar'; render(); window.scrollTo(0, 0); replaceNav(); } else if (UI.view === 'bar') renderBar($('#view')); else navView('bar'); break;
     case 'glass-add': addGlass(); break;
     case 'glass-def': { const g = (S.glasses || []).find(x => x.id === id); if (!g) break; S.glasses.forEach(x => { if (x.type === g.type) x.def = x === g; }); save(); renderBar($('#view')); break; }
@@ -2846,7 +2869,7 @@ document.addEventListener('change', e => {
     else { const v = t.value.trim().replace(/\s+/g, ' '); if (v) g.name = v; else t.value = g.name; }
     save(); return;
   }
-  if (t.id === 'gl-type') { UI.glassAdd = t.value; const h = $('#gl-hint'); if (h) h.textContent = `Contenance jusqu'au bord : remplir le verre d'eau, puis la verser dans un verre doseur. Courant pour ce type : ${GLASS_HINT[t.value] || ''} mL.`; const n = $('#gl-name'); if (n) n.placeholder = `ex. ${t.value} du buffet`; return; }
+  if (t.id === 'gl-type') { UI.glassAdd = t.value; const h = $('#gl-hint'); if (h) h.textContent = `Contenance jusqu'au bord : remplir le verre d'eau, puis la verser dans un verre doseur. Courant pour ce type : ${GLASS_HINT[t.value] || ''} mL.`; const n = $('#gl-name'); if (n) n.placeholder = `ex. ${t.value === VESSEL ? 'Pichet' : t.value} du buffet`; return; }
   if (t.dataset.own) { const id = t.dataset.own; S.owned = t.checked ? [...new Set([...S.owned, id])] : S.owned.filter(x => x !== id); save(); renderBarTop(); updateAccCounts(t); return; }
   switch (t.id) {
     case 'cf-method': UI.f.method = t.value; refreshFilterBadge(); renderResults(); break;
