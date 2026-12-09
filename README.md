@@ -2,7 +2,7 @@
 
 Ton carnet de cocktails : un catalogue de classiques, tes propres créations avec photo, ton bar, et ce que tu peux préparer avec.
 
-Zeste est une application web installable (PWA). Elle fonctionne hors ligne et garde les données de l'utilisateur sur l'appareil, dans le navigateur : rien n'est envoyé en ligne. Le catalogue de départ est lu dans une base Supabase.
+Zeste est une application web installable (PWA). Elle fonctionne hors ligne et garde les données de l'utilisateur sur l'appareil, dans le navigateur. Sans compte, rien n'est envoyé en ligne ; avec un compte (facultatif), les données perso sont aussi synchronisées entre les appareils. Le catalogue de départ est lu dans une base Supabase.
 
 ## Contenu du dépôt
 
@@ -11,6 +11,8 @@ Zeste est une application web installable (PWA). Elle fonctionne hors ligne et g
 | `index.html` | Structure de la page |
 | `app.css` | Styles (téléphone et grand écran) |
 | `app.js` | Logique de l'application |
+| `compte.js` | Compte utilisateur et synchronisation des données perso |
+| `supabase/comptes.sql` | Tables, règles RLS et stockage des comptes (à lancer dans le SQL Editor de Supabase) |
 | `data.js` | Données de départ : ingrédients, recettes, collections |
 | `infos.js` | Fiches des ingrédients (origine, conservation, rôle en cocktail) ; recettes maison de départ dans `data.js` (`PREPS`) |
 | `manifest.webmanifest` | Nom, icônes et couleurs de l'appli installée |
@@ -48,6 +50,20 @@ Les appareils qui ont déjà l'appli affichent alors « Une nouvelle version de 
   les photos déjà dans `photos/` restent servies par GitHub Pages. Le service worker garde les photos dans un cache à part
   (`photos-zeste`), conservé d'une version à l'autre.
 - Stockage : IndexedDB, sur l'appareil.
+- Comptes (`compte.js`, Données › Compte) : facultatifs. Connexion sans mot de passe par Supabase Auth : un code à usage unique
+  envoyé par e-mail (le lien du même e-mail marche aussi s'il est ouvert sur l'appareil). Le code est le moyen principal, car sur iPhone
+  l'appli installée ne partage pas ses données avec Safari, où s'ouvrirait le lien.
+  Les données perso sont synchronisées dans la table `user_data`, une ligne par compte et par section : `bar`, `ings` (ingrédients créés),
+  `lists`, `ratings`, `notes`, `recipes` (créations et recettes du catalogue modifiées), `preps`, `collections`, `shop`, `prefs` (unité, recettes vues).
+  Chaque compte ne lit et n'écrit que ses lignes (RLS). Fusion section par section, à trois voies : la dernière version reçue du compte,
+  gardée sur l'appareil, dit qui a changé quoi ; ajouts et suppressions des deux côtés sont gardés, et en cas de modification de la même valeur
+  des deux côtés, celle de l'appareil gagne. À la première connexion, les données de l'appareil et du compte sont réunies (rien n'est supprimé),
+  sauf si l'appareil n'a que les données d'exemple intactes : il prend alors celles du compte.
+  Les photos des créations partent dans l'espace de stockage `user-photos` (dossier du compte, nom aléatoire, lecture par l'adresse publique).
+  La table `profiles` (réglages de confidentialité) prépare la future « Zeste party » : rien n'est partagé pour l'instant.
+- Mise en route des comptes dans Supabase (une fois) : lancer `supabase/comptes.sql` ; Authentication › Sign In / Providers : autoriser les inscriptions ;
+  brancher un serveur d'e-mails (Authentication › Emails › SMTP, par exemple Resend ou Brevo) car l'envoi par défaut ne va qu'aux membres de l'équipe Supabase ;
+  ajouter `{{ .Token }}` (le code) dans les modèles « Magic link » et « Confirm signup » ; Authentication › URL Configuration : l'adresse de l'appli en Site URL et dans les Redirect URLs.
 - Sauvegarde et restauration : onglet **Données**, avec un fichier `.json` qui inclut les photos.
 
 ## Photos

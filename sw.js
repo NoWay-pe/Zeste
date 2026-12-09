@@ -1,8 +1,8 @@
 /* Zeste : fonctionnement hors ligne.
    Changer VERSION à chaque mise en ligne : les appareils proposent alors la mise à jour. */
-const VERSION = 'zeste-0.52.0';
+const VERSION = 'zeste-0.53.0';
 const ASSETS = [
-  './', 'index.html', 'app.css', 'app.js', 'data.js', 'infos.js', 'manifest.webmanifest',
+  './', 'index.html', 'app.css', 'app.js', 'compte.js', 'data.js', 'infos.js', 'manifest.webmanifest',
   'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable-192.png', 'icons/icon-maskable-512.png', 'icons/apple-touch-icon.png', 'icons/favicon-32.png',
   "fonts/big-shoulders-display-latin-700-normal.woff2",  "fonts/big-shoulders-display-latin-800-normal.woff2",  "fonts/figtree-latin-400-normal.woff2",  "fonts/figtree-latin-500-normal.woff2",  "fonts/figtree-latin-600-normal.woff2",  "fonts/figtree-latin-700-normal.woff2",  "fonts/ibm-plex-mono-latin-400-normal.woff2",  "fonts/ibm-plex-mono-latin-500-normal.woff2"
 ];
@@ -27,7 +27,7 @@ self.addEventListener('message', e => {
 /* Photos des recettes (dossier photos/ du site et stockage Supabase) : cache à part, gardé d'une version à l'autre,
    pour ne pas les retélécharger à chaque mise à jour de l'appli. */
 const PHOTO_CACHE = 'photos-zeste';
-const isPhoto = u => (u.origin === location.origin && /\/photos\/[^/]+\.(jpe?g|png|webp)$/.test(u.pathname)) || /\.supabase\.co$/.test(u.hostname) && u.pathname.startsWith('/storage/v1/object/public/photos/');
+const isPhoto = u => (u.origin === location.origin && /\/photos\/[^/]+\.(jpe?g|png|webp)$/.test(u.pathname)) || /\.supabase\.co$/.test(u.hostname) && (u.pathname.startsWith('/storage/v1/object/public/photos/') || u.pathname.startsWith('/storage/v1/object/public/user-photos/'));
 
 self.addEventListener('fetch', e => {
   const req = e.request;
