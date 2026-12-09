@@ -3,7 +3,8 @@
 
 const APP_VERSION = '0.57.0';
 const KEY = 'zeste-v1';
-const UNITS = ['ml', 'cl', ['oz', 'oz (→ ml)'], ['cup', 'cup (→ ml)'], 'g', ['', 'sans unité'], 'trait', 'goutte', 'c. de bar', 'c. à café', 'c. à soupe', 'pièce', 'feuille', 'brin', 'quartier', 'tranche', 'pincée', 'à compléter'];
+const UNITS = [['ml', 'mL'], ['cl', 'cL'], ['oz', 'oz (→ mL)'], ['cup', 'cup (→ mL)'], 'g', ['', 'sans unité'], 'trait', 'goutte', 'c. de bar', 'c. à café', 'c. à soupe', 'pièce', 'feuille', 'brin', 'quartier', 'tranche', 'pincée', 'à compléter'];
+const UNIT_LBL = { ml: 'mL', cl: 'cL', oz: 'oz' }; // unités affichées (SI : litre en L majuscule)
 const PLURAL_UNITS = ['trait', 'goutte', 'pièce', 'feuille', 'brin', 'quartier', 'tranche', 'pincée'];
 const ML = { ml: 1, cl: 10, trait: .9, goutte: .05, 'c. de bar': 5, 'c. à café': 5, 'c. à soupe': 15, 'à compléter': 60 };
 const DIL = { 'Shaker': .25, 'Verre à mélange': .2, 'Dans le verre': .1, 'Dans un pichet': .1, 'À la casserole': 0, 'Blender': .4 };
@@ -748,9 +749,9 @@ function fmtQty(row, k) {
   if (row.unit === 'à compléter') return 'Compléter';
   if (row.unit === 'ml' || row.unit === 'cl') {
     const ml = row.unit === 'cl' ? q * 10 : q;
-    if (S.unit === 'cl') return ml >= 1000 ? fr(ml / 1000) + ' L' : fr(ml / 10) + ' cl';
+    if (S.unit === 'cl') return ml >= 1000 ? fr(ml / 1000) + ' L' : fr(ml / 10) + ' cL';
     if (S.unit === 'oz') { const oz = ml / 29.574; if (oz >= 8) { const c = oz / 8; return fmtCup(c) + (c >= 1.0625 ? ' cups' : ' cup'); } return fmtOz(oz) + ' oz'; }
-    return ml >= 1000 ? fr(ml / 1000) + ' L' : fr(ml) + ' ml';
+    return ml >= 1000 ? fr(ml / 1000) + ' L' : fr(ml) + ' mL';
   }
   if (!row.unit) return fr(q); // sans unité : « 2 » concombre, « 1 » citron
   return fr(q) + ' ' + (PLURAL_UNITS.includes(row.unit) ? plural(q, row.unit) : row.unit);
@@ -1177,7 +1178,7 @@ function openPrep(id, keep) {
       ${p.note ? `<section class="sec o5"><h2>Notes</h2><ul class="notes">${String(p.note).split('\n').map(x => x.trim()).filter(Boolean).map(x => `<li>${esc(x)}</li>`).join('')}</ul></section>` : ''}
     </div>
     <div class="d-right cols dz">
-      <section class="sec ings-sec o3"><div class="shead"><h2>Ingrédients</h2><div class="seg mini" role="group" aria-label="Unité">${['ml', 'cl', 'oz'].map(u => `<button data-act="unit" data-v="${u}" class="${S.unit === u ? 'on' : ''}" aria-pressed="${S.unit === u}">${u}</button>`).join('')}</div></div>
+      <section class="sec ings-sec o3"><div class="shead"><h2>Ingrédients</h2><div class="seg mini" role="group" aria-label="Unité">${['ml', 'cl', 'oz'].map(u => `<button data-act="unit" data-v="${u}" class="${S.unit === u ? 'on' : ''}" aria-pressed="${S.unit === u}">${UNIT_LBL[u]}</button>`).join('')}</div></div>
         ${servRow(p, 'pserv', 'pserv-set')}
         <ul class="ings">${rowsHTML}</ul>
         <p class="legend"><span><i class="dot"></i>Dans le bar</span><span><i class="dot sub"></i>Substitut dispo</span><span><i class="dot home"></i>À faire maison</span><span><i class="dot miss"></i>Manquant</span><span><i class="dot opt"></i>Facultatif</span></p></section>
@@ -1204,7 +1205,7 @@ function openPrepForm(id) {
       <label class="field" for="pf-name"><span>Nom</span><input type="text" id="pf-name" value="${esc(p.name)}" placeholder="ex. Sirop de gingembre" autocomplete="off"></label>
       <div class="field"><span>Type</span><input type="hidden" id="pf-kind" value="${esc(kind)}"><div class="chips">${kinds.map(k => `<button type="button" class="chip${k === kind ? ' on' : ''}" data-act="pick-chip" data-for="pf-kind" data-v="${esc(k)}" aria-pressed="${k === kind}">${esc(k)}</button>`).join('')}</div></div>
       <label class="field" for="pf-makes"><span>Ingrédient obtenu (facultatif)</span><input type="text" id="pf-makes" list="dl-ings" value="${esc(p.makes && S.ings[p.makes] ? S.ings[p.makes].name : '')}" placeholder="ex. Sirop de gingembre" autocomplete="off"><small class="hint">Celui que cette préparation remplace dans les recettes : sa fiche renvoie alors vers cette recette.</small></label>
-      <div class="field"><span>Volume obtenu</span><div class="batch-vol"><input type="text" inputmode="decimal" id="pf-vol" aria-label="Volume obtenu" value="${ml ? esc(big ? fr(ml / 1000) : ml) : ''}" placeholder="ex. 500"><select id="pf-vol-u" aria-label="Unité du volume">${opts(['L', 'cl', 'ml'], big ? 'L' : 'ml')}</select></div><small class="hint">Les quantités ci-dessous sont celles de ce volume ; sur la fiche, le volume se règle ensuite.</small></div>
+      <div class="field"><span>Volume obtenu</span><div class="batch-vol"><input type="text" inputmode="decimal" id="pf-vol" aria-label="Volume obtenu" value="${ml ? esc(big ? fr(ml / 1000) : ml) : ''}" placeholder="ex. 500"><select id="pf-vol-u" aria-label="Unité du volume">${opts([['L', 'L'], ['cl', 'cL'], ['ml', 'mL']], big ? 'L' : 'ml')}</select></div><small class="hint">Les quantités ci-dessous sont celles de ce volume ; sur la fiche, le volume se règle ensuite.</small></div>
       <div class="field"><span>Couleur</span>
         <input type="hidden" id="rf-color" value="${prepColor(p)}">
         <div class="swatches" role="group" aria-label="Couleur de la préparation">${SWATCHES.map(([c, n]) => `<button type="button" class="sw${c.toLowerCase() === prepColor(p).toLowerCase() ? ' on' : ''}" data-act="swatch" data-v="${c}" style="--sw:${c}" title="${n}" aria-label="${n}"></button>`).join('')}</div>
@@ -1235,7 +1236,7 @@ function savePrep() {
   const name = g('pf-name').value.trim(); if (!name) errs.push('Le nom est requis.');
   const R = readIngRows(sh); errs.push(...R.errs);
   const q = parseFloat(String(g('pf-vol').value).replace(',', '.')), ml = q * ({ L: 1000, cl: 10, ml: 1 }[g('pf-vol-u').value] || 1);
-  if (!(ml >= 10)) errs.push('Indiquer le volume obtenu, par exemple 500 ml.');
+  if (!(ml >= 10)) errs.push('Indiquer le volume obtenu, par exemple 500 mL.');
   const mkTxt = g('pf-makes').value.trim(); let makes = '';
   if (mkTxt) { makes = findIng(mkTxt) || (R.newIngs[norm(mkTxt)] && R.newIngs[norm(mkTxt)].id) || ''; if (!makes) errs.push("L'ingrédient obtenu doit être choisi dans la liste des ingrédients."); }
   const e = g('pf-err');
@@ -1756,7 +1757,7 @@ function renderGlassesTab() {
   const row = g => { const n = myGlasses(g.type).length, d = defGlass(g.type) === g; return `<li class="glass-row">
     <span class="glass-ic">${glassSVG(g.type, '#E8C47A', '', '')}</span>
     <input type="text" class="gl-name" data-glass="${esc(g.id)}" data-f="name" value="${esc(g.name)}" aria-label="Nom du verre" maxlength="40">
-    <span class="gl-ml"><input type="text" inputmode="numeric" data-glass="${esc(g.id)}" data-f="ml" value="${esc(g.ml)}" aria-label="Contenance de ${esc(g.name)} en ml"><span>ml</span></span>
+    <span class="gl-ml"><input type="text" inputmode="numeric" data-glass="${esc(g.id)}" data-f="ml" value="${esc(g.ml)}" aria-label="Contenance de ${esc(g.name)} en mL"><span>mL</span></span>
     ${n > 1 ? `<button class="chip${d ? ' on' : ''}" data-act="glass-def" data-id="${esc(g.id)}" aria-pressed="${d}">${d ? '✓ Par défaut' : 'Par défaut'}</button>` : ''}
     <button class="icon-btn" data-act="glass-del" data-id="${esc(g.id)}" aria-label="Retirer ${esc(g.name)}">×</button></li>`; };
   return `<div class="glasses">
@@ -1765,9 +1766,9 @@ function renderGlassesTab() {
       <div class="fgrid">
         <label class="field ofield" for="gl-type"><span>Type</span><select id="gl-type">${opts(GLASSES, add)}</select></label>
         <label class="field" for="gl-name"><span>Nom</span><input id="gl-name" type="text" maxlength="40" placeholder="ex. ${esc(add)} du buffet" autocomplete="off"></label>
-        <label class="field" for="gl-ml"><span>Contenance (ml)</span><input id="gl-ml" type="text" inputmode="numeric" placeholder="ex. ${esc((GLASS_HINT[add] || '200').split(' ')[0])}" autocomplete="off"></label>
+        <label class="field" for="gl-ml"><span>Contenance (mL)</span><input id="gl-ml" type="text" inputmode="numeric" placeholder="ex. ${esc((GLASS_HINT[add] || '200').split(' ')[0])}" autocomplete="off"></label>
       </div>
-      <p class="hint" id="gl-hint">Contenance jusqu'au bord : remplir le verre d'eau, puis la verser dans un verre doseur. Courant pour ce type : ${esc(GLASS_HINT[add] || '')} ml.</p>
+      <p class="hint" id="gl-hint">Contenance jusqu'au bord : remplir le verre d'eau, puis la verser dans un verre doseur. Courant pour ce type : ${esc(GLASS_HINT[add] || '')} mL.</p>
       <p class="err" id="gl-err" hidden></p>
       <div class="row-btns"><button class="btn primary small" data-act="glass-add">Ajouter</button></div>
     </section>
@@ -1776,7 +1777,7 @@ function renderGlassesTab() {
 }
 function addGlass() {
   const type = $('#gl-type').value, name = $('#gl-name').value.trim().replace(/\s+/g, ' ') || type, ml = Math.round(parseFloat(String($('#gl-ml').value).replace(',', '.'))), err = $('#gl-err');
-  if (!(ml >= 30 && ml <= 2000)) { err.textContent = 'Indiquer une contenance entre 30 et 2000 ml.'; err.hidden = false; $('#gl-ml').focus(); return; }
+  if (!(ml >= 30 && ml <= 2000)) { err.textContent = 'Indiquer une contenance entre 30 et 2000 mL.'; err.hidden = false; $('#gl-ml').focus(); return; }
   S.glasses = S.glasses || [];
   S.glasses.push({ id: 'g-' + Date.now().toString(36), type, name, ml, def: !myGlasses(type).length });
   UI.glassAdd = type; save(); toast(`${name} ajouté à Ma verrerie`); renderBar($('#view'));
@@ -1900,7 +1901,7 @@ function openDetail(id, keep, back) {
       <div class="o4 lists-pick"><div class="chips" aria-label="Listes">${S.lists.map(l => { const on = l.items.includes(r.id); return `<button class="chip ${on ? 'on' : ''}" data-act="tog-list" data-list="${esc(l.id)}" data-id="${esc(r.id)}" aria-pressed="${on}">${on ? '✓ ' : '+ '}${esc(l.name)}</button>`; }).join('')}<button class="chip chip-new" data-act="new-list-open" data-id="${esc(r.id)}" aria-expanded="${UI.newList === r.id}">+ Nouvelle liste</button></div>
         ${UI.newList === r.id ? `<div class="inline-form"><input id="nl-detail" type="text" aria-label="Nom de la nouvelle liste" placeholder="Nom de la liste" maxlength="40" autocomplete="off"><button class="btn primary small" data-act="new-list-ok" data-id="${esc(r.id)}">Créer et ajouter</button><button class="btn small ghost" data-act="new-list-cancel" data-id="${esc(r.id)}">Annuler</button></div>` : ''}</div>
     </div>
-      <section class="sec ings-sec o5"><div class="shead"><h2>Ingrédients</h2><div class="seg mini" role="group" aria-label="Unité">${['ml', 'cl', 'oz'].map(u => `<button data-act="unit" data-v="${u}" class="${S.unit === u ? 'on' : ''}" aria-pressed="${S.unit === u}">${u}</button>`).join('')}</div></div>
+      <section class="sec ings-sec o5"><div class="shead"><h2>Ingrédients</h2><div class="seg mini" role="group" aria-label="Unité">${['ml', 'cl', 'oz'].map(u => `<button data-act="unit" data-v="${u}" class="${S.unit === u ? 'on' : ''}" aria-pressed="${S.unit === u}">${UNIT_LBL[u]}</button>`).join('')}</div></div>
         <div class="serv-row">${stepperHTML('serv', r, amtNow, cfgNow.vol ? 'Volume' : 'Nombre de verres')}${fitHTML(r, fit)}</div>
         ${shopHTML}
         <p class="avail ${a.miss.length ? 'miss' : 'ok'}">${esc(availTxt)}</p>
@@ -2207,7 +2208,7 @@ function openForm(id, variantOf, keep, ver) {
       <div class="field"><span>Quantités données pour</span>
         <input type="hidden" id="rf-batch" value="${bm ? 'volume' : 'verre'}">
         <div class="seg" role="group" aria-label="Quantités données pour" style="max-width:320px">${[['verre', 'Un verre'], ['volume', 'Un volume']].map(([v, l]) => { const on = (bm ? 'volume' : 'verre') === v; return `<button type="button" data-act="batch-mode" data-v="${v}" class="${on ? 'on' : ''}" aria-pressed="${on}">${l}</button>`; }).join('')}</div>
-        <div class="batch-vol" id="batch-vol"${bm ? '' : ' hidden'}><input type="text" inputmode="decimal" id="rf-batch-qty" aria-label="Volume obtenu" value="${bm ? esc(fr(bm / 1000)) : ''}" placeholder="ex. 2"><select id="rf-batch-unit" aria-label="Unité du volume">${opts(['L', 'cl', 'ml'], 'L')}</select></div>
+        <div class="batch-vol" id="batch-vol"${bm ? '' : ' hidden'}><input type="text" inputmode="decimal" id="rf-batch-qty" aria-label="Volume obtenu" value="${bm ? esc(fr(bm / 1000)) : ''}" placeholder="ex. 2"><select id="rf-batch-unit" aria-label="Unité du volume">${opts([['L', 'L'], ['cl', 'cL'], ['ml', 'mL']], 'L')}</select></div>
         <p class="hint">« Un volume » sert aux boissons préparées en pichet ou en carafe : on indique le volume obtenu (par exemple 2 L d'agua de Jamaica) et les quantités ci-dessous sont celles de ce volume, sans calcul pour un verre. Sur la fiche, le volume se règle ensuite.</p>
       </div>
       <p class="hint">Un nom inconnu crée un nouvel ingrédient. La case « tout son groupe convient » accepte n'importe quelle référence équivalente, par exemple une autre liqueur d'orange. Pour un soda qui allonge le verre, utiliser l'unité « à compléter ».</p>
@@ -2816,11 +2817,11 @@ document.addEventListener('change', e => {
   if (t.id === 'rf-gdry') { updatePrev(); return; }
   if (t.dataset.glass) {
     const g = (S.glasses || []).find(x => x.id === t.dataset.glass); if (!g) return;
-    if (t.dataset.f === 'ml') { const v = Math.round(parseFloat(String(t.value).replace(',', '.'))); if (v >= 30 && v <= 2000) g.ml = v; else { t.value = g.ml; toast('Contenance entre 30 et 2000 ml'); return; } }
+    if (t.dataset.f === 'ml') { const v = Math.round(parseFloat(String(t.value).replace(',', '.'))); if (v >= 30 && v <= 2000) g.ml = v; else { t.value = g.ml; toast('Contenance entre 30 et 2000 mL'); return; } }
     else { const v = t.value.trim().replace(/\s+/g, ' '); if (v) g.name = v; else t.value = g.name; }
     save(); return;
   }
-  if (t.id === 'gl-type') { UI.glassAdd = t.value; const h = $('#gl-hint'); if (h) h.textContent = `Contenance jusqu'au bord : remplir le verre d'eau, puis la verser dans un verre doseur. Courant pour ce type : ${GLASS_HINT[t.value] || ''} ml.`; const n = $('#gl-name'); if (n) n.placeholder = `ex. ${t.value} du buffet`; return; }
+  if (t.id === 'gl-type') { UI.glassAdd = t.value; const h = $('#gl-hint'); if (h) h.textContent = `Contenance jusqu'au bord : remplir le verre d'eau, puis la verser dans un verre doseur. Courant pour ce type : ${GLASS_HINT[t.value] || ''} mL.`; const n = $('#gl-name'); if (n) n.placeholder = `ex. ${t.value} du buffet`; return; }
   if (t.dataset.own) { const id = t.dataset.own; S.owned = t.checked ? [...new Set([...S.owned, id])] : S.owned.filter(x => x !== id); save(); renderBarTop(); updateAccCounts(t); return; }
   switch (t.id) {
     case 'cf-method': UI.f.method = t.value; refreshFilterBadge(); renderResults(); break;
