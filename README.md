@@ -1,8 +1,8 @@
 # Zeste Cocktails
 
-Ton carnet de cocktails : un catalogue de classiques, tes propres créations avec photo, ton bar, et ce que tu peux préparer avec.
+Un carnet de cocktails : un catalogue de classiques, ses propres créations avec photo, son bar, et ce qu'il permet de préparer.
 
-Zeste est une application web installable (PWA). Elle fonctionne hors ligne et garde les données de l'utilisateur sur l'appareil, dans le navigateur : rien n'est envoyé en ligne. Le catalogue de départ est lu dans une base Supabase.
+Zeste est une application web installable (PWA). Elle fonctionne hors ligne et garde les données de l'utilisateur sur l'appareil, dans le navigateur. Sans compte, rien n'est envoyé en ligne ; avec un compte (facultatif), les données perso sont aussi synchronisées entre les appareils. Le catalogue de départ est lu dans une base Supabase.
 
 ## Contenu du dépôt
 
@@ -11,6 +11,9 @@ Zeste est une application web installable (PWA). Elle fonctionne hors ligne et g
 | `index.html` | Structure de la page |
 | `app.css` | Styles (téléphone et grand écran) |
 | `app.js` | Logique de l'application |
+| `compte.js` | Compte utilisateur et synchronisation des données perso |
+| `supabase/comptes.sql` | Tables, règles RLS et stockage des comptes (à lancer dans le SQL Editor de Supabase) |
+| `supabase/modeles-emails.md` | Modèles des e-mails de confirmation et de mot de passe oublié |
 | `data.js` | Données de départ : ingrédients, recettes, collections |
 | `infos.js` | Fiches des ingrédients (origine, conservation, rôle en cocktail) ; recettes maison de départ dans `data.js` (`PREPS`) |
 | `manifest.webmanifest` | Nom, icônes et couleurs de l'appli installée |
@@ -48,6 +51,26 @@ Les appareils qui ont déjà l'appli affichent alors « Une nouvelle version de 
   les photos déjà dans `photos/` restent servies par GitHub Pages. Le service worker garde les photos dans un cache à part
   (`photos-zeste`), conservé d'une version à l'autre.
 - Stockage : IndexedDB, sur l'appareil.
+- Comptes (`compte.js`, Données › Compte) : facultatifs. Connexion par e-mail et mot de passe (Supabase Auth), comme le mode admin.
+  L'adresse est confirmée à l'inscription, et un mot de passe oublié se change avec un code reçu par e-mail : dans les deux cas l'e-mail
+  contient un code à saisir dans l'appli et un lien. Le code compte, car sur iPhone l'appli installée ne partage pas ses données avec Safari, où s'ouvre le lien.
+  Prévu en option (`ACC_EMAIL_CODE` dans `compte.js`) : connexion sans mot de passe, par un code reçu par e-mail.
+  Les données perso sont synchronisées dans la table `user_data`, une ligne par compte et par section : `bar`, `ings` (ingrédients créés),
+  `lists`, `ratings`, `notes`, `recipes` (créations et recettes du catalogue modifiées), `preps`, `collections`, `shop`, `prefs` (unité, recettes vues).
+  Chaque compte ne lit et n'écrit que ses lignes (RLS). Fusion section par section, à trois voies : la dernière version reçue du compte,
+  gardée sur l'appareil, dit qui a changé quoi ; ajouts et suppressions des deux côtés sont gardés, et en cas de modification de la même valeur
+  des deux côtés, celle de l'appareil gagne. À la première connexion, les données de l'appareil et du compte sont réunies (rien n'est supprimé),
+  sauf si l'appareil n'a que les données d'exemple intactes : il prend alors celles du compte.
+  Les photos des créations partent dans l'espace de stockage `user-photos` (dossier du compte, nom aléatoire, lecture par l'adresse publique).
+  La table `profiles` (réglages de confidentialité) prépare la future « Zeste party » : rien n'est partagé pour l'instant.
+- Mise en route des comptes dans Supabase (une fois) :
+  1. SQL Editor : lancer `supabase/comptes.sql`.
+  2. Authentication › Emails › SMTP Settings : brancher Brevo (hôte `smtp-relay.brevo.com`, port 587, identifiant et clé SMTP du compte Brevo,
+     expéditeur dont l'adresse ou le domaine est validé dans Brevo). L'envoi par défaut de Supabase ne va qu'aux membres de l'équipe.
+  3. Authentication › Emails › Templates : modèles « Confirm signup » et « Reset password » de `supabase/modeles-emails.md` (avec le code `{{ .Token }}`).
+  4. Authentication › Sign In / Providers › Email : autoriser les inscriptions, garder « Confirm email » activé.
+  5. Authentication › URL Configuration : l'adresse de l'appli en Site URL et dans les Redirect URLs.
+  6. Authentication › Rate Limits : ajuster le nombre d'e-mails par heure si besoin.
 - Sauvegarde et restauration : onglet **Données**, avec un fichier `.json` qui inclut les photos.
 
 ## Photos

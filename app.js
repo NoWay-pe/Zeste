@@ -1,7 +1,7 @@
 /* Zeste : logique de l'application. Les données de départ sont dans data.js. */
 'use strict';
 
-const APP_VERSION = '0.52.0';
+const APP_VERSION = '0.53.0';
 const KEY = 'zeste-v1';
 const UNITS = ['ml', 'cl', ['oz', 'oz (→ ml)'], ['cup', 'cup (→ ml)'], 'g', ['', 'sans unité'], 'trait', 'goutte', 'c. de bar', 'c. à café', 'c. à soupe', 'pièce', 'feuille', 'brin', 'quartier', 'tranche', 'pincée', 'à compléter'];
 const PLURAL_UNITS = ['trait', 'goutte', 'pièce', 'feuille', 'brin', 'quartier', 'tranche', 'pincée'];
@@ -33,8 +33,8 @@ const $ = s => document.querySelector(s);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const norm = s => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
 const okColor = c => /^#[0-9a-f]{6}$/i.test(c || '') ? c : '#C9A227';
-// Photo valable : prise sur l'appareil (data:), du dossier photos/ du site, ou envoyée dans le stockage Supabase (mode admin).
-const okPhoto = p => typeof p === 'string' && (p.startsWith('data:image/') || /^photos\/[a-z0-9-]+\.(jpe?g|png|webp)$/.test(p) || /^https:\/\/wrmmhvtteqqrawtqviaq\.supabase\.co\/storage\/v1\/object\/public\/photos\/[A-Za-z0-9._-]+\.(jpe?g|png|webp)$/.test(p)) ? p : '';
+// Photo valable : prise sur l'appareil (data:), du dossier photos/ du site, ou envoyée dans le stockage Supabase (mode admin, ou photo d'une création envoyée avec le compte).
+const okPhoto = p => typeof p === 'string' && (p.startsWith('data:image/') || /^photos\/[a-z0-9-]+\.(jpe?g|png|webp)$/.test(p) || /^https:\/\/wrmmhvtteqqrawtqviaq\.supabase\.co\/storage\/v1\/object\/public\/(photos|user-photos\/[0-9a-f-]{36})\/[A-Za-z0-9._-]+\.(jpe?g|png|webp)$/.test(p)) ? p : '';
 const fr = n => { const r = Math.round(n * 100) / 100; return String(r).replace('.', ','); };
 const plural = (n, w) => n > 1 ? w + 's' : w;
 const opts = (arr, sel) => arr.map(v => Array.isArray(v) ? `<option value="${esc(v[0])}"${v[0] === sel ? ' selected' : ''}>${esc(v[1])}</option>` : `<option value="${esc(v)}"${v === sel ? ' selected' : ''}>${esc(v)}</option>`).join('');
@@ -205,7 +205,7 @@ async function load() {
   } catch (e) { storageOK = false; }
   return seed();
 }
-function save() { clearTimeout(saveT); saveT = setTimeout(flushSave, 250); updateShopBadge(); }
+function save() { clearTimeout(saveT); saveT = setTimeout(flushSave, 250); updateShopBadge(); accSchedule(); }
 async function flushSave() {
   clearTimeout(saveT); saveT = null;
   if (!IDB.db) { storageOK = false; return; }
@@ -1372,8 +1372,9 @@ function saveCollEditor() {
 function renderData(m) {
   m.innerHTML = `<h1 class="view">Données</h1>
   <div class="data-grid">
+  ${accPanel()}
   <section class="panel"><h2>Sur cet appareil</h2>
-    <p>Les recettes, le bar, les notes et les listes sont enregistrés sur cet appareil, dans ce navigateur. Rien n'est envoyé en ligne.</p>
+    <p>${ACC.s ? "Les recettes, le bar, les notes et les listes sont aussi enregistrés sur cet appareil, dans ce navigateur : l'appli marche hors ligne." : "Les recettes, le bar, les notes et les listes sont enregistrés sur cet appareil, dans ce navigateur. Rien n'est envoyé en ligne sans compte."}</p>
     <p class="hint" id="st-size">Calcul de l'espace utilisé…</p>
     ${storageOK ? '' : `<p class="warn">Ce navigateur bloque l'enregistrement : les modifications seront perdues à la fermeture. Penser à télécharger une sauvegarde ci-dessous.</p>`}
   </section>
@@ -1386,7 +1387,7 @@ function renderData(m) {
     <div class="row-btns"><button class="btn primary small" data-act="dl-exp">Télécharger une sauvegarde</button><button class="btn small" data-act="copy-exp">Copier en texte</button></div>
   </section>
   <section class="panel"><h2>Restaurer</h2>
-    <p class="hint">Remplace toutes les données actuelles par une sauvegarde : un fichier téléchargé ici, ou le texte copié depuis l'ancienne version de Zeste.</p>
+    <p class="hint">Remplace toutes les données actuelles${ACC.s ? ' (aussi dans le compte)' : ''} par une sauvegarde : un fichier téléchargé ici, ou le texte copié depuis l'ancienne version de Zeste.</p>
     <div><button type="button" class="btn small" data-act="imp-pick">Choisir un fichier de sauvegarde</button><input type="file" id="imp-file" class="file-hidden" tabindex="-1" aria-hidden="true" accept=".json,application/json,text/plain"></div>
     <p class="hint" id="imp-name">${UI.impName ? esc('Fichier prêt : ' + UI.impName) : ''}</p>
     <label class="field" for="imp-text"><span>Ou coller le texte d'une sauvegarde</span><textarea id="imp-text" rows="4"></textarea></label>
@@ -1394,7 +1395,7 @@ function renderData(m) {
     <div class="row-btns"><button class="btn small danger" data-act="import">${UI.confirm === 'import' ? 'Confirmer : remplacer les données' : 'Restaurer'}</button></div>
   </section>
   <section class="panel"><h2>Repartir de l'exemple</h2>
-    <p class="hint">Efface les recettes, le bar et les listes, et recharge le catalogue de départ.</p>
+    <p class="hint">Efface les recettes, le bar et les listes, et recharge le catalogue de départ.${ACC.s ? ' Avec un compte connecté, ils sont aussi effacés du compte.' : ''}</p>
     <div class="row-btns"><button class="btn small danger" data-act="reset">${UI.confirm === 'reset' ? 'Confirmer la réinitialisation' : 'Réinitialiser'}</button></div>
   </section>
   </div>`;
@@ -1432,7 +1433,7 @@ function renderAbout(m) {
   </section>
   ${photos}
   <section class="panel"><h2>Polices</h2><p>Big Shoulders Display, Figtree et IBM Plex Mono, sous licence SIL Open Font License.</p></section>
-  <section class="panel"><h2>Appli</h2><p class="hint">Zeste, version ${APP_VERSION}. Les données restent sur l'appareil : rien n'est envoyé en ligne. Seul le catalogue de recettes est téléchargé depuis la base en ligne de Zeste (Supabase).</p>
+  <section class="panel"><h2>Appli</h2><p class="hint">Zeste, version ${APP_VERSION}. Sans compte, les données restent sur l'appareil : rien n'est envoyé en ligne, seul le catalogue de recettes est téléchargé depuis la base en ligne de Zeste (Supabase). Avec un compte, les données perso (bar, listes, notes, créations) sont aussi enregistrées dans cette base, visibles par le compte seul.</p>
     <div class="row-btns"><button class="btn small" data-act="view" data-v="data">← Données</button></div></section>
   </div>`;
 }
@@ -2305,7 +2306,8 @@ document.addEventListener('click', async e => {
   if (e.target.id === 'share') { closeShare(); return; }
   const b = e.target.closest('[data-act]'); if (!b) return;
   const a = b.dataset.act, id = b.dataset.id;
-  if (!['del', 'del-list', 'import', 'reset', 'coll-del', 'prep-del', 'shop-clear', 'retire'].includes(a)) UI.confirm = null;
+  if (!['del', 'del-list', 'import', 'reset', 'coll-del', 'prep-del', 'shop-clear', 'retire', 'acc-logout'].includes(a)) UI.confirm = null;
+  if (a.startsWith('acc-') && await accAction(a, b)) return;
   switch (a) {
     case 'view': navView(b.dataset.v); break;
     case 'new': openForm(null); break;
@@ -2672,8 +2674,9 @@ window.addEventListener('resize', syncTopbarH);
 new MutationObserver(enhanceSelects).observe(document.body, { childList: true, subtree: true });
 (async () => {
   const navAtStart = history.state;
-  await loadCachedCatalog(); await adminLoad();
+  await loadCachedCatalog(); await adminLoad(); await accLoad();
   S = await load(); render(); restoreAfterReload(navAtStart); enhanceSelects(); replaceNav(); syncTopbarH(); openLinked();
   refreshCatalog();
+  accAfterBoot();
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => { });
 })();
