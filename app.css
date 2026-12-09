@@ -828,3 +828,62 @@ input[list]::-webkit-list-button{display:none !important}
 .gl-def{font-size:18px;color:var(--muted)}
 .gl-def.on{color:var(--accent)}
 .gl-type h2{margin-bottom:8px}
+
+/* ---------- Zeste party ---------- */
+.nav .nav-party{display:none}
+@media (min-width:1024px),(orientation:landscape) and (max-height:540px) and (min-width:560px){.nav .nav-party{display:flex}}
+.party-btn.live{color:var(--accent)}
+.party-bar{display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap;border:1px solid var(--accent);background:color-mix(in srgb,var(--accent) 8%,var(--surface));border-radius:10px;padding:8px 10px 8px 12px;font-size:14px}
+.party-bar.off{background:var(--surface);border-style:dashed}
+.party-bar p{margin:0;display:flex;flex-wrap:wrap;gap:4px 10px;align-items:baseline}
+.party-bar b{color:var(--accent)}
+.party-bar .row-btns{flex:none;flex-wrap:nowrap;gap:6px}
+.party-page{max-width:1080px;gap:16px}
+.party-page h1.view{margin:0}
+.party-page .lead,.party-head .lead{font-size:16px;margin:0;color:var(--fg)}
+.party-head{display:flex;flex-direction:column;gap:6px}
+.party-grid{display:grid;gap:14px;grid-template-columns:minmax(0,1fr)}
+@media (min-width:760px){.party-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.party-hero{grid-row:span 2}}
+.party-hero{align-items:center;text-align:center}
+.party-qr{appearance:none;border:0;padding:0;background:#fff;border-radius:12px;cursor:zoom-in;width:min(240px,70vw);line-height:0;box-shadow:0 0 0 1px var(--line)}
+.party-qr.big{width:min(420px,82vw,62vh);cursor:default;margin:0 auto}
+.party-qr svg{width:100%;height:auto;display:block;border-radius:12px}
+.party-code{font:600 34px/1.1 var(--font-mono);letter-spacing:.12em;margin:4px 0 0;color:var(--fg);font-variant-numeric:tabular-nums}
+.party-code.big{font-size:44px;text-align:center}
+.party-hero .row-btns{justify-content:center}
+.party-closed{margin:0}
+.party-end{justify-content:flex-start;margin-top:8px}
+.pw{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:8px 0;border-top:1px solid var(--line)}
+.pw:first-of-type{border-top:0}
+.pw .count{margin-right:0}
+.pw-name{appearance:none;border:0;background:none;padding:0;font:700 15px var(--font-body);color:var(--fg);text-align:left;cursor:pointer}
+button.pw-name:hover{color:var(--accent)}
+.pw-who{flex:1;min-width:0;color:var(--muted);font-size:13px;display:flex;flex-wrap:wrap;gap:6px}
+.pw .chip{padding:3px 10px}
+.pw.done .pw-name{font-weight:500}
+.pw-served summary{cursor:pointer;font-size:13px;color:var(--muted);padding:6px 0}
+.pg{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:6px 0;border-top:1px solid var(--line)}
+.pg:first-of-type{border-top:0}
+.pg-n{font-weight:700}
+.pg .hint{flex:1;min-width:0}
+.pg.gone .pg-n{color:var(--muted);font-weight:500;text-decoration:line-through}
+.pset{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.pset>span{font-weight:600;font-size:14px}
+.chk{display:flex;gap:10px;align-items:flex-start;cursor:pointer;font-size:15px}
+.chk input{margin-top:4px;flex:none}
+.chk small{display:block;font-size:13px;color:var(--muted)}
+.chk-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:6px 12px}
+.pf-hide summary{cursor:pointer;font-size:14px;color:var(--muted);padding:2px 0 2px 28px}
+.pf-hide[open]{display:flex;flex-direction:column;gap:8px}
+.p-served{list-style:none;margin:0;padding:0;display:flex;flex-direction:column}
+.p-served li{display:flex;justify-content:space-between;gap:10px;padding:7px 0;border-top:1px solid var(--line)}
+.p-served li:first-child{border-top:0}
+.p-served .count{margin-right:0}
+.party-blk{border:1px solid color-mix(in srgb,var(--accent) 45%,var(--line));border-radius:10px;padding:12px 14px;display:flex;flex-direction:column;gap:8px;align-items:flex-start}
+.party-blk h2{margin:0}
+.party-blk .avail{margin:0}
+.party-blk .btn.primary.on{background:var(--surface);color:var(--accent)}
+.p-rate{margin:0;display:flex;align-items:center;gap:8px}
+.p-note{margin:0;padding:2px 0 2px 12px;border-left:3px solid var(--line);font-style:italic;white-space:pre-line}
+.p-note cite{display:block;font-style:normal;font-size:12px;color:var(--muted);margin-top:4px}
+.chip.static{cursor:default}

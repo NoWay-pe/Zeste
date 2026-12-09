@@ -12,10 +12,13 @@ Zeste est une application web installable (PWA). Elle fonctionne hors ligne et g
 | `app.css` | Styles (téléphone et grand écran) |
 | `app.js` | Logique de l'application |
 | `compte.js` | Compte utilisateur et synchronisation des données perso |
+| `party.js` | Zeste party dans l'appli : hôte (lancer, vitrine, envies, « Servi ») et invités (lentille « Chez l'hôte ») |
+| `qr.js` | QR code du lien d'invitation (encodeur SVG intégré, sans bibliothèque) |
 | `supabase/comptes.sql` | Tables, règles RLS et stockage des comptes (à lancer dans le SQL Editor de Supabase) |
 | `supabase/modeles-emails.md` | Modèles des e-mails de confirmation et de mot de passe oublié |
 | `supabase/party.sql` | Zeste party : tables, fonctions et nettoyage (à lancer dans le SQL Editor, après `comptes.sql`) |
-| `tests/party/` | Tests de `party.sql` sur un Postgres local avec PostgREST |
+| `tests/party/` | Tests de `party.sql` sur un Postgres local avec PostgREST, et de la party en situation dans des navigateurs (`e2e.sh`) |
+| `tests/qr/` | Test de `qr.js` : chaque QR code est relu par un décodeur indépendant (jsQR) |
 | `data.js` | Données de départ : ingrédients, recettes, collections |
 | `infos.js` | Fiches des ingrédients (origine, conservation, rôle en cocktail) ; recettes maison de départ dans `data.js` (`PREPS`) |
 | `manifest.webmanifest` | Nom, icônes et couleurs de l'appli installée |
@@ -106,6 +109,13 @@ Supabase › Authentication › URL Configuration : Site URL `https://zeste-cock
   5. Authentication › URL Configuration : l'adresse de l'appli en Site URL et dans les Redirect URLs.
   6. Authentication › Rate Limits : ajuster le nombre d'e-mails par heure si besoin.
 - Zeste party (`supabase/party.sql`) : un hôte connecté reçoit des invités sans compte, qui voient son bar et lui signalent leurs envies.
+  - Dans l'appli (`party.js`) : bouton Party (deux verres) en haut de l'écran, ou dans la barre latérale sur ordinateur. L'hôte choisit ce qu'il montre
+    (bar, bouteilles à ne pas proposer, préparations, créations, verrerie, étoiles, avis publics, listes, carte de la soirée), réglages gardés
+    dans `profiles.privacy`. Les avis privés, la liste de courses et l'e-mail ne partent jamais.
+  - Chez l'invité, « Chez l'hôte » est une lentille posée sur ses propres données (`S` devient un Proxy, `realS()` donne les vraies) :
+    catalogue, filtres et accueil comptent avec le bar de l'hôte ; ses recettes (identifiants `h:…`) sont en lecture seule.
+    Formulaires, écran Données et courses retirent la lentille : rien de l'hôte ne se mélange aux données de l'appareil.
+    La vitrine reçue est revue champ par champ (types, longueurs, photos et liens autorisés) avant affichage.
   - L'appli de l'hôte publie une « vitrine », copie filtrée de ses données découpée en parties (bar, recettes, listes…) : les invités ne lisent jamais `user_data`.
   - Le lien et le QR code portent un jeton de 128 bits ; le code court (6 caractères, sans 0, O, 1, I ni L) est limité à 10 essais faux
     par tranche de 10 minutes et par adresse IP (en-tête `cf-connecting-ip`), et 600 par heure en tout. Chaque invité reçoit à l'arrivée

@@ -276,7 +276,7 @@ async function accLogout() {
    Une photo prise dans l'appli est gardée en data: dans la recette. Avant l'envoi, elle part dans l'espace user-photos
    (dossier du compte, nom aléatoire) et la recette garde son adresse : elle s'affiche alors sur tous les appareils. */
 async function accUploadPhotos() {
-  for (const r of S.recipes) {
+  for (const r of realS().recipes) {
     if (!ownRecipe(r) || typeof r.photo !== 'string' || !r.photo.startsWith('data:image/')) continue;
     const data = r.photo, blob = await (await fetch(data)).blob();
     const type = /^image\/(png|webp)$/.test(blob.type) ? blob.type : 'image/jpeg', ext = type === 'image/png' ? 'png' : type === 'image/webp' ? 'webp' : 'jpg';
@@ -284,7 +284,7 @@ async function accUploadPhotos() {
     const path = `${ACC.s.uid}/${rnd}.${ext}`;
     await accFetch(`storage/v1/object/user-photos/${path}`, { method: 'POST', headers: { 'Content-Type': type, 'cache-control': 'max-age=31536000' }, body: blob });
     // La recette a pu changer pendant l'envoi : la photo n'est remplacée que si c'est toujours la même.
-    const cur = S.recipes.find(x => x.id === r.id); if (cur && cur.photo === data) cur.photo = SB_USER_PHOTO() + path;
+    const cur = realS().recipes.find(x => x.id === r.id); if (cur && cur.photo === data) cur.photo = SB_USER_PHOTO() + path;
   }
 }
 
@@ -300,7 +300,7 @@ function accSync() {
       ACC.err = '';
     } catch (e) {
       ACC.err = !navigator.onLine ? 'hors ligne' : syncMsg(e.message);
-    } finally { ACC.busy = null; ACC.checkedAt = Date.now(); accRefreshPanel(); }
+    } finally { ACC.busy = null; ACC.checkedAt = Date.now(); accRefreshPanel(); partySchedule(); }
   })();
   return ACC.busy;
 }
@@ -317,18 +317,18 @@ async function accSyncOnce() {
     if (!meta.base) {
       meta.base = {};
       // Données d'exemple intactes et compte déjà rempli : on prend celles du compte.
-      if (heads.length && pristineExample(S)) { SYNC_KEYS.forEach(k => { meta.base[k] = SYNC[k].get(S); }); S.example = false; }
+      if (heads.length && pristineExample(realS())) { SYNC_KEYS.forEach(k => { meta.base[k] = SYNC[k].get(realS()); }); realS().example = false; }
     }
     let touched = false, conflict = false;
     const writes = [];
     SYNC_KEYS.forEach(k => {
       const row = rows[k], remote = row ? row.data : (k in remoteAt ? meta.base[k] : undefined);
-      const local = SYNC[k].get(S), merged = remote === undefined ? local : merge3(meta.base[k], local, remote);
-      if (!same(merged, local)) { SYNC[k].set(S, merged); touched = true; }
+      const local = SYNC[k].get(realS()), merged = remote === undefined ? local : merge3(meta.base[k], local, remote);
+      if (!same(merged, local)) { SYNC[k].set(realS(), merged); touched = true; }
       if (remote === undefined || !same(merged, remote)) writes.push([k, merged, remoteAt[k] || null]);
       else { meta.base[k] = merged; meta.at[k] = remoteAt[k]; }
     });
-    if (touched) { S = upgrade(S); if (!sheetState) render(); }
+    if (touched) { setRealS(upgrade(realS())); if (!sheetState) render(); }
     for (const [k, data, expected] of writes) {
       const at = await (await accFetch('rest/v1/rpc/user_data_put', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ p_section: k, p_data: data, p_expected: expected }) })).json();
       if (!at) { conflict = true; continue; } // un autre appareil a écrit entre-temps : nouvelle lecture et nouvelle fusion
