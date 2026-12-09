@@ -165,6 +165,7 @@ const INFOS = {
   "vin-rose": ["Vin de raisins rouges dont le jus n'a passé que peu de temps au contact des peaux.", "Une fois ouvert, au réfrigérateur et rebouché : 2 à 3 jours.", "Fruité et léger. Pour les spritz, les sangrias et le « frosé »."],
   sake: ["Boisson japonaise de riz fermenté, brassée plutôt que distillée.", "Au frais et à l'abri de la lumière. Une fois ouvert, au réfrigérateur : 1 à 2 semaines.", "Fin, légèrement fruité, peu acide. Remplace un vermouth sec dans un Martini (« Saketini »)."],
   "biere-blonde": ["Bière de fermentation basse (lager) ou haute, claire et légère.", "À conserver au frais. Une fois ouverte, à servir aussitôt.", "Allonge et rafraîchit : dans la Michelada, le Shandy ou avec un amer comme le Picon."],
+  speculoos: ["Biscuit sec caramélisé aux épices (cannelle, muscade, girofle), originaire de Belgique et du nord de la France.", "Au sec, jusqu'à la date indiquée. Une fois le paquet ouvert, dans une boîte hermétique pour qu'il reste croquant.", "Émietté pour givrer le bord du verre ou saupoudrer le dessus, ou mixé dans un cocktail crémeux ou à la banane pour un goût de cannelle caramélisée."],
   stout: ["Bière noire de malt torréfié, d'origine irlandaise et anglaise.", "À conserver au frais. Une fois ouverte, à servir aussitôt.", "Café, chocolat, torréfaction. Dans un Black Velvet avec du champagne, ou pour un flip à la bière."],
 
   /* ----- Sirops & sucres ----- */

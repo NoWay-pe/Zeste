@@ -1,7 +1,7 @@
 /* Zeste : logique de l'application. Les données de départ sont dans data.js. */
 'use strict';
 
-const APP_VERSION = '0.51.4';
+const APP_VERSION = '0.52.0';
 const KEY = 'zeste-v1';
 const UNITS = ['ml', 'cl', ['oz', 'oz (→ ml)'], ['cup', 'cup (→ ml)'], 'g', ['', 'sans unité'], 'trait', 'goutte', 'c. de bar', 'c. à café', 'c. à soupe', 'pièce', 'feuille', 'brin', 'quartier', 'tranche', 'pincée', 'à compléter'];
 const PLURAL_UNITS = ['trait', 'goutte', 'pièce', 'feuille', 'brin', 'quartier', 'tranche', 'pincée'];
@@ -484,7 +484,10 @@ function garnLabel(r) {
   if (a && b) return a + ', ' + b.charAt(0).toLowerCase() + b.slice(1);
   return a || b;
 }
-const rimLabel = k => (RIMS.find(x => x[0] === k) || ['', ''])[1];
+/* Bord du verre : une clé de RIMS (sel, sucre…) ou un texte libre (ex. « Speculoos »), affiché tel quel. */
+const isRimKey = k => RIMS.some(x => x[0] === k);
+const rimLabel = k => isRimKey(k) ? RIMS.find(x => x[0] === k)[1] : String(k || '').trim();
+function currentRim() { const k = $('#rf-rim').value; return k === '*' ? $('#rf-rimtxt').value.trim() : k; }
 function garnSVG(key, G) {
   if (!key) return '';
   const [, y, x2] = G.rim, cx = (G.rim[0] + G.rim[2]) / 2, lt = G.lt;
@@ -510,7 +513,7 @@ function garnSVG(key, G) {
 }
 function rimSVG(rim, G) {
   if (!rim) return '';
-  const [x1, y, x2] = G.rim, end = rim.includes('moitie') ? (x1 + x2) / 2 : x2, col = rim.startsWith('sel') ? '#FFFFFF' : '#F6E7B8';
+  const key = isRimKey(rim), [x1, y, x2] = G.rim, end = key && rim.includes('moitie') ? (x1 + x2) / 2 : x2, col = !key ? '#C98A4B' : rim.startsWith('sel') ? '#FFFFFF' : '#F6E7B8';
   const row = (dy, off) => `<line x1="${x1 + .6}" y1="${y + dy}" x2="${end}" y2="${y + dy}" stroke="#A9A291" stroke-width="2.9" stroke-linecap="round" stroke-dasharray=".01 1.6" stroke-dashoffset="${off}"/><line x1="${x1 + .6}" y1="${y + dy}" x2="${end}" y2="${y + dy}" stroke="${col}" stroke-width="2.1" stroke-linecap="round" stroke-dasharray=".01 1.6" stroke-dashoffset="${off}"/>`;
   return row(-.5, 0) + row(1.1, .8);
 }
@@ -1911,6 +1914,7 @@ function openForm(id, variantOf, keep) {
   const cats = [...new Set(Object.values(S.ings).map(i => i.cat))].sort((a, b) => a.localeCompare(b, 'fr'));
   const tagsAll = [...new Set([...TAG_SUGG, ...S.recipes.flatMap(x => x.tags)])];
   const [gcut, gfruit, gdry] = (r.garn || '').split('-'), cut = r.garn ? gcut : 'none', fruit = CUT_KEYS.includes(gcut) ? gfruit : 'lime';
+  const rimK = !r.rim || isRimKey(r.rim) ? (r.rim || '') : '*';
   const gTiles = [['none', 'Aucune'], ...GARNISH_CUTS, ...GARNISH_OTHERS];
   const sh = $('#sheet');
   sh.innerHTML = `
@@ -1964,8 +1968,9 @@ function openForm(id, variantOf, keep) {
         <div class="chips" id="gfruits"${CUT_KEYS.includes(cut) ? '' : ' hidden'}>${GARNISH_FRUITS.map(([k, l]) => `<button type="button" class="chip${k === fruit ? ' on' : ''}" data-act="pick-gfruit" data-v="${k}" aria-pressed="${k === fruit}">${l.charAt(0).toUpperCase() + l.slice(1)}</button>`).join('')}<label class="chip-chk" for="rf-gdry"><input type="checkbox" id="rf-gdry"${gdry === 'dry' ? ' checked' : ''}> Déshydraté</label></div>
         <label class="field" for="rf-garnish"><span>Autre garniture, non dessinée</span><input type="text" id="rf-garnish" value="${esc(r.garnish)}" placeholder="ex. muscade râpée, fleur comestible"></label>
       </div>
-      <div class="field"><span>Bord du verre</span><input type="hidden" id="rf-rim" value="${esc(r.rim || '')}">
-        <div class="chips">${RIMS.map(([k, l]) => `<button type="button" class="chip${k === (r.rim || '') ? ' on' : ''}" data-act="pick-chip" data-for="rf-rim" data-v="${k}" aria-pressed="${k === (r.rim || '')}">${l}</button>`).join('')}</div></div>
+      <div class="field"><span>Bord du verre</span><input type="hidden" id="rf-rim" value="${esc(rimK)}">
+        <div class="chips">${[...RIMS, ['*', 'Autre']].map(([k, l]) => `<button type="button" class="chip${k === rimK ? ' on' : ''}" data-act="pick-chip" data-for="rf-rim" data-v="${k}" aria-pressed="${k === rimK}">${l}</button>`).join('')}</div>
+        <label class="field" for="rf-rimtxt"${rimK === '*' ? '' : ' hidden'}><span>Givrage</span><input type="text" id="rf-rimtxt" value="${esc(rimK === '*' ? r.rim : '')}" placeholder="ex. speculoos, cacao, piment" maxlength="40"></label></div>
     </section>
     </div>
     <div class="cols col-b">
@@ -2008,7 +2013,7 @@ function currentGarn() {
 function syncOrig() { const o = $('#rf-origin').value === 'Original', other = $('#rf-by-other').checked; $('#orig-by').hidden = !o; $('#orig-src').hidden = o && !other; }
 function updatePrev() {
   const p = $('#photo-prev'); if (!p) return;
-  const c = okColor($('#rf-color').value), g = $('#rf-glass').value, garn = currentGarn(), rim = $('#rf-rim').value;
+  const c = okColor($('#rf-color').value), g = $('#rf-glass').value, garn = currentGarn(), rim = currentRim();
   p.style.setProperty('--c', c);
   p.innerHTML = sheetState.photo ? `<img src="${sheetState.photo}" alt="Photo du cocktail"${sheetState.photoPx || sheetState.photoPy ? ` style="--px:${sheetState.photoPx || 0};--py:${sheetState.photoPy || 0}"` : ''}>` : glassSVG(g, c, garn, rim);
   $('#photo-del').hidden = !sheetState.photo;
@@ -2266,7 +2271,7 @@ function saveForm() {
   const srcTxt = g('rf-author').value.trim();
   const rec = Object.assign({}, old || {}, {
     id: old ? old.id : 'r-' + Date.now().toString(36), name, origin: orig, by, author: by === 'other' ? srcTxt : '', source: orig === 'Classique' ? srcTxt : '', url,
-    method: g('rf-method').value, glass: g('rf-glass').value, garn: currentGarn(), garnish: g('rf-garnish').value.trim(), rim: g('rf-rim').value,
+    method: g('rf-method').value, glass: g('rf-glass').value, garn: currentGarn(), garnish: g('rf-garnish').value.trim(), rim: currentRim(),
     color: okColor(g('rf-color').value), photo: sheetState.photo || '', flavor, tags, ings, parent,
     steps: g('rf-steps').value.split('\n').map(s => s.trim()).filter(Boolean), note: g('rf-note').value.trim(), created: old ? old.created : Date.now()
   });
@@ -2420,7 +2425,7 @@ document.addEventListener('click', async e => {
     case 'csel': openPick(b); break;
     case 'pick-opt': { const cb = PICK.b; if (!cb) { closePick(); break; } const sel = cb.previousElementSibling; sel.selectedIndex = +b.dataset.i; closePick(); syncCsel(cb); sel.dispatchEvent(new Event('change', { bubbles: true })); break; }
     case 'swatch': setColor(b.dataset.v, true); break;
-    case 'pick-chip': $('#' + b.dataset.for).value = b.dataset.v; pickIn(b.parentElement, b, '.chip'); if (b.dataset.for === 'rf-rim') updatePrev(); break;
+    case 'pick-chip': $('#' + b.dataset.for).value = b.dataset.v; pickIn(b.parentElement, b, '.chip'); if (b.dataset.for === 'rf-rim') { const t = $('#rf-rimtxt'); t.closest('label').hidden = b.dataset.v !== '*'; if (b.dataset.v === '*') t.focus(); updatePrev(); } break;
     case 'pick-glass': $('#rf-glass').value = b.dataset.v; pickIn(b.parentElement, b, '.gt'); updatePrev(); break;
     case 'pick-garn': $('#rf-gcut').value = b.dataset.v; pickIn(b.parentElement, b, '.gt'); $('#gfruits').hidden = !CUT_KEYS.includes(b.dataset.v); updatePrev(); break;
     case 'taste-set': { const k = b.dataset.k, val = b.dataset.v; $('#uk-' + k).checked = val === ''; if (val !== '') $('#rf-' + k).value = val;
@@ -2526,6 +2531,7 @@ document.addEventListener('input', e => {
   const t = e.target;
   if (t.id === 'my-note') { autosize(t); const id = t.dataset.id, cur = S.notes[id] || { pub: false }; S.notes[id] = { text: t.value, pub: !!cur.pub, at: Date.now() }; if (!t.value.trim() && !cur.pub) delete S.notes[id]; clearTimeout(noteT); noteT = setTimeout(() => { noteT = null; save(); const h = $('#note-st'); if (h) h.textContent = noteHint(S.notes[id]); }, 500); return; }
   if (t.dataset.f && sheetState && sheetState.type === 'colled') { const d = sheetState.draft; if (t.dataset.bk != null) d.blocks[+t.dataset.bk][t.dataset.f] = t.value; else d[t.dataset.f] = t.value; return; }
+  if (t.id === 'rf-rimtxt') { updatePrev(); return; }
   if (t.id === 'crop-zoom') { zoomCrop(+t.value); return; }
   if (t.id === 'crop-ch') { setCropHeight(+t.value); return; }
   if (t.id === 'crop-px') { CROP.pxRel = +t.value; drawCrop(); return; }
