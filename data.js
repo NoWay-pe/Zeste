@@ -411,7 +411,7 @@ const GARNISH_FRUITS = [['lime', 'citron vert', '#7DB83A'], ['lemon', 'citron', 
 const GARNISH_OTHERS = [['cherry', 'Cerise'], ['mint', 'Brin de menthe'], ['coffee', 'Grains de café'], ['olive', 'Olive'], ['berry', 'Mûre'], ['pineapple', "Quartier d'ananas"], ['celery', 'Branche de céleri']];
 const RIMS = [['', 'Aucun'], ['sel', 'Sel'], ['sucre', 'Sucre'], ['sel-moitie', 'Sel, à moitié'], ['sucre-moitie', 'Sucre, à moitié']];
 
-const GLASSES = ['Coupe', 'Martini', 'Old fashioned', 'Highball', 'Verre à vin', 'Flûte', 'Hurricane', 'Mug cuivre', 'Timbale', 'Irish coffee', 'Tasse'];
+const GLASSES = ['Coupe', 'Martini', 'Old fashioned', 'Highball', 'Verre à vin', 'Flûte', 'Hurricane', 'Mug cuivre', 'Timbale', 'Irish coffee', 'Tasse', 'Shooter'];
 const METHODS = ['Shaker', 'Verre à mélange', 'Dans le verre', 'Dans un pichet', 'À la casserole', 'Blender'];
 const M = { S: 'Shaker', V: 'Verre à mélange', D: 'Dans le verre', P: 'Dans un pichet', C: 'À la casserole', B: 'Blender' };
 
