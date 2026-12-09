@@ -754,7 +754,7 @@ function fmtQty(row, k) {
     const ml = row.unit === 'cl' ? q * 10 : q, st = (v, s) => Math.max(s, Math.round(v / s) * s);
     if (row.unit === 'ml' || row.unit === 'cl') { const m = st(ml, ml < 15 ? 2.5 : ml < 100 ? 5 : ml < 1000 ? 10 : 50); q = row.unit === 'cl' ? m / 10 : m; }
     else if (row.unit === 'g') q = st(q, q < 20 ? 1 : q < 200 ? 5 : 10);
-    else if (row.unit !== 'à compléter') q = st(q, .5);
+    else if (row.unit !== 'à compléter') q = st(q, q < 3 ? .5 : 1); // 30 feuilles, pas 30,5
   }
   if (row.unit === 'à compléter') return 'Compléter';
   if (row.unit === 'ml' || row.unit === 'cl') {
