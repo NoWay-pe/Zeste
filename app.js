@@ -188,7 +188,44 @@ function upgrade(d) {
   });
   // À chaque chargement : tags dans l'ordre fixe. La force n'est plus recalculée : elle reste celle de la recette (estimée à la création, modifiable).
   d.recipes.forEach(r => { r.tags = normTags(r.tags); });
+  if (myVersionsOK()) toMyVersions(d);
   return d;
+}
+/* ---------- « Ma version » d'une recette du catalogue ----------
+   Hors mode admin, une recette du catalogue ne se modifie plus : « Créer ma version » en fait une copie personnelle (ver: true),
+   liée à l'original (parent), qui reste visible et suit les corrections du catalogue. Une seule version par recette, d'id 'mv-<id>'
+   (le même sur tous les appareils, pour que la synchro ne crée pas de doublon).
+   Les recettes du catalogue modifiées avant la 0.56 deviennent des versions : la recette modifiée est copiée en « ma version »,
+   l'original reprend la version du catalogue. Si rien d'autre que la photo du catalogue n'a changé, l'original est simplement rétabli.
+   L'admin garde la modification directe (pour publier) : la conversion attend que la base ait confirmé que le compte n'est pas admin. */
+const myVersionsOK = () => typeof ACC === 'undefined' || !ACC.s || (ADMIN.checked && !ADMIN.ok);
+const myVersionOf = r => (r && S.recipes.find(x => x.ver && x.parent === r.id && x.id !== r.id)) || null;
+const VER_KEYS = ['name', 'subtitle', 'origin', 'by', 'author', 'source', 'url', 'method', 'glass', 'garn', 'garnish', 'rim', 'color', 'flavor', 'tags', 'ings', 'steps', 'note', 'batch', 'easy', 'parent'];
+/* Contenu comparable d'une recette : les valeurs vides (null, '', false, []) sont ignorées, à toutes les profondeurs,
+   car le formulaire enregistre des champs vides que le catalogue omet. */
+const verPrune = x => Array.isArray(x) ? x.map(verPrune)
+  : x && typeof x === 'object' ? Object.fromEntries(Object.entries(x).map(([k, v]) => [k, verPrune(v)]).filter(([, v]) => !(v == null || v === '' || v === false || (Array.isArray(v) && !v.length))))
+  : typeof x === 'string' ? x.trim() : x;
+const verCore = r => canon(verPrune(Object.fromEntries(VER_KEYS.map(k => [k, r[k]]))));
+function toMyVersions(d) {
+  let n = 0;
+  d.recipes.slice().forEach(r => {
+    if (r.src !== 'builtin' || !r.edited) return;
+    const b = BUILTIN.get(r.id); if (!b) return;
+    const k = d.recipes.indexOf(r), userPhoto = typeof r.photo === 'string' && r.photo.startsWith('data:');
+    if (!userPhoto && verCore(Object.assign({}, r, { parent: r.parent || b.parent })) === verCore((x => (addGarnishStep(x), x))(clone(b)))) { d.recipes[k] = clone(b); return; }
+    const taken = new Set(d.recipes.map(x => x.id)); let id = 'mv-' + r.id;
+    for (let i = 2; taken.has(id); i++) id = 'mv-' + r.id + '-' + i;
+    const v = clone(r); delete v.src; delete v.edited;
+    Object.assign(v, { id, ver: true, parent: r.id, created: r.created || 0 });
+    if (norm(v.name) === norm(b.name)) v.name = b.name + ' (ma version)';
+    d.recipes[k] = clone(b); d.recipes.splice(k + 1, 0, v);
+    // L'avis et la note portaient sur la recette modifiée : ils sont repris sur la version (et gardés sur l'original).
+    if (d.ratings && d.ratings[r.id] != null && d.ratings[id] == null) d.ratings[id] = d.ratings[r.id];
+    if (d.notes && d.notes[r.id] && !d.notes[id]) d.notes[id] = clone(d.notes[r.id]);
+    n++;
+  });
+  return n;
 }
 
 /* ---------- stockage : IndexedDB, sur l'appareil ---------- */
@@ -322,12 +359,13 @@ async function adminLoad() {
 }
 /* Demande à la base si le compte connecté est admin (réponse gardée avec la session, pour l'affichage hors ligne). */
 async function adminCheck() {
-  if (!ACC.s) { ADMIN.ok = false; return false; }
+  if (!ACC.s) { ADMIN.ok = false; ADMIN.checked = false; return false; }
   let ok;
   try { ok = (await (await sbAuthed('rest/v1/rpc/is_admin', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' })).json()) === true; }
   catch (e) { return ADMIN.ok; }
-  const was = ADMIN.ok; ADMIN.ok = ok;
+  const was = ADMIN.ok; ADMIN.ok = ok; ADMIN.checked = true;
   if (ACC.s && !!ACC.s.admin !== ok) await accSetSession({ ...ACC.s, admin: ok });
+  if (!ok && toMyVersions(S)) { save(); if (!sheetState) render(); }
   if (was !== ok && UI.view === 'data' && !sheetState) render();
   return ok;
 }
@@ -366,7 +404,7 @@ async function publishRecipe(rec, o) {
   }
   let photo = rec.photo || '';
   if (photo.startsWith('data:')) photo = await uploadPhoto(photo, id);
-  const data = clone(rec); ['id', 'name', 'edited', 'created'].forEach(k => delete data[k]);
+  const data = clone(rec); ['id', 'name', 'edited', 'created', 'ver'].forEach(k => delete data[k]);
   data.src = 'builtin'; data.photo = photo;
   if (data.origin === 'Original' && data.by === 'me') { data.by = 'other'; data.author = 'Zeste'; }
   if (photo && o.credit && o.credit.by) data.photoCredit = o.credit; else delete data.photoCredit;
@@ -650,6 +688,7 @@ function isEasy(r) {
   return DIRECT.includes(r.method) ? main.length <= 4 : main.length <= 3;
 }
 function origLabel(r) {
+  if (r.ver) return 'Ma version';
   if (isZeste(r)) return 'Cocktail Zeste';
   if (r.origin === 'Original') return 'Original · ' + (r.by === 'other' ? (r.author || 'Autre barman') : 'Ma création');
   return r.source ? 'Classique · ' + r.source : 'Classique';
@@ -890,7 +929,7 @@ function renderResults() {
     const sep = seps && a._tier > 0 && (j === 0 || list[j - 1].a._tier !== a._tier) ? `<p class="res-sep"><span>${SEARCH_TIERS[a._tier]}</span></p>` : '';
     return sep + `<button class="card" data-act="open" data-id="${esc(r.id)}" style="--c:${okColor(r.color)}">
       <span class="cv">${visual(r)}<span class="pill ${cls}">${txt}</span></span>
-      <span class="cb"><span class="cname">${esc(r.name)}</span>${r.subtitle ? `<span class="csub">${esc(r.subtitle)}</span>` : ''}<span class="cmeta">${esc(r.method)} · ${esc(r.glass)}</span>${parentOf(r) ? `<span class="cvar">Variante de ${esc(parentOf(r).name)}</span>` : ''}
+      <span class="cb"><span class="cname">${esc(r.name)}</span>${r.subtitle ? `<span class="csub">${esc(r.subtitle)}</span>` : ''}<span class="cmeta">${esc(r.method)} · ${esc(r.glass)}</span>${parentOf(r) ? `<span class="cvar">${r.ver ? 'Ma version de' : 'Variante de'} ${esc(parentOf(r).name)}</span>` : ''}
       <span class="crow">${rt ? starsHTML(rt) : '<span class="unrated">Pas encore noté</span>'}${isNA(r) ? '<span class="otag">Sans alcool</span>' : r.origin === 'Original' ? `<span class="otag">${isZeste(r) ? 'Zeste' : r.by === 'other' ? 'Original' : 'Ma création'}</span>` : ''}</span></span></button>`;
   }).join('') : `<div class="empty"><p>Aucun cocktail ne correspond.</p><button class="btn small" data-act="clear-all">Tout réafficher</button></div>`;
 }
@@ -1824,7 +1863,11 @@ function openDetail(id, keep, back) {
   if (!keep) { S.views = S.views || {}; const v = S.views[id] || { n: 0 }; v.n++; v.t = Date.now(); S.views[id] = v; save(); }
   const fit = fitOf(r), rf = fitRecipe(r, fit);
   const a = analyze(r, ownedSet()), abv = estAbv(rf, null, false, fit.fillMl), rt = S.ratings[r.id] || 0, del = UI.confirm === 'del:' + r.id, nt = S.notes[r.id] || { text: '', pub: false }, pv = nt.pub ? '1' : '0';
-  const top = !!String(nt.text || '').trim(), gl = garnLabel(r), par = parentOf(r), vars = allVariantsOf(r), mine = isMine(r);
+  const top = !!String(nt.text || '').trim(), gl = garnLabel(r), par = parentOf(r), myv = myVersionOf(r), vars = allVariantsOf(r).filter(v => v !== myv), mine = isMine(r);
+  /* Hors mode admin, une recette du catalogue ne se modifie pas : « Créer ma version », ou « Ma version » si elle existe déjà. */
+  const editBtn = ADMIN.ok || !isShared(r) ? `<button class="btn small" data-act="edit" data-id="${esc(r.id)}">Modifier</button>`
+    : myv ? `<button class="btn small" data-act="open" data-id="${esc(myv.id)}">Ma version</button>`
+    : `<button class="btn small" data-act="my-version" data-id="${esc(r.id)}" title="Copie personnelle de la recette, à ajuster ; l'original reste visible">Créer ma version</button>`;
   const avis = cls => `<section class="sec mynote${top ? ' top' : ''} ${cls}"><div class="shead"><h2>Mon avis</h2><div class="seg mini" role="group" aria-label="Visibilité de l'avis">${[['0', 'Privé'], ['1', 'Public']].map(([v, l]) => `<button data-act="note-vis" data-id="${esc(r.id)}" data-v="${v}" class="${pv === v ? 'on' : ''}" aria-pressed="${pv === v}">${l}</button>`).join('')}</div></div>
       <label class="sr" for="my-note">Mon avis sur ce cocktail</label><textarea id="my-note" data-id="${esc(r.id)}" rows="${top ? 2 : 4}" placeholder="Ressenti, ajustements, accords…">${esc(nt.text)}</textarea>
       <p class="hint" id="note-st">${esc(noteHint(S.notes[r.id]))}</p></section>`;
@@ -1842,7 +1885,7 @@ function openDetail(id, keep, back) {
     return `<li><span class="dot ${s.st === 'ok' ? '' : s.st}" aria-label="${{ ok: 'Dans le bar', sub: 'Substitut disponible', home: 'À faire maison', miss: 'Manquant', opt: 'Facultatif, absent' }[s.st]}"></span><span class="q">${esc(fmtQty(row, kServ))}</span><span class="nm"><button class="ing-link" data-act="ing-info" data-id="${esc(row.id)}" title="Voir la fiche de cet ingrédient">${esc(ingName(row.id))}</button>${row.opt ? OPT_TAG : ''}${row.tip ? `<small class="tip">Conseil : ${esc(row.tip)}</small>` : ''}${info.length ? `<small>${info.join(' · ')}</small>` : ''}</span></li>`;
   }).join('');
   sh.innerHTML = `
-  <div class="sheet-bar"><div class="sheet-bar-in"><button class="btn ghost" data-act="back">‹ ${back ? 'Collection' : 'Retour'}</button><span class="grow"></span><button class="btn small" data-act="share" data-id="${esc(r.id)}" aria-label="Partager" title="Partager">${SHARE_ICON}</button><button class="btn small" data-act="edit" data-id="${esc(r.id)}">Modifier</button>${ADMIN.ok && isShared(r) ? `<button class="btn small ghost danger" data-act="retire" data-id="${esc(r.id)}">${UI.confirm === 'retire:' + r.id ? 'Confirmer le retrait' : 'Retirer'}</button>` : ''}${mine ? `<button class="btn small ghost danger" data-act="del" data-id="${esc(r.id)}">${del ? 'Confirmer' : 'Supprimer'}</button>` : ''}</div></div>
+  <div class="sheet-bar"><div class="sheet-bar-in"><button class="btn ghost" data-act="back">‹ ${back ? 'Collection' : 'Retour'}</button><span class="grow"></span><button class="btn small" data-act="share" data-id="${esc(r.id)}" aria-label="Partager" title="Partager">${SHARE_ICON}</button>${editBtn}${ADMIN.ok && isShared(r) ? `<button class="btn small ghost danger" data-act="retire" data-id="${esc(r.id)}">${UI.confirm === 'retire:' + r.id ? 'Confirmer le retrait' : 'Retirer'}</button>` : ''}${mine ? `<button class="btn small ghost danger" data-act="del" data-id="${esc(r.id)}">${del ? 'Confirmer' : 'Supprimer'}</button>` : ''}</div></div>
   <div class="sheet-body"><article class="inner wide detail" style="--c:${okColor(r.color)}">
     <div class="d-left cols dz">
       <div class="d-hero dhero o1">${visual(r)}</div>${creditHTML(r)}
@@ -1852,7 +1895,7 @@ function openDetail(id, keep, back) {
     </div>
     <div class="d-right cols dz">
       <div class="d-head dz">
-      <header class="dhead o2"><p class="eyebrow"><span class="orig">${sourceURL(r) ? `<a href="${esc(sourceURL(r))}" target="_blank" rel="noopener noreferrer" title="Voir la source">${esc(origLabel(r))}</a>` : esc(origLabel(r))}</span></p><h1>${esc(r.name)}</h1>${r.subtitle ? `<p class="subtitle">${esc(r.subtitle)}</p>` : ''}${par ? `<p class="variant-of">Variante de <button type="button" class="variant-link" data-act="open" data-id="${esc(par.id)}">${esc(par.name)}</button></p>` : ''}${rateHTML(r.id, rt)}${top ? avis('') : ''}</header>
+      <header class="dhead o2"><p class="eyebrow"><span class="orig">${sourceURL(r) ? `<a href="${esc(sourceURL(r))}" target="_blank" rel="noopener noreferrer" title="Voir la source">${esc(origLabel(r))}</a>` : esc(origLabel(r))}</span></p><h1>${esc(r.name)}</h1>${r.subtitle ? `<p class="subtitle">${esc(r.subtitle)}</p>` : ''}${par ? `<p class="variant-of">${r.ver ? 'Ma version de' : 'Variante de'} <button type="button" class="variant-link" data-act="open" data-id="${esc(par.id)}">${esc(par.name)}</button>${r.ver ? ' (voir l\'original)' : ''}</p>` : ''}${myv ? `<p class="variant-of">Ma version : <button type="button" class="variant-link" data-act="open" data-id="${esc(myv.id)}">${esc(myv.name)}</button></p>` : ''}${rateHTML(r.id, rt)}${top ? avis('') : ''}</header>
       <dl class="facts o3"><div><dt>Méthode</dt><dd>${esc(r.method)}${isEasy(r) ? ' · Facile' : ''}</dd></div><div><dt>Verre</dt><dd>${esc(r.glass)}</dd></div><div class="wide"><dt>Garniture</dt><dd>${esc(gl || 'Aucune')}</dd></div>${r.rim ? `<div><dt>Bord du verre</dt><dd>${esc(rimLabel(r.rim))}</dd></div>` : ''}<div title="Estimation après dilution par la glace"${r.rim ? '' : ' class="wide"'}><dt>Degré estimé</dt><dd class="mono">${isNA(r) ? 'Sans alcool' : abv == null ? '—' : `≈ ${abv} % vol.`}</dd></div></dl>
       <div class="o4 lists-pick"><div class="chips" aria-label="Listes">${S.lists.map(l => { const on = l.items.includes(r.id); return `<button class="chip ${on ? 'on' : ''}" data-act="tog-list" data-list="${esc(l.id)}" data-id="${esc(r.id)}" aria-pressed="${on}">${on ? '✓ ' : '+ '}${esc(l.name)}</button>`; }).join('')}<button class="chip chip-new" data-act="new-list-open" data-id="${esc(r.id)}" aria-expanded="${UI.newList === r.id}">+ Nouvelle liste</button></div>
         ${UI.newList === r.id ? `<div class="inline-form"><input id="nl-detail" type="text" aria-label="Nom de la nouvelle liste" placeholder="Nom de la liste" maxlength="40" autocomplete="off"><button class="btn primary small" data-act="new-list-ok" data-id="${esc(r.id)}">Créer et ajouter</button><button class="btn small ghost" data-act="new-list-cancel" data-id="${esc(r.id)}">Annuler</button></div>` : ''}</div>
@@ -2070,15 +2113,21 @@ function rowHTML(row) {
 }
 function checkNew(fr) { const v = fr.querySelector('.f-ing').value.trim(); fr.querySelector('.frow-new').hidden = !v || !!findIng(v); }
 const CUT_KEYS = GARNISH_CUTS.map(c => c[0]);
-function openForm(id, variantOf, keep) {
+function openForm(id, variantOf, keep, ver) {
   const base = !id && variantOf ? S.recipes.find(r => r.id === variantOf) : null;
   const src = id ? S.recipes.find(r => r.id === id) : null;
+  ver = !!((ver && base) || (src && src.ver));
   const r = src ? clone(src) : { name: '', origin: 'Original', by: 'me', author: '', method: 'Shaker', glass: 'Coupe', garn: '', garnish: '', rim: '', color: '#FFC21A', photo: '', flavor: { su: null, ac: null, am: null, as: null, fo: null }, tags: [], ings: [], steps: [], note: '' };
   /* Nouvelle variante : on part de la recette de base (à modifier), comme création personnelle liée à elle. */
   /* On ne reprend que ce qui fait la recette : ingrédients, préparation, méthode, verre, garniture, couleur et profil de goût. */
   if (base) {
     ['ings', 'steps', 'method', 'glass', 'garn', 'garnish', 'rim', 'color', 'flavor'].forEach(k => { r[k] = clone(base[k]); });
     Object.assign(r, { parent: base.id }, keep || { name: base.name + ' (variante)' });
+    /* Ma version : copie complète de la recette (origine, notes, photo comprises), à ajuster. */
+    if (ver) {
+      ['subtitle', 'origin', 'by', 'author', 'source', 'url', 'tags', 'note', 'batch', 'easy', 'photo', 'photoPx', 'photoPy'].forEach(k => { if (base[k] !== undefined) r[k] = clone(base[k]); else delete r[k]; });
+      r.name = base.name + ' (ma version)';
+    }
   }
   /* Recette de base possible : toutes, sauf elle-même et ses propres variantes (pas de boucle). Un nom porté par deux recettes est précisé par l'id. */
   const noParent = new Set(id ? [id, ...descendantIds(id)] : []);
@@ -2086,7 +2135,7 @@ function openForm(id, variantOf, keep) {
   pCand.forEach(x => pCount[norm(x.name)] = (pCount[norm(x.name)] || 0) + 1);
   const pLabel = x => pCount[norm(x.name)] > 1 ? `${x.name} (${x.id})` : x.name, pmap = new Map(pCand.map(x => [norm(pLabel(x)), x.id]));
   const pCur = r.parent && pCand.find(x => x.id === r.parent);
-  sheetState = { type: 'form', id: id || null, photo: okPhoto(r.photo), photoPx: +r.photoPx || 0, photoPy: +r.photoPy || 0, pmap }; rowN = 0; UI.confirm = null;
+  sheetState = { type: 'form', id: id || null, ver: ver ? r.parent : null, photo: okPhoto(r.photo), photoPx: +r.photoPx || 0, photoPy: +r.photoPy || 0, pmap }; rowN = 0; UI.confirm = null;
   const rows = r.ings.length ? r.ings : [null, null, null], bm = batchBase(r);
   const cats = [...new Set(Object.values(S.ings).map(i => i.cat))].sort((a, b) => a.localeCompare(b, 'fr'));
   const tagsAll = [...new Set([...TAG_SUGG, ...S.recipes.flatMap(x => x.tags)])];
@@ -2095,7 +2144,7 @@ function openForm(id, variantOf, keep) {
   const gTiles = [['none', 'Aucune'], ...GARNISH_CUTS, ...GARNISH_OTHERS];
   const sh = $('#sheet');
   sh.innerHTML = `
-  <div class="sheet-bar"><div class="sheet-bar-in"><button class="btn ghost" data-act="${id || base ? 'back-detail' : 'close'}" data-id="${esc(id || (base && base.id) || '')}">Annuler</button><span class="grow sheet-title">${id ? 'Modifier la recette' : base ? 'Nouvelle variante' : 'Nouvelle recette'}</span><button class="btn primary small" data-act="form-save">Enregistrer</button></div></div>
+  <div class="sheet-bar"><div class="sheet-bar-in"><button class="btn ghost" data-act="${id || base ? 'back-detail' : 'close'}" data-id="${esc(id || (base && base.id) || '')}">Annuler</button><span class="grow sheet-title">${id ? (ver ? 'Modifier ma version' : 'Modifier la recette') : ver ? 'Ma version' : base ? 'Nouvelle variante' : 'Nouvelle recette'}</span><button class="btn primary small" data-act="form-save">Enregistrer</button></div></div>
   <div class="sheet-body"><form class="inner wide form" id="rform" novalidate>
     <datalist id="dl-ings">${Object.values(S.ings).map(i => i.name).sort((a, b) => a.localeCompare(b, 'fr')).map(n => `<option value="${esc(n)}"></option>`).join('')}</datalist>
     <datalist id="dl-cats">${cats.map(c => `<option value="${esc(c)}"></option>`).join('')}</datalist>
@@ -2104,7 +2153,7 @@ function openForm(id, variantOf, keep) {
     <section class="sec"><h2>L'essentiel</h2>
       <label class="field" for="rf-name"><span>Nom</span><input type="text" id="rf-name" value="${esc(r.name)}" placeholder="ex. Hugo Spritz" autocomplete="off"></label>
       <label class="field" for="rf-sub"><span>Sous-titre ou autre nom (facultatif)</span><input type="text" id="rf-sub" value="${esc(r.subtitle || '')}" placeholder="ex. Cucumber agua fresca" autocomplete="off"><small class="hint">Affiché sous le nom, et retrouvé par la recherche.</small></label>
-      <label class="field" for="rf-parent"><span>Variante de (facultatif)</span><input type="text" id="rf-parent" list="dl-recipes" value="${esc(pCur ? pLabel(pCur) : '')}" placeholder="ex. Margarita" autocomplete="off"><small class="hint">Choisir la recette de base dans la liste : la fiche affichera « Variante de … » avec un lien vers elle, et la recette de base listera ses variantes. Effacer le champ pour retirer le lien.</small></label>
+      ${ver ? `<p class="hint">Version personnelle de ${esc((pCur || {}).name || '')} : l'original reste visible dans l'appli, avec un lien vers cette version.</p>` : ''}<label class="field" for="rf-parent"${ver ? ' hidden' : ''}><span>Variante de (facultatif)</span><input type="text" id="rf-parent" list="dl-recipes" value="${esc(pCur ? pLabel(pCur) : '')}" placeholder="ex. Margarita" autocomplete="off"><small class="hint">Choisir la recette de base dans la liste : la fiche affichera « Variante de … » avec un lien vers elle, et la recette de base listera ses variantes. Effacer le champ pour retirer le lien.</small></label>
       <div class="photo-box" id="photo-box">
         <div class="photo-prev" id="photo-prev" style="--c:${okColor(r.color)}"></div>
         <div class="photo-ctrl">
@@ -2463,9 +2512,16 @@ function saveForm() {
   { const lv = g('rf-level').value; if (lv === 'easy') rec.easy = true; else if (lv === 'hard') rec.easy = false; else delete rec.easy; }
   if (old && old.photo !== rec.photo) delete rec.photoCredit; // le crédit appartient à l'ancienne photo
   if (old && old.src === 'builtin') { rec.src = 'builtin'; rec.edited = true; }
+  if (!old && sheetState.ver && parent === sheetState.ver) {
+    const taken = new Set(S.recipes.map(x => x.id)); let vid = 'mv-' + parent;
+    for (let i = 2; taken.has(vid); i++) vid = 'mv-' + parent + '-' + i;
+    rec.id = vid; rec.ver = true;
+    const b = S.recipes.find(x => x.id === parent); if (b && b.photoCredit && rec.photo && rec.photo === b.photo) rec.photoCredit = clone(b.photoCredit);
+  }
+  if (old && old.ver && parent !== old.parent) delete rec.ver;
   if (old) S.recipes[S.recipes.indexOf(old)] = rec; else S.recipes.push(rec);
   const pub = ADMIN.ok && g('rf-pub') && g('rf-pub').checked ? { credit: g('rf-pc-by').value.trim() ? { by: g('rf-pc-by').value.trim(), lic: g('rf-pc-lic').value.trim(), url: g('rf-pc-url').value.trim() } : null, status: g('rf-pc-st').value } : null;
-  save(); toast(old ? 'Recette mise à jour' : 'Recette ajoutée au catalogue');
+  save(); toast(old ? 'Recette mise à jour' : rec.ver ? 'Version enregistrée' : 'Recette ajoutée au catalogue');
   if (old) history.back(); else { render(); restoring = true; openDetail(rec.id); restoring = false; replaceNav(); }
   if (pub) publishAfterSave(rec, pub);
 }
@@ -2497,6 +2553,7 @@ document.addEventListener('click', async e => {
     case 'back-detail': history.back(); break;
     case 'edit': openForm(id); break;
     case 'new-variant': openForm(null, id); break;
+    case 'my-version': { const b = S.recipes.find(x => x.id === id), mv = myVersionOf(b); if (mv) openDetail(mv.id); else openForm(null, id, null, true); break; }
     case 'random': { const ids = UI.lastResults || []; if (!ids.length) { toast('Aucune recette parmi les résultats'); break; } openDetail(ids[Math.floor(Math.random() * ids.length)]); break; }
     case 'avail': UI.avail = b.dataset.v; renderCatalogue($('#view')); break;
     case 'toggle-filters': UI.filtersOpen = !UI.filtersOpen; { const f = $('.filters'); if (f) f.classList.toggle('closed', !UI.filtersOpen); const t = $('.btn-filters'); if (t) t.setAttribute('aria-expanded', UI.filtersOpen); } break;
