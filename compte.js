@@ -125,8 +125,14 @@ async function accSetSession(s) {
   try { await idbSet('account', s); await idbSet('sync', ACC.meta); } catch (e) { }
 }
 const accSession = (j, email) => ({ access_token: j.access_token, refresh_token: j.refresh_token, expires_at: j.expires_at || Math.floor(Date.now() / 1000) + (+j.expires_in || 3600), email: (j.user && j.user.email) || email, uid: j.user && j.user.id });
+/* Messages du serveur des comptes (Supabase Auth, en anglais) traduits pour l'affichage. Un message inconnu n'est jamais
+   affiché en anglais : un texte général le remplace, et l'original part dans la console pour le diagnostic. */
 const AUTH_ERR = [
+  [/failed to fetch|networkerror|load failed|network request failed/i, "Connexion au serveur impossible : vérifier l'accès à Internet."],
+  [/error sending .*email|sending .*mail failed|smtp/i, "L'e-mail n'a pas pu être envoyé. Réessayer dans quelques minutes."],
   [/signups? not allowed|signup.*disabled/i, 'Les inscriptions sont fermées pour le moment.'],
+  [/should be different from the old/i, "Le nouveau mot de passe doit être différent de l'ancien."],
+  [/email.*rate limit|over_email_send_rate_limit/i, "Trop d'e-mails envoyés à cette adresse : réessayer dans une heure."],
   [/validate email|invalid format|email.*invalid/i, 'Adresse e-mail invalide.'],
   [/rate limit|too many|for security purposes/i, 'Trop de demandes : réessayer dans une minute.'],
   [/not authorized/i, "L'envoi d'e-mails n'est pas encore ouvert à cette adresse."],
@@ -134,9 +140,17 @@ const AUTH_ERR = [
   [/already registered|already exists/i, 'Un compte existe déjà avec cet e-mail : se connecter.'],
   [/password.*(at least|short|characters)|weak.?password/i, 'Mot de passe trop court ou trop simple (au moins 6 caractères).'],
   [/email not confirmed/i, "Adresse e-mail pas encore confirmée : ouvrir le lien reçu par e-mail."],
+  [/user not found/i, 'Aucun compte avec cet e-mail.'],
+  [/jwt|session.*(missing|not found)|refresh token/i, 'Session expirée : se reconnecter.'],
   [/expired|invalid/i, 'Code incorrect ou expiré.']
 ];
-const authMsg = m => { const x = AUTH_ERR.find(([re]) => re.test(m || '')); return x ? x[1] : 'Erreur : ' + m; };
+const authMsg = m => {
+  const x = AUTH_ERR.find(([re]) => re.test(m || '')); if (x) return x[1];
+  console.warn('Zeste, compte :', m);
+  return 'Le serveur des comptes a refusé la demande. Réessayer plus tard.';
+};
+/* Erreur de synchronisation : nos propres messages sont déjà en français, les autres sont traduits. */
+const syncMsg = m => /^(non connecté|session expirée|hors ligne|synchronisation)/.test(m || '') ? m : /^erreur \d/.test(m || '') ? 'erreur du serveur (' + m.slice(7) + ')' : authMsg(m).replace(/\.$/, '').replace(/^./, c => c.toLowerCase());
 function accRedirect() { return location.origin + location.pathname; }
 async function accSendCode(email) {
   const res = await fetch(`${SB.url}/auth/v1/otp?redirect_to=${encodeURIComponent(accRedirect())}`, { method: 'POST', headers: { apikey: SB.key, 'Content-Type': 'application/json' }, body: JSON.stringify({ email, create_user: true }) });
@@ -274,7 +288,7 @@ function accSync() {
       do { ACC.again = false; await accSyncOnce(); } while (ACC.again && ACC.s);
       ACC.err = '';
     } catch (e) {
-      ACC.err = !navigator.onLine ? 'hors ligne' : e.message;
+      ACC.err = !navigator.onLine ? 'hors ligne' : syncMsg(e.message);
     } finally { ACC.busy = null; ACC.checkedAt = Date.now(); accRefreshPanel(); }
   })();
   return ACC.busy;
