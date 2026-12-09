@@ -1,9 +1,9 @@
 /* Zeste : compte utilisateur et synchronisation des données perso.
    Chargé avant app.js : ce fichier ne définit que des fonctions, appelées par app.js (SB, S, save, upgrade… y sont définis).
 
-   Compte : Supabase Auth, connexion sans mot de passe. L'appli demande un code à usage unique envoyé par e-mail
-   (le même e-mail contient un lien, qui marche aussi s'il est ouvert sur l'appareil). Le code est le moyen principal :
-   sur iPhone, l'appli installée et Safari ne partagent pas leurs données, un lien ouvert depuis l'e-mail arriverait dans Safari.
+   Compte : Supabase Auth, avec e-mail et mot de passe (comme le mode admin). En option (ACC_EMAIL_CODE), connexion sans mot de passe
+   par un code à usage unique envoyé par e-mail (le même e-mail contient un lien, qui marche aussi s'il est ouvert sur l'appareil).
+   Le code plutôt que le lien seul : sur iPhone, l'appli installée et Safari ne partagent pas leurs données, un lien ouvert depuis l'e-mail arriverait dans Safari.
    La session reste sur l'appareil (IndexedDB, clé 'account').
 
    Synchronisation : table user_data, une ligne par compte et par section (bar, listes, notes…), voir supabase/comptes.sql.
@@ -14,6 +14,9 @@
    Les écritures sont conditionnelles (fonction user_data_put) : si un autre appareil a écrit entre-temps, on relit et on refusionne. */
 'use strict';
 
+/* Connexion par code reçu par e-mail : demande un serveur d'e-mails branché dans Supabase (Authentication › Emails › SMTP),
+   l'envoi par défaut de Supabase ne va qu'aux membres de l'équipe. Tant qu'il est à false, seule la connexion par mot de passe est proposée. */
+const ACC_EMAIL_CODE = false;
 const ACC = { s: null, meta: null, busy: null, again: false, timer: null, err: '', email: '', codeSent: false, checkedAt: 0 };
 const SB_USER_PHOTO = () => SB.url + '/storage/v1/object/public/user-photos/';
 
@@ -126,6 +129,10 @@ const AUTH_ERR = [
   [/validate email|invalid format|email.*invalid/i, 'Adresse e-mail invalide.'],
   [/rate limit|too many|for security purposes/i, 'Trop de demandes : réessayer dans une minute.'],
   [/not authorized/i, "L'envoi d'e-mails n'est pas encore ouvert à cette adresse."],
+  [/invalid login credentials/i, 'E-mail ou mot de passe incorrect.'],
+  [/already registered|already exists/i, 'Un compte existe déjà avec cet e-mail : se connecter.'],
+  [/password.*(at least|short|characters)|weak.?password/i, 'Mot de passe trop court ou trop simple (au moins 6 caractères).'],
+  [/email not confirmed/i, "Adresse e-mail pas encore confirmée : ouvrir le lien reçu par e-mail."],
   [/expired|invalid/i, 'Code incorrect ou expiré.']
 ];
 const authMsg = m => { const x = AUTH_ERR.find(([re]) => re.test(m || '')); return x ? x[1] : 'Erreur : ' + m; };
@@ -135,6 +142,17 @@ async function accSendCode(email) {
   if (!res.ok) { const j = await res.json().catch(() => ({})); throw new Error(authMsg(j.msg || j.error_description || j.message || j.error_code || String(res.status))); }
   ACC.email = email; ACC.codeSent = true;
   try { await idbSet('accountPending', { email, at: Date.now() }); } catch (e) { }
+}
+/* E-mail et mot de passe : création du compte (create) ou connexion. */
+async function accPassword(email, password, create) {
+  let j;
+  try { j = await authPost(create ? `signup?redirect_to=${encodeURIComponent(accRedirect())}` : 'token?grant_type=password', { email, password }); }
+  catch (e) { throw new Error(authMsg(e.message)); }
+  ACC.email = email;
+  // Confirmation de l'adresse activée dans Supabase : pas de session tant que le lien de l'e-mail n'a pas été ouvert.
+  if (!j.access_token) return false;
+  await accLoggedIn(accSession(j, email));
+  return true;
 }
 async function accVerify(code) {
   let j;
@@ -285,10 +303,11 @@ function accPanel() {
   </section>`;
   return `<section class="panel" id="acc-panel"><h2>Compte</h2>
     <p>Avec un compte, ton bar, tes listes, tes notes et tes créations te suivent sur tous tes appareils. Sans compte, tout reste sur cet appareil.</p>
-    <label class="field" for="acc-email"><span>E-mail</span><input type="email" id="acc-email" autocomplete="email" value="${esc(ACC.email)}"></label>
+    <label class="field" for="acc-email"><span>E-mail</span><input type="email" id="acc-email" autocomplete="username" value="${esc(ACC.email)}"></label>
+    <label class="field" for="acc-pass"><span>Mot de passe</span><input type="password" id="acc-pass" autocomplete="current-password" minlength="6"></label>
     <p class="err" id="acc-err" hidden></p>
-    <div class="row-btns"><button type="button" class="btn small primary" data-act="acc-send">Recevoir un code</button></div>
-    <p class="hint">Pas de mot de passe : un code à usage unique arrive par e-mail. Les données déjà sur cet appareil sont ajoutées au compte.</p>
+    <div class="row-btns"><button type="button" class="btn small primary" data-act="acc-login">Se connecter</button><button type="button" class="btn small" data-act="acc-signup">Créer un compte</button>${ACC_EMAIL_CODE ? '<button type="button" class="btn small" data-act="acc-send">Recevoir un code par e-mail</button>' : ''}</div>
+    <p class="hint">Les données déjà sur cet appareil sont ajoutées au compte.</p>
   </section>`;
 }
 function accRefreshPanel() {
@@ -299,6 +318,18 @@ function accErr(m) { const e = document.getElementById('acc-err'); if (e) { e.te
 /* Actions du panneau (appelées par le gestionnaire de clics d'app.js). Renvoie true si l'action a été traitée. */
 async function accAction(a, b) {
   switch (a) {
+    case 'acc-login': case 'acc-signup': {
+      const em = ((document.getElementById('acc-email') || {}).value || '').trim(), pw = (document.getElementById('acc-pass') || {}).value || '';
+      if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(em)) { accErr('Indiquer une adresse e-mail valide.'); return true; }
+      if (pw.length < 6) { accErr('Le mot de passe a au moins 6 caractères.'); return true; }
+      b.disabled = true;
+      try {
+        const ok = await accPassword(em, pw, a === 'acc-signup');
+        if (ok) { toast(a === 'acc-signup' ? 'Compte créé' : 'Connecté'); if (UI.view === 'data' && !sheetState) render(); }
+        else { b.disabled = false; accErr('Compte créé : ouvrir le lien de confirmation reçu par e-mail, puis se connecter.'); }
+      } catch (e) { b.disabled = false; accErr(e.message); }
+      return true;
+    }
     case 'acc-send': case 'acc-resend': {
       const em = a === 'acc-send' ? (document.getElementById('acc-email') || {}).value || '' : ACC.email;
       if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(em.trim())) { accErr('Indiquer une adresse e-mail valide.'); return true; }
@@ -325,6 +356,6 @@ async function accAction(a, b) {
 }
 // Entrée dans les champs du panneau Compte : même effet que le bouton.
 document.addEventListener('keydown', e => {
-  if (e.key !== 'Enter' || !e.target || !['acc-email', 'acc-code'].includes(e.target.id)) return;
-  e.preventDefault(); const b = document.querySelector(e.target.id === 'acc-email' ? '[data-act="acc-send"]' : '[data-act="acc-verify"]'); if (b) b.click();
+  if (e.key !== 'Enter' || !e.target || !['acc-email', 'acc-pass', 'acc-code'].includes(e.target.id)) return;
+  e.preventDefault(); const b = document.querySelector(e.target.id === 'acc-code' ? '[data-act="acc-verify"]' : '[data-act="acc-login"]'); if (b) b.click();
 });

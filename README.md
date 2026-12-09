@@ -50,9 +50,9 @@ Les appareils qui ont déjà l'appli affichent alors « Une nouvelle version de 
   les photos déjà dans `photos/` restent servies par GitHub Pages. Le service worker garde les photos dans un cache à part
   (`photos-zeste`), conservé d'une version à l'autre.
 - Stockage : IndexedDB, sur l'appareil.
-- Comptes (`compte.js`, Données › Compte) : facultatifs. Connexion sans mot de passe par Supabase Auth : un code à usage unique
-  envoyé par e-mail (le lien du même e-mail marche aussi s'il est ouvert sur l'appareil). Le code est le moyen principal, car sur iPhone
-  l'appli installée ne partage pas ses données avec Safari, où s'ouvrirait le lien.
+- Comptes (`compte.js`, Données › Compte) : facultatifs. Connexion par e-mail et mot de passe (Supabase Auth), comme le mode admin.
+  Prévu en option (`ACC_EMAIL_CODE` dans `compte.js`) : connexion sans mot de passe par un code à usage unique envoyé par e-mail,
+  à activer une fois un serveur d'e-mails branché (le code plutôt qu'un lien seul, car sur iPhone l'appli installée ne partage pas ses données avec Safari).
   Les données perso sont synchronisées dans la table `user_data`, une ligne par compte et par section : `bar`, `ings` (ingrédients créés),
   `lists`, `ratings`, `notes`, `recipes` (créations et recettes du catalogue modifiées), `preps`, `collections`, `shop`, `prefs` (unité, recettes vues).
   Chaque compte ne lit et n'écrit que ses lignes (RLS). Fusion section par section, à trois voies : la dernière version reçue du compte,
@@ -61,9 +61,10 @@ Les appareils qui ont déjà l'appli affichent alors « Une nouvelle version de 
   sauf si l'appareil n'a que les données d'exemple intactes : il prend alors celles du compte.
   Les photos des créations partent dans l'espace de stockage `user-photos` (dossier du compte, nom aléatoire, lecture par l'adresse publique).
   La table `profiles` (réglages de confidentialité) prépare la future « Zeste party » : rien n'est partagé pour l'instant.
-- Mise en route des comptes dans Supabase (une fois) : lancer `supabase/comptes.sql` ; Authentication › Sign In / Providers : autoriser les inscriptions ;
-  brancher un serveur d'e-mails (Authentication › Emails › SMTP, par exemple Resend ou Brevo) car l'envoi par défaut ne va qu'aux membres de l'équipe Supabase ;
-  ajouter `{{ .Token }}` (le code) dans les modèles « Magic link » et « Confirm signup » ; Authentication › URL Configuration : l'adresse de l'appli en Site URL et dans les Redirect URLs.
+- Mise en route des comptes dans Supabase (une fois) : lancer `supabase/comptes.sql` ; Authentication › Sign In / Providers : autoriser les inscriptions
+  et, tant qu'aucun serveur d'e-mails n'est branché, désactiver « Confirm email » (l'envoi par défaut ne va qu'aux membres de l'équipe Supabase).
+  Plus tard, pour le mot de passe oublié et le code par e-mail : brancher un serveur d'e-mails (Authentication › Emails › SMTP, par exemple Resend ou Brevo),
+  ajouter `{{ .Token }}` dans les modèles « Magic link » et « Confirm signup », mettre l'adresse de l'appli dans Authentication › URL Configuration, et passer `ACC_EMAIL_CODE` à `true`.
 - Sauvegarde et restauration : onglet **Données**, avec un fichier `.json` qui inclut les photos.
 
 ## Photos
