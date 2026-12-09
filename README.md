@@ -13,6 +13,7 @@ Zeste est une application web installable (PWA). Elle fonctionne hors ligne et g
 | `app.js` | Logique de l'application |
 | `compte.js` | Compte utilisateur et synchronisation des données perso |
 | `party.js` | Zeste party dans l'appli : hôte (lancer, vitrine, envies, « Servi ») et invités (lentille « Chez l'hôte ») |
+| `fiche.js` | Fiche de la soirée : faits marquants de la party, image à partager |
 | `qr.js` | QR code du lien d'invitation (encodeur SVG intégré, sans bibliothèque) |
 | `supabase/comptes.sql` | Tables, règles RLS et stockage des comptes (à lancer dans le SQL Editor de Supabase) |
 | `supabase/modeles-emails.md` | Modèles des e-mails de confirmation et de mot de passe oublié |
@@ -126,6 +127,14 @@ Supabase › Authentication › URL Configuration : Site URL `https://zeste-cock
     et un invité ne retélécharge que les parties de la vitrine qui ont changé (empreinte de chaque partie).
   - À la fin (bouton de l'hôte ou heure de fin), la vitrine, le code et le lien sont effacés ; le journal des envies et des verres servis reste
     48 h au plus, pour l'hôte seulement (fiche de la soirée), puis tout est effacé. Les codes faux sont oubliés après une heure.
+  - Pré-soirée : une date de soirée facultative permet de lancer la party jusqu'à 6 jours avant. D'ici là, les invités voient aussi les cocktails
+    à un ingrédient près et peuvent en faire une envie ; l'hôte voit ce qui manque et l'ajoute à ses courses. La fin se compte depuis la soirée.
+  - « Garder la recette » : un invité copie une création de l'hôte dans son catalogue (recette d'un autre barman, champ `keptOf`).
+  - Fiche de la soirée (`fiche.js`), chez l'hôte seulement : calculée sur son appareil à partir du journal (`party_recap`) et de l'état de départ
+    (`snap` : bar, étoiles, liste À essayer). Chaque fait possible reçoit une note ; la fiche en garde 4 à 6, au plus 2 par thème, un invité sur 2 faits
+    au plus, et les faits des 5 dernières fiches sont moins bien notés. Jamais de volume par personne ni de mot de record. Deux versions (avec ou sans
+    les prénoms, sans par défaut), image 1080 × 1920 partagée par la feuille de partage du téléphone. « Garder la liste et la fiche » range la fiche
+    dans la liste de la soirée (`list.fiche`, non publiée dans la vitrine), à rouvrir depuis Listes.
   - Mise en route (une fois) : Database › Extensions › activer `pg_cron`, puis lancer `supabase/party.sql` dans le SQL Editor.
     Sans `pg_cron`, tout marche quand même (chaque fonction vérifie l'heure de fin), mais les parties finies ne sont effacées qu'au lancement d'une autre party.
 - Sauvegarde et restauration : onglet **Données**, avec un fichier `.json` qui inclut les photos.

@@ -24,7 +24,7 @@ const PT = {
   my: null,     // vraies données de l'appareil quand la lentille est posée
   L: null,      // lentille : { host, ratings, notes, lists, menu, preview }
   preview: false,
-  screen: 'main', join: null, draft: null, pour: null, recap: null,
+  screen: 'main', join: null, draft: null, pour: null, recap: null, fiche: null,
   timer: null, busy: false, lastPoll: 0, fails: 0, fullAt: 0, skew: 0, pubT: null, pubBusy: null, wake: null, seenPend: null
 };
 const realS = () => PT.my || S;
@@ -44,6 +44,10 @@ function pWhen(sec) {
 }
 function pAgo(sec) { const m = Math.floor((pNow() / 1000 - sec) / 60); return m < 1 ? "à l'instant" : m < 60 ? `il y a ${m} min` : pWhen(sec); }
 const pCode = c => c ? c.slice(0, 3) + '-' + c.slice(3) : '';
+/* Pré-soirée : party lancée à l'avance, avant l'heure prévue de la soirée. */
+const pPre = ev => !!ev && pNow() / 1000 < ev;
+const pEvent = () => PT.preview ? (hostLive() ? PT.host.event : null) : PT.g && !PT.g.ended ? PT.g.event : null;
+const pLocal = sec => { const d = new Date(sec * 1000 - new Date(sec * 1000).getTimezoneOffset() * 60e3); return d.toISOString().slice(0, 16); };
 const partyLink = t => location.origin + location.pathname + '#/party/' + t;
 const hostLive = () => !!(PT.host && PT.host.st === 'ok');
 const guestLive = () => !!(PT.g && !PT.g.ended);
@@ -258,7 +262,7 @@ window.addEventListener('online', () => { if (partyInterval()) partyPlan(0); });
 function hostApply(j) {
   const was = PT.host;
   if (!j || j.st === 'none') { PT.host = null; PT.sent = {}; }
-  else if (j.st === 'ended') { PT.host = { st: 'ended', id: j.id, start: j.start, end: j.end }; PT.recap = null; }
+  else if (j.st === 'ended') { PT.host = { st: 'ended', id: j.id, start: j.start, end: j.end }; if (!PT.recap || PT.recap.id !== j.id) PT.recap = null; }
   else if (j.st === 'ok' && j.list) { PT.host = j; PT.skew = j.now * 1000 - Date.now(); }
   else return; // rien de neuf
   if (!hostLive() && PT.preview) partyExitLens();
@@ -330,9 +334,11 @@ function partyBannerHTML() {
     const stale = !navigator.onLine || (g.at && Date.now() - g.at > 95e3);
     const old = stale && g.at ? `<span class="hint warn">Hors ligne : bar de ${esc(g.host)} ${esc(pWhen(g.at / 1000).replace(/^à /, 'à '))}.</span>` : '';
     const upd = g.fmt > PARTY_FMT ? `<span class="hint warn">Mettre à jour Zeste pour tout voir.</span>` : '';
-    if (PT.my) return `<div class="party-bar" id="party-bar"><p><span>Chez <b>${esc(g.host)}</b></span>${old}${upd}</p><div class="row-btns"><button class="btn small ghost" data-act="party-lens" data-v="0">Chez moi</button><button class="btn small primary" data-act="party-open">Envies</button></div></div>`;
+    const pre = pPre(g.event) ? `<span class="hint">Soirée ${esc(pWhen(g.event))}</span>` : '';
+    if (PT.my) return `<div class="party-bar" id="party-bar"><p><span>Chez <b>${esc(g.host)}</b></span>${pre}${old}${upd}</p><div class="row-btns"><button class="btn small ghost" data-act="party-lens" data-v="0">Chez moi</button><button class="btn small primary" data-act="party-open">Envies</button></div></div>`;
     return `<div class="party-bar off" id="party-bar"><p><span>Party chez <b>${esc(g.host)}</b> en cours.</span>${old}</p><button class="btn small primary" data-act="party-lens" data-v="1">Voir chez ${esc(g.host)}</button></div>`;
   }
+  if (PT.host && PT.host.st === 'ended' && UI.view === 'home') return `<div class="party-bar off" id="party-bar"><p><span>Party terminée : cocktails servis et soirée en chiffres.</span></p><button class="btn small primary" data-act="party-open">Ouvrir</button></div>`;
   if (hostLive() && UI.view === 'home') { const n = PT.host.list.filter(w => !w.s).length; return `<div class="party-bar off" id="party-bar"><p><span>Party en cours · code <b class="mono">${esc(pCode(PT.host.code))}</b>${n ? ` · <b>${n} ${plural(n, 'envie')}</b>` : ''}</span></p><button class="btn small primary" data-act="party-open">Ouvrir</button></div>`; }
   return '';
 }
@@ -415,20 +421,55 @@ async function partyLeave() {
   closeSheetRaw(); toast('Party quittée');
 }
 /* Liste « Soirée du … chez … » des cocktails servis, parmi ceux qui existent sur l'appareil. */
-function partyKeepList(served, host, start) {
+/* Liste « Soirée du … chez … » des cocktails servis, parmi ceux qui existent sur l'appareil. Chez l'hôte, la fiche de la soirée y est gardée. */
+function partyKeepList(served, host, day, fiche) {
   const d = realS(), ids = [...new Set(pArr(served).map(x => x.r))].filter(id => d.recipes.some(r => r.id === id));
-  if (!ids.length) { toast('Aucun des cocktails servis ne se trouve dans le catalogue.'); return; }
-  const day = new Date((start || Date.now() / 1000) * 1000).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' });
-  const name = (`Soirée du ${day}` + (host ? ` chez ${host}` : '')).slice(0, 40);
-  d.lists.push({ id: 'l-' + Date.now().toString(36), name, items: ids }); save();
+  if (fiche && d.lists.some(l => l.fiche && l.fiche.id === fiche.id)) { toast('Déjà gardée dans Listes'); return; }
+  if (!ids.length && !fiche) { toast('Aucun des cocktails servis ne se trouve dans le catalogue.'); return; }
+  const date = new Date((day || Date.now() / 1000) * 1000).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' });
+  const name = `Soirée du ${date}` + (host ? ` chez ${host}` : '');
+  if (!fiche && d.lists.some(l => l.name === name && canon(l.items) === canon(ids))) { toast('Déjà gardée dans Listes'); return; }
+  const l = { id: 'l-' + Date.now().toString(36), name, fixed: false, items: ids }; if (fiche) l.fiche = fiche;
+  d.lists.push(l); save();
   toast(`Liste « ${name} » créée`);
   return true;
 }
 
+/* « Garder la recette » : copie d'une création (ou d'une version) de l'hôte dans le catalogue de l'appareil, comme recette d'un autre barman.
+   Les ingrédients propres à l'hôte sont copiés s'ils n'existent pas sur l'appareil ; rien ne reste lié à la party. */
+const partyKeptKey = r => pStr(PT.L && PT.L.host, 20) + '|' + lensId(r.id);
+function partyKeepRecipe(id) {
+  const r = S.recipes.find(x => x.id === id); if (!r || !r.host || !PT.my || PT.preview) return;
+  const d = realS(), key = partyKeptKey(r), host = PT.L.host;
+  if (d.recipes.some(x => x.keptOf === key)) { toast('Déjà dans mon catalogue'); return; }
+  const c = clone(r);
+  ['host', 'hostVer', 'hostOf', 'src'].forEach(k => delete c[k]);
+  c.id = 'r-' + Date.now().toString(36); c.created = Date.now(); c.keptOf = key;
+  if (r.hostVer) { c.name = `${r.name} · version de ${host}`.slice(0, 80); c.origin = 'Original'; c.by = 'other'; c.author = host; }
+  if (c.origin === 'Original') { c.by = 'other'; c.author = c.author || host; } else { c.by = ''; c.author = ''; c.source = c.source || `Recette de ${host}`; }
+  /* Variante d'une recette du catalogue : le lien est gardé ; d'une autre création de l'hôte : il ne mène nulle part sur l'appareil. */
+  if (!c.parent || /^h:/.test(c.parent) || !d.recipes.some(x => x.id === c.parent)) c.parent = '';
+  c.ings.flatMap(row => [row.id, ...pArr(row.alts).map(altId)]).forEach(i => { if (i && !d.ings[i] && S.ings[i]) d.ings[i] = clone(S.ings[i]); });
+  d.recipes.push(c); save(); lensApply(); partyBanner();
+  toast('Recette gardée dans mon catalogue');
+  if (sheetState && sheetState.type === 'detail' && sheetState.id === id) openDetail(id, true);
+}
+
 /* ---------- hôte : lancer, régler, servir, terminer ---------- */
-function pEnds(v) {
-  if (v === 'morning') { const d = new Date(); d.setHours(6, 0, 0, 0); if (d - Date.now() < 4 * 3600e3) d.setDate(d.getDate() + 1); return Math.floor(d / 1000); }
-  return Math.floor(Date.now() / 1000) + (+v || 6) * 3600;
+/* Fin de la party : comptée depuis la soirée prévue (ev), sinon depuis maintenant ; 7 jours au plus après le lancement. */
+function pEnds(v, ev) {
+  const base = ev ? ev * 1000 : Date.now(), max = Math.floor(Date.now() / 1000) + 7 * 86400 - 600;
+  if (v === 'morning') { const d = new Date(base); d.setHours(6, 0, 0, 0); if (d - base < 4 * 3600e3) d.setDate(d.getDate() + 1); return Math.min(max, Math.floor(d / 1000)); }
+  return Math.min(max, Math.floor(base / 1000) + (+v || 6) * 3600);
+}
+/* Soirée prévue saisie dans le formulaire : secondes, 0 si vide, null si invalide (message déjà affiché). */
+function pEventInput() {
+  const v = ($('#pf-event') || {}).value || ''; if (!v) return 0;
+  const t = Math.floor(new Date(v).getTime() / 1000), now = pNow() / 1000;
+  if (!Number.isFinite(t)) { partyErr('Date de la soirée invalide.'); return null; }
+  if (t < now - 3600) { partyErr('La soirée prévue est déjà passée : laisser le champ vide pour une party tout de suite.'); return null; }
+  if (t > now + 6 * 86400) { partyErr('Une party se lance 6 jours à l\'avance au plus.'); return null; }
+  return t;
 }
 function partyReadForm() {
   const sh = $('#sheet'), on = id => { const x = sh.querySelector('#' + id); return !!(x && x.checked); };
@@ -437,7 +478,7 @@ function partyReadForm() {
   return {
     name: (($('#pf-name') || {}).value || '').trim().replace(/\s+/g, ' '),
     pv: { bar: on('pf-bar'), hide: [...sh.querySelectorAll('[data-phide]')].filter(x => x.checked).map(x => x.dataset.phide), preps: on('pf-preps'), recipes: on('pf-recipes'), glasses: on('pf-glasses'), ratings: on('pf-ratings'), notes: on('pf-notes') ? 'public' : 'none', lists: all ? true : lists, menu: ($('#pf-menu') || {}).value || '', wishes: on('pf-wishes') },
-    ends: ($('#pf-ends') || {}).value || 'morning'
+    ends: ($('#pf-ends') || {}).value || 'morning', event: pEventInput()
   };
 }
 function partyErr(m) { const e = $('#pf-err'); if (e) { e.textContent = m; e.hidden = !m; if (m) e.scrollIntoView({ block: 'center', behavior: 'smooth' }); } else if (m) toast(m); }
@@ -445,11 +486,14 @@ async function partyLaunch(b) {
   const f = partyReadForm();
   if (!f.name) { partyErr('Saisir un prénom ou un surnom : il est montré aux invités.'); return; }
   if (f.name.length > 20) { partyErr('20 caractères au plus pour le prénom.'); return; }
+  if (f.event === null) return;
   b.disabled = true;
   try {
     if (canon(f.pv) !== canon(PT.prof.privacy)) await partySavePrivacy(f.pv);
-    const parts = partyParts(realS(), f.pv);
-    let j = await partyRpc('party_start', { p_name: f.name, p_ends: pEnds(f.ends), p_event: null, p_wishes: f.pv.wishes, p_fmt: PARTY_FMT, p_parts: parts, p_snap: { owned: (realS().owned || []).slice(0, 2000) } }, true);
+    const d = realS(), parts = partyParts(d, f.pv);
+    /* État de départ, pour la fiche de la soirée : bouteilles (« n'a pas passé la nuit »), étoiles (« nouveau coup de cœur »), liste À essayer. */
+    const snap = { owned: (d.owned || []).slice(0, 2000), ratings: d.ratings || {}, try: ((d.lists.find(l => l.id === 'try') || {}).items || []).slice(0, 500) };
+    let j = await partyRpc('party_start', { p_name: f.name, p_ends: pEnds(f.ends, f.event), p_event: f.event || null, p_wishes: f.pv.wishes, p_fmt: PARTY_FMT, p_parts: parts, p_snap: canon(snap).length < 90000 ? snap : { owned: snap.owned.slice(0, 500) } }, true);
     if (j.st === 'running') { j = await partyRpc('party_host_poll', {}, true); toast('Une party était déjà lancée depuis un autre appareil'); }
     PT.prof.name = f.name;
     PT.sent = Object.fromEntries(Object.entries(parts).map(([k, v]) => [k, canon(v)]));
@@ -462,21 +506,29 @@ async function partyLaunch(b) {
 async function partySaveShare(b) {
   const f = partyReadForm();
   if (!f.name) { partyErr('Saisir un prénom ou un surnom.'); return; }
+  if (f.event === null) return;
   b.disabled = true;
   try {
     await partySavePrivacy(f.pv);
-    const set = {};
-    if (f.name !== PT.host.name) set.name = f.name;
-    if (f.pv.wishes !== PT.host.wishes) set.wishes = f.pv.wishes;
+    const set = {}, h = PT.host;
+    if (f.name !== h.name) set.name = f.name;
+    if (f.pv.wishes !== h.wishes) set.wishes = f.pv.wishes;
+    if ((f.event || null) !== (h.event || null) && !(f.event && h.event && Math.abs(f.event - h.event) < 60)) {
+      set.event = f.event || null;
+      /* Soirée déplacée après la fin prévue : la fin passe au lendemain matin. */
+      if (f.event && h.ends < f.event + 3 * 3600) set.ends = Math.min(pEnds('morning', f.event), h.start + 7 * 86400);
+    }
     if (Object.keys(set).length) { hostApply(await partyRpc('party_set', { p: set }, true)); PT.prof.name = f.name; }
     await partyPublish();
     PT.screen = 'main'; openParty(true); toast('Réglages enregistrés');
-  } catch (e) { b.disabled = false; partyErr(pNetMsg(e)); }
+  } catch (e) { b.disabled = false; partyErr(/soirée invalide/.test(e.message) ? 'Date de la soirée impossible : elle doit précéder la fin de la party.' : pNetMsg(e)); }
 }
 async function partyHostCall(fn, args) {
   try { const j = await partyRpc(fn, args, true); hostApply(j); return j; }
   catch (e) { toast(pNetMsg(e)); return null; }
 }
+/* Fiche calculée mais pas encore gardée dans une liste : effacer le journal la perdrait. */
+const partyFicheAtRisk = () => !!(PT.fiche && PT.recap && PT.fiche.id === PT.recap.id && !realS().lists.some(l => l.fiche && l.fiche.id === PT.fiche.id));
 /* « Servi » depuis la fiche : pour qui (facultatif) et combien de verres. */
 function openPourPick(id) {
   const r = realS().recipes.find(x => x.id === id); if (!r || !hostLive()) return;
@@ -518,6 +570,7 @@ async function partyFirstLoad() {
     if (PT.host && PT.host.st === 'ended' && !PT.recap) PT.recap = await partyRpc('party_recap', {}, true);
   } catch (e) { PT.loadErr = pNetMsg(e); }
   if (sheetState && sheetState.type === 'party' && canon([PT.prof, PT.host && PT.host.v, PT.recap && PT.recap.id]) !== before) openParty(true);
+  if (PT.host && PT.host.st === 'ended' && PT.recap) partyFicheReady();
 }
 function partyScreenHTML() {
   if (PT.screen === 'join' && PT.join) return joinHTML();
@@ -573,8 +626,10 @@ function formHTML(edit) {
       <p class="hint">Jamais partagés : l'e-mail, les avis privés, la liste de courses, les notes des recettes non partagées.</p></section>
     <section class="panel"><h2>Déroulement</h2>
       ${ck('pf-wishes', pv.wishes, 'Les invités peuvent envoyer des envies')}
-      ${edit ? '' : `<label class="field" for="pf-ends"><span>Fin de la party</span><select id="pf-ends">${opts([['morning', 'Le matin, à 6 h'], ['3', 'Dans 3 h'], ['6', 'Dans 6 h'], ['12', 'Dans 12 h'], ['24', 'Dans 24 h'], ['72', 'Dans 3 jours']], 'morning')}</select></label>
-      <p class="hint">À la fin, les invités n'ont plus accès à rien. Tout est effacé du serveur 48 h après.</p>`}</section>
+      <label class="field" for="pf-event"><span>Soirée prévue <small>facultatif</small></span><input type="datetime-local" id="pf-event" value="${edit && PT.host.event ? pLocal(PT.host.event) : ''}" min="${pLocal(pNow() / 1000 - 3600)}" max="${pLocal(pNow() / 1000 + 6 * 86400)}"></label>
+      <p class="hint">Pour lancer la party quelques jours avant. D'ici là, les invités voient aussi les cocktails à un ingrédient près chez l'hôte, et leurs envies aident à faire les courses.</p>
+      ${edit ? '' : `<label class="field" for="pf-ends"><span>Fin de la party</span><select id="pf-ends">${opts([['morning', 'Le matin, à 6 h'], ['3', '3 h après le début'], ['6', '6 h après le début'], ['12', '12 h après le début'], ['24', '24 h après le début'], ['72', '3 jours après le début']], 'morning')}</select></label>
+      <p class="hint">Début : la soirée prévue, sinon le lancement. À la fin, les invités n'ont plus accès à rien. Tout est effacé du serveur 48 h après.</p>`}</section>
     <p class="err" id="pf-err" hidden></p>
     <div class="row-btns"><button class="btn primary" data-act="${edit ? 'party-share-save' : 'party-launch'}">${edit ? 'Enregistrer' : 'Lancer la party'}</button><button class="btn" data-act="party-form-cancel">Annuler</button></div>`;
 }
@@ -586,16 +641,21 @@ function hostHTML() {
   const has = id => realS().recipes.some(r => r.id === id);
   const groups = []; pend.forEach(w => { let g = groups.find(x => x.r === w.r); if (!g) groups.push(g = { r: w.r, n: w.n, items: [] }); g.items.push(w); });
   const rname = (r, n) => has(r) ? `<button class="pw-name" data-act="open" data-id="${esc(r)}">${esc(n)}</button>` : `<span class="pw-name">${esc(n)}</span>`;
+  /* Envie d'une recette qu'il manque de quoi faire (pré-soirée surtout) : ce qui manque, et « Ajouter aux courses ». */
+  const own = ownedSet(), lack = id => { const r = realS().recipes.find(x => x.id === id); if (!r) return ''; const a = analyze(r, own); if (!a.miss.length) return '';
+    return `<span class="pw-miss">Manque : ${esc(a.miss.map(ingName).join(', '))}</span>${shopIn(id) ? '<span class="pw-shop hint">Dans les courses</span>' : `<button class="btn small ghost" data-act="party-shop" data-id="${esc(id)}">Ajouter aux courses</button>`}`; };
+  const pre = pPre(h.event);
   const wishes = !groups.length ? `<p class="hint">${h.wishes ? 'Aucune envie en attente. Elles arrivent ici, avec le prénom de chaque invité.' : 'Envies désactivées : les invités voient le bar, sans pouvoir envoyer d\'envie.'}</p>`
     : groups.map(g => { const k = g.items.reduce((a, w) => a + w.k, 0), who = g.items.filter(w => w.g);
-      return `<div class="pw">${rname(g.r, g.n)}<span class="count">× ${k}</span><span class="pw-who">${who.length > 1 ? who.map(w => `<button class="chip" data-act="party-serve" data-ids="${w.id}" title="Servi pour ${esc(gName(w.g))}">${esc(gName(w.g))}</button>`).join('') : esc(who.map(w => gName(w.g)).join(', '))}</span><button class="btn small primary" data-act="party-serve" data-ids="${g.items.map(w => w.id).join(',')}">${who.length > 1 ? 'Tout servir' : 'Servi'}</button></div>`; }).join('') + (groups.some(g => g.items.filter(w => w.g).length > 1) ? '<p class="hint">Toucher un prénom pour servir une seule personne.</p>' : '');
+      return `<div class="pw">${rname(g.r, g.n)}<span class="count">× ${k}</span><span class="pw-who">${who.length > 1 ? who.map(w => `<button class="chip" data-act="party-serve" data-ids="${w.id}" title="Servi pour ${esc(gName(w.g))}">${esc(gName(w.g))}</button>`).join('') : esc(who.map(w => gName(w.g)).join(', '))}</span><button class="btn small primary" data-act="party-serve" data-ids="${g.items.map(w => w.id).join(',')}">${who.length > 1 ? 'Tout servir' : 'Servi'}</button>${lack(g.r)}</div>`; }).join('') + (groups.some(g => g.items.filter(w => w.g).length > 1) ? '<p class="hint">Toucher un prénom pour servir une seule personne.</p>' : '');
   const servedHTML = served.length ? `<details class="pw-served"><summary>Servis récemment (${served.length})</summary>${served.map(w => `<div class="pw done">${rname(w.r, w.n)}<span class="pw-who">${esc([w.g ? gName(w.g) : w.k > 1 ? `${w.k} verres` : '', pWhen(w.s)].filter(Boolean).join(' · '))}</span><button class="btn small ghost" data-act="party-unserve" data-ids="${w.id}">Annuler</button></div>`).join('')}</details>` : '';
   const here = h.guests.filter(g => !g.gone);
   const guests = h.guests.length ? h.guests.map(g => `<div class="pg${g.gone ? ' gone' : ''}"><span class="pg-n">${esc(g.n)}</span><span class="hint">${g.gone ? (g.gone === 'removed' ? 'Accès retiré' : 'A quitté la party') : `Depuis ${esc(pHM(new Date(g.at * 1000)))} · actif ${esc(pAgo(g.seen))}`}</span>${g.gone ? '' : `<button class="btn small ghost danger" data-act="party-rm" data-id="${g.id}">${UI.confirm === 'party-rm:' + g.id ? 'Confirmer' : 'Retirer'}</button>`}</div>`).join('')
     : '<p class="hint">Personne pour le moment. Les invités apparaissent ici dès leur arrivée.</p>';
   const url = h.token ? partyLink(h.token) : '';
   const maxEnd = h.start + 7 * 86400;
-  return `<p class="eyebrow">Zeste party · fin ${esc(pWhen(h.ends))}</p><h1 class="view">Chez ${esc(h.name)}</h1>
+  return `<p class="eyebrow">Zeste party · ${pre ? `soirée ${esc(pWhen(h.event))}` : `fin ${esc(pWhen(h.ends))}`}</p><h1 class="view">Chez ${esc(h.name)}</h1>
+    ${pre ? `<p class="party-pre">Pré-soirée : les invités préparent leurs envies, y compris les cocktails à un ingrédient près.</p>` : ''}
     <div class="party-grid">
       <section class="panel party-hero">
         ${h.open ? `<button class="party-qr" data-act="party-qr" aria-label="Agrandir le QR code">${qrSVG(url, "QR code d'invitation")}</button>
@@ -625,19 +685,27 @@ function hostEndedHTML() {
   const R = PT.recap, h = PT.host;
   if (!R) return `<p class="eyebrow">Zeste party</p><h1 class="view">Party terminée</h1><p class="hint">${esc(PT.loadErr || 'Chargement…')}</p>`;
   const agg = []; pArr(R.list).filter(w => w.s).forEach(w => { const x = agg.find(a => a.r === w.r); if (x) x.k += w.k; else agg.push({ r: w.r, n: w.n, k: w.k }); });
-  const nG = pArr(R.guests).length;
+  const nG = pArr(R.guests).length, f = PT.fiche && PT.fiche.id === R.id ? PT.fiche : null, kept = realS().lists.find(l => l.fiche && l.fiche.id === R.id);
+  const n = f ? f.anon.length : 0;
   return `<p class="eyebrow">Zeste party · ${esc(pWhen(R.start))}</p><h1 class="view">Party terminée</h1>
     <p>${nG} ${plural(nG, 'invité')}, fin ${esc(pWhen(R.end || h.end))}.</p>
-    <section class="panel"><h2>Cocktails servis</h2>${servedListHTML(agg)}${agg.length ? `<div class="row-btns"><button class="btn small" data-act="party-keep-list" data-who="host">Créer une liste avec ces cocktails</button></div>` : ''}</section>
-    <p class="hint">Le journal de la party est effacé du serveur 48 h après la fin.</p>
-    <div class="row-btns"><button class="btn" data-act="party-forget">Effacer maintenant</button><button class="btn primary" data-act="party-launch-open">Lancer une nouvelle party</button></div>`;
+    ${f ? `<section class="panel party-fiche"><h2>La soirée en chiffres</h2>
+      <p>${f.glasses} ${plural(f.glasses, 'cocktail')} et ${n ? `${n} ${n > 1 ? 'faits marquants' : 'fait marquant'}` : 'les grandes lignes'}, en image à partager : avec ou sans les prénoms des invités.</p>
+      <div class="row-btns"><button class="btn primary" data-act="party-fiche">Voir et partager</button></div>
+      <p class="hint">La fiche reste sur cet appareil : Zeste ne l'envoie à personne.</p></section>` : ''}
+    <section class="panel"><h2>Cocktails servis</h2>${servedListHTML(agg)}${agg.length ? `<div class="row-btns">${kept ? `<button class="btn small" data-act="view" data-v="lists">Liste gardée : ${esc(kept.name)}</button>` : `<button class="btn small" data-act="party-keep-list" data-who="host">${f ? 'Garder la liste et la fiche' : 'Créer une liste avec ces cocktails'}</button>`}</div>` : ''}</section>
+    <p class="hint">Le journal de la party est effacé du serveur 48 h après la fin${f && !kept ? ', et la fiche avec lui si elle n\'est pas gardée' : ''}.</p>
+    <div class="row-btns"><button class="btn" data-act="party-forget">${UI.confirm === 'party-forget' ? 'Confirmer : effacer' : 'Effacer maintenant'}</button><button class="btn primary" data-act="party-launch-open">${UI.confirm === 'party-launch-open' ? 'Confirmer : nouvelle party' : 'Lancer une nouvelle party'}</button></div>
+    ${['party-forget', 'party-launch-open'].includes(UI.confirm) ? '<p class="hint warn">La fiche de la soirée sera perdue : « Garder la liste et la fiche » la conserve dans Listes.</p>' : ''}`;
 }
 function guestHTML() {
   const g = PT.g, mine = g.list.filter(w => w.m && !w.s), others = g.list.filter(w => !w.m && !w.s), served = g.list.filter(w => w.s);
   const open = (r, n) => { const id = S.recipes.some(x => x.id === 'h:' + r) ? 'h:' + r : r; return PT.my && S.recipes.some(x => x.id === id) ? `<button class="pw-name" data-act="open" data-id="${esc(id)}">${esc(n)}</button>` : `<span class="pw-name">${esc(n)}</span>`; };
   const groups = []; others.forEach(w => { let x = groups.find(y => y.r === w.r); if (!x) groups.push(x = { r: w.r, n: w.n, who: [] }); x.who.push(w.g || 'Un invité'); });
-  return `<p class="eyebrow">Zeste party · fin ${esc(pWhen(g.ends))}</p><h1 class="view">Chez ${esc(g.host)}</h1>
+  const pre = pPre(g.event);
+  return `<p class="eyebrow">Zeste party · ${pre ? `soirée ${esc(pWhen(g.event))}` : `fin ${esc(pWhen(g.ends))}`}</p><h1 class="view">Chez ${esc(g.host)}</h1>
     <p class="hint">Prénom affiché : <b>${esc(g.name)}</b>.</p>
+    ${pre ? `<p class="party-pre">Avant la soirée : les envies aident ${esc(g.host)} à faire ses courses. Les cocktails à un ingrédient près peuvent aussi être demandés.</p>` : ''}
     <div class="seg" role="group" aria-label="Bar affiché"><button data-act="party-lens" data-v="1" class="${PT.my ? 'on' : ''}" aria-pressed="${!!PT.my}">Chez ${esc(g.host)}</button><button data-act="party-lens" data-v="0" class="${PT.my ? '' : 'on'}" aria-pressed="${!PT.my}">Chez moi</button></div>
     <p class="hint">${PT.my ? `Les recettes « réalisables » le sont avec le bar de ${esc(g.host)}.` : 'Les recettes « réalisables » le sont avec mon bar.'}</p>
     <div class="party-grid">
@@ -674,19 +742,20 @@ async function partyWake(on) {
 /* ---------- fiche recette : bloc « Chez l'hôte » (invité) ou « Party » (hôte) ---------- */
 function partyDetailBlock(r) {
   if (PT.my && PT.L) {
-    const L = PT.L, host = L.host, g = PT.g, hid = lensId(r.id), a = analyze(r, ownedSet()), can = !a.miss.length;
+    const L = PT.L, host = L.host, g = PT.g, hid = lensId(r.id), a = analyze(r, ownedSet()), can = !a.miss.length, near = a.miss.length === 1 && pPre(pEvent());
     const rt = L.ratings[r.id], note = L.notes[r.id];
     const list = g && !L.preview ? g.list : [], mine = list.find(w => w.m && !w.s && w.r === hid), others = list.filter(w => !w.m && !w.s && w.r === hid).map(w => w.g || 'un invité');
     let act;
-    if (L.preview) act = can ? `<button class="btn primary" disabled>♥ Envie</button><p class="hint">Aperçu : les invités envoient leurs envies avec ce bouton.</p>` : '';
+    if (L.preview) act = can || near ? `<button class="btn primary" disabled>♥ Envie</button><p class="hint">Aperçu : les invités envoient leurs envies avec ce bouton.</p>` : '';
     else if (!g.wishes) act = `<p class="hint">Envies désactivées par l'hôte.</p>`;
     else if (mine) act = `<div class="row-btns"><button class="btn primary on" data-act="party-wish" data-id="${esc(r.id)}" data-v="0" aria-pressed="true">♥ Envie envoyée</button><button class="btn small ghost" data-act="party-wish" data-id="${esc(r.id)}" data-v="0">Retirer</button></div>`;
-    else act = can ? `<button class="btn primary" data-act="party-wish" data-id="${esc(r.id)}" data-v="1">♥ Envie</button>` : '';
+    else act = can || near ? `<button class="btn primary" data-act="party-wish" data-id="${esc(r.id)}" data-v="1">♥ Envie</button>` : '';
+    const keep = r.host && !L.preview ? (realS().recipes.some(x => x.keptOf === partyKeptKey(r)) ? '<p class="hint">Recette gardée dans mon catalogue.</p>' : `<div class="row-btns"><button class="btn small" data-act="party-keep-recipe" data-id="${esc(r.id)}">Garder la recette</button></div><p class="hint">Une copie dans mon catalogue, à garder après la party.</p>`) : '';
     return `<section class="sec party-blk o4" id="party-blk"><h2>Chez ${esc(host)}</h2>
-      <p class="avail ${can ? 'ok' : 'miss'}">${can ? `Réalisable chez ${esc(host)}.` : `Manque chez ${esc(host)} : ${esc(a.miss.map(ingName).join(', '))}.`}</p>
+      <p class="avail ${can ? 'ok' : 'miss'}">${can ? `Réalisable chez ${esc(host)}.` : `Manque chez ${esc(host)} : ${esc(a.miss.map(ingName).join(', '))}.`}${near && !L.preview ? ` Avant la soirée, une envie permet à ${esc(host)} de l'ajouter à ses courses.` : ''}</p>
       ${rt ? `<p class="p-rate">${starsHTML(rt)} <span class="hint">${fmtRating(rt)}/5, note de ${esc(host)}</span></p>` : ''}
       ${note ? `<blockquote class="p-note">${esc(note)}<cite>Avis de ${esc(host)}</cite></blockquote>` : ''}
-      ${act}${others.length ? `<p class="hint">Aussi envie : ${esc(others.join(', '))}.</p>` : ''}</section>`;
+      ${act}${others.length ? `<p class="hint">Aussi envie : ${esc(others.join(', '))}.</p>` : ''}${keep}</section>`;
   }
   if (hostLive() && PT.host.code) {
     const h = PT.host, pend = h.list.filter(w => !w.s && w.r === r.id), served = h.list.filter(w => w.s && w.r === r.id);
@@ -713,12 +782,13 @@ function renderPartyHome(m) {
   const mine = S.recipes.filter(r => r.host).sort(byRate), na = ready.filter(isNA);
   const bc = findColl('grandes-quantites'), batch = bc ? uniq(collRecipes(bc)).filter(ok) : [];
   const g = PT.g, wanted = g && !L.preview ? [...new Set(g.list.filter(w => !w.s).map(w => w.r))].map(id => byId.get('h:' + id) || byId.get(id)).filter(Boolean) : [];
-  const nOwned = S.owned.length;
+  const nOwned = S.owned.length, near = pPre(pEvent()) ? uniq(S.recipes.filter(r => an.get(r.id).miss.length === 1)).sort(byRate) : [];
   m.innerHTML = `<header class="party-head"><p class="eyebrow">Zeste party</p><h1 class="view">Chez ${host}</h1>
     <p class="lead">${L.shared.includes('bar') ? `${nOwned} ${plural(nOwned, 'ingrédient')} dans le bar, <b>${ready.length}</b> ${plural(ready.length, 'cocktail')} ${ready.length > 1 ? 'réalisables' : 'réalisable'}.` : `${host} ne montre pas son bar : toutes les recettes sont comptées comme manquantes.`}</p></header>
     ${menu ? hrow(`Carte de la soirée : ${esc(menu.name)}`, listRecs(menu).map(r => hcard(r, ok(r) ? sub(r) : 'Manque ' + an.get(r.id).miss.length))) : ''}
     ${hrow('Envies du moment', wanted.map(r => hcard(r, 'Envie en attente')))}
     ${hrow(`Réalisables chez ${host}`, ready.slice(0, 16).map(r => hcard(r, sub(r))), `<button class="btn small ghost" data-act="go-cat" data-v="ok">Tout voir</button>`)}
+    ${hrow(`À un ingrédient près chez ${host}`, near.slice(0, 16).map(r => hcard(r, 'Manque ' + ingName(an.get(r.id).miss[0]))))}
     ${hrow(`Préférés de ${host}`, favs.slice(0, 16).map(r => hcard(r, sub(r))))}
     ${hrow(`Créations de ${host}`, mine.map(r => hcard(r, ok(r) ? sub(r) : 'Manque ' + an.get(r.id).miss.length)))}
     ${hrow('Sans alcool', na.slice(0, 16).map(r => hcard(r, sub(r))))}
@@ -753,14 +823,20 @@ async function partyAct(a, b) {
     case 'party-wish': b.disabled = true; await partyWish(id, b.dataset.v === '1'); b.disabled = false; return true;
     case 'party-leave': if (PT.g && !PT.g.ended && UI.confirm !== 'party-leave') { UI.confirm = 'party-leave'; openParty(true); return true; } UI.confirm = null; await partyLeave(); return true;
     case 'party-keep-list': {
-      if (b.dataset.who === 'guest' && PT.g && PT.g.ended) partyKeepList(PT.g.ended.served, PT.g.host, PT.g.start);
-      else if (PT.recap) { const s = pArr(PT.recap.list).filter(w => w.s).map(w => ({ r: w.r })); partyKeepList(s, '', PT.recap.start); }
+      if (b.dataset.who === 'guest' && PT.g && PT.g.ended) partyKeepList(PT.g.ended.served, PT.g.host, PT.g.event || PT.g.start);
+      else if (PT.recap) {
+        const R = PT.recap, s = pArr(R.list).filter(w => w.s).sort((x, y) => x.s - y.s), f = PT.fiche && PT.fiche.id === R.id ? PT.fiche : null;
+        if (partyKeepList(s.map(w => ({ r: w.r })), R.name, f ? f.day : s.length ? ficheDay(R, s[0].s) : R.start, f)) openParty(true);
+      }
       return true;
     }
     case 'party-launch-open':
       if (!ACC.s) { navView('data'); return true; }
       if (PT.g) { toast(PT.g.ended ? 'Fermer d\'abord le récapitulatif de la party précédente.' : 'Quitter d\'abord la party en cours chez ' + PT.g.host + '.'); return true; }
-      if (PT.host && PT.host.st === 'ended') { await partyRpc('party_forget', {}, true).catch(() => { }); PT.host = null; PT.recap = null; }
+      if (PT.host && PT.host.st === 'ended') {
+        if (partyFicheAtRisk() && UI.confirm !== 'party-launch-open') { UI.confirm = 'party-launch-open'; openParty(true); return true; }
+        UI.confirm = null; await partyRpc('party_forget', {}, true).catch(() => { }); PT.host = null; PT.recap = null;
+      }
       try { await partyProfile(); } catch (e) { toast(pNetMsg(e)); return true; }
       PT.screen = 'launch'; openParty(true); $('#sheet').scrollTop = 0; return true;
     case 'party-form': try { await partyProfile(); } catch (e) { toast(pNetMsg(e)); return true; } PT.screen = 'form'; openParty(true); $('#sheet').scrollTop = 0; return true;
@@ -774,8 +850,11 @@ async function partyAct(a, b) {
     case 'party-extend': await partyHostCall('party_set', { p: { ends: Math.min(PT.host.ends + (+b.dataset.v) * 3600, PT.host.start + 7 * 86400) } }); return true;
     case 'party-new-code': if (UI.confirm !== 'party-new-code') { UI.confirm = 'party-new-code'; openParty(true); return true; } UI.confirm = null; if (await partyHostCall('party_set', { p: { new_code: true } })) toast('Nouveau code'); return true;
     case 'party-rm': if (UI.confirm !== 'party-rm:' + id) { UI.confirm = 'party-rm:' + id; openParty(true); return true; } UI.confirm = null; await partyHostCall('party_remove_guest', { p_guest: +id }); return true;
-    case 'party-end': if (UI.confirm !== 'party-end') { UI.confirm = 'party-end'; openParty(true); return true; } UI.confirm = null; if (await partyHostCall('party_end', {})) { PT.recap = await partyRpc('party_recap', {}, true).catch(() => null); partyRefresh(); toast('Party terminée'); } return true;
-    case 'party-forget': await partyRpc('party_forget', {}, true).catch(() => { }); PT.host = null; PT.recap = null; partyStore(); openParty(true); return true;
+    case 'party-end': if (UI.confirm !== 'party-end') { UI.confirm = 'party-end'; openParty(true); return true; } UI.confirm = null; if (await partyHostCall('party_end', {})) { PT.recap = await partyRpc('party_recap', {}, true).catch(() => null); partyRefresh(); toast('Party terminée'); partyFicheReady(); } return true;
+    case 'party-fiche': if (PT.fiche) openFiche(PT.fiche); return true;
+    case 'party-shop': { const d = realS(), r = d.recipes.find(x => x.id === id); if (!r) return true; partyExitLens(); shopSet(r, servAmt(r)); save(); toast('Ajouté à la liste de courses'); openParty(true); return true; }
+    case 'party-keep-recipe': partyKeepRecipe(id); return true;
+    case 'party-forget': if (partyFicheAtRisk() && UI.confirm !== 'party-forget') { UI.confirm = 'party-forget'; openParty(true); return true; } UI.confirm = null; await partyRpc('party_forget', {}, true).catch(() => { }); PT.host = null; PT.recap = null; partyStore(); openParty(true); return true;
     case 'party-serve': case 'party-unserve': await partyHostCall('party_serve', { p_ids: b.dataset.ids.split(',').map(Number), p_on: a === 'party-serve' }); return true;
     case 'party-pour': openPourPick(id); return true;
     case 'party-pour-tog': { const P = PT.pour, g = +id; if (P.sel.has(g)) P.sel.delete(g); else P.sel.add(g); renderPourPick(); return true; }
