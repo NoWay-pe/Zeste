@@ -28,6 +28,13 @@ function fPlace(src) {
   return m && !/\d/.test(m[1]) ? m[1].trim() : null;
 }
 
+/* Espaces insécables à la française (avant « : », « % », dans « 23 h 41 », « 68 cL »), et coupure aux seules espaces ordinaires. */
+const fGlue = t => String(t).replace(/ (:|%|h\b|cL\b|L\b)/g, '\u00a0$1').replace(/\bh (\d)/g, 'h\u00a0$1').replace(/« /g, '«\u00a0').replace(/ »/g, '\u00a0»');
+function fWrap(ctx, t, max) {
+  const out = []; let cur = '';
+  t.split(/ +/).forEach(w => { const n = cur ? cur + ' ' + w : w; if (cur && ctx.measureText(n).width > max) { out.push(cur); cur = w; } else cur = n; });
+  if (cur) out.push(cur); return out;
+}
 /* Jour de la soirée : la date prévue, sinon celle du premier verre (un verre servi avant 6 h compte pour la veille). */
 const ficheDay = (R, t0) => +R.event || t0 - 6 * 3600;
 
@@ -208,7 +215,7 @@ function ficheCompute(R, d, hist) {
   const nGuests = pArr(R.guests).filter(g => g.gone !== 'removed').length;
   const c1 = top[0].rcp ? okColor(top[0].rcp.color) : '#8A2F6E';
   return {
-    v: FICHE_V, id: R.id, at: Date.now(), host, start: t0, end: t1, day: ficheDay(R, t0), guests: nGuests, glasses: N,
+    v: FICHE_V, id: R.id, at: Date.now(), host, start: t0, end: t1, day: ficheDay(R, t0), guests: nGuests, glasses: N, kinds: byR.size,
     accent: fAccent(c1), ribbon: fRibbon(served.flatMap(w => { const r = rec.get(w.r); return Array(Math.min(w.k, 6)).fill(r ? okColor(r.color) : '#C9C2C6'); })),
     curve: pts, named: choose(true), anon: choose(false), est: facts.some(f => ['spirit', 'duel', 'citrus'].includes(f.k))
   };
@@ -233,73 +240,139 @@ function fRibbon(cols) {
   return hs.map(([h, s]) => s < 18 || !keep.length ? hslToHex(h, 8, 84) : hslToHex(near(q(h)), 52, 70));
 }
 
-/* ---------- image ---------- */
+/* ---------- image ----------
+   Mise en page en blocs, façon infographie : en-tête (titre à gauche, anneau des verres à droite), bandeau de chiffres sombre,
+   grille asymétrique des faits (un grand bloc couleur, un bloc étroit sombre, puis des demi-blocs et des blocs pleine largeur),
+   courbe de la soirée dans son propre bloc, puis le pied. Palette limitée, dérivée de l'accent : fond clair teinté, blanc,
+   teinte claire, sombre teinté, accent ; les couleurs du ruban ne servent qu'à l'anneau. */
 async function ficheDraw(f, named) {
-  const { W, H, M, fg, muted, bg } = CARD, cw = W - 2 * M, A = f.accent;
+  const W = 1080, H = 1920, M = 60, G = 22, cw = W - 2 * M, A = f.accent, ah = hexToHsl(A)[0];
+  const C = { bg: hslToHex(ah, 22, 95), surf: '#FFFFFF', tint: mixHex(A, '#FFFFFF', .13), dark: hslToHex(ah, 26, 13), lite: hslToHex(ah, 72, 76), fg: CARD.fg, muted: CARD.muted };
   const css = getComputedStyle(document.documentElement), fam = k => css.getPropertyValue(k).trim() || 'sans-serif';
-  const FD = fam('--font-display'), FB = fam('--font-body'), FM = fam('--font-mono');
-  await Promise.all([`800 100px ${FD}`, `500 30px ${FB}`, `700 30px ${FB}`, `500 30px ${FM}`].map(x => document.fonts.load(x, 'Zeste 0123 ' + f.host).catch(() => { })));
+  const FD = fam('--font-display'), FB = fam('--font-body');
+  await Promise.all([`800 100px ${FD}`, `500 30px ${FB}`, `600 30px ${FB}`, `700 30px ${FB}`].map(x => document.fonts.load(x, 'Zeste 0123 ' + f.host).catch(() => { })));
   const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
   const ctx = cv.getContext('2d'); ctx.textBaseline = 'alphabetic';
-  ctx.fillStyle = mixHex(A, bg, .05); ctx.fillRect(0, 0, W, H);
-  // Ruban : un trait par verre servi, dans l'ordre de la soirée.
-  const rb = f.ribbon, sw = cw / Math.max(rb.length, 1);
-  ctx.save(); rrect(ctx, M, 150, cw, 34, 17); ctx.clip();
-  rb.forEach((c, i) => { ctx.fillStyle = c; ctx.fillRect(M + i * sw, 150, Math.ceil(sw) + 1, 34); });
-  ctx.restore();
-  let y = CARD.top + 40;
-  ctx.font = `700 29px ${FB}`; ctx.fillStyle = A; ctx.fillText('LA SOIRÉE EN CHIFFRES', M, y); y += 20;
-  let size = 128; const title = ('Chez ' + f.host).toUpperCase();
-  for (; size > 80; size -= 6) { ctx.font = `800 ${size}px ${FD}`; if (ctx.measureText(title).width <= cw) break; }
-  ctx.fillStyle = fg; ctx.fillText(fitText(ctx, title, cw), M - 3, y + size * .82); y += size * .94 + 8;
-  const day = new Date((f.day || f.start) * 1000).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
-  ctx.font = `500 33px ${FB}`; ctx.fillStyle = muted; ctx.fillText(cap1(day), M, y + 34); y += 74;
-  ctx.fillStyle = mixHex(A, CARD.line, .35); ctx.fillRect(M, y, cw, 2); y += 30;
+  /* Étincelle à quatre branches : repère des faits sans chiffre. */
+  const sparkle = (x, y, r, c) => { ctx.beginPath(); for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4 - Math.PI / 2, d = i % 2 ? r * .3 : r; ctx.lineTo(x + Math.cos(a) * d, y + Math.sin(a) * d); } ctx.closePath(); ctx.fillStyle = c; ctx.fill(); };
+  const box = (x, y, w, h, r, c) => { ctx.fillStyle = c; rrect(ctx, x, y, w, h, r); ctx.fill(); };
+  const fitSize = (t, font, max, from, to) => { let s = from; for (; s > to; s -= 2) { ctx.font = font(s); if (ctx.measureText(t).width <= max) break; } return s; };
+  ctx.fillStyle = C.bg; ctx.fillRect(0, 0, W, H);
 
-  // Faits : chiffre (ou mot court) à gauche, phrase à droite.
-  /* Mise en page mesurée d'abord : les faits sont centrés dans la place libre, avec un écart régulier. */
-  const list = named ? f.named : f.anon, bottom = f.curve.length ? 1330 : 1500, BW = 250;
-  ctx.font = `500 37px ${FB}`;
-  const rows = []; let used = 0;
-  list.forEach(x => { const lines = wrapText(ctx, x.t, cw - BW).slice(0, 3), h = Math.max(x.big ? 92 : 0, lines.length * 48); if (y + used + h <= bottom) { rows.push({ x, lines, h }); used += h; } });
-  const gap = Math.max(24, Math.min(64, (bottom - y - used) / Math.max(1, rows.length)));
-  y += Math.max(0, (bottom - y - used - gap * (rows.length - 1)) / 2 - 40);
-  rows.forEach(({ x, lines, h }) => {
-    if (x.big) {
-      let bs = 88; for (; bs > 44; bs -= 4) { ctx.font = `800 ${bs}px ${FD}`; if (ctx.measureText(x.big).width <= BW - 30) break; }
-      ctx.fillStyle = A; ctx.fillText(x.big, M, y + Math.min(h, 92) * .5 + bs * .36);
-    } else { ctx.fillStyle = A; ctx.fillRect(M, y + h / 2 - 3, 56, 6); }
-    ctx.font = `500 37px ${FB}`; ctx.fillStyle = fg;
-    const lx = M + BW, ly = y + (h - lines.length * 48) / 2;
-    lines.forEach((l, i) => ctx.fillText(l, lx, ly + 37 + i * 48));
-    y += h + gap;
+  // ----- En-tête : pastille penchée, titre, date ; anneau des verres servis à droite. -----
+  const R = 158, cx = W - M - R, cy = 262;
+  ctx.save(); ctx.translate(M + 6, 118); ctx.rotate(-.06);
+  ctx.font = `700 25px ${FB}`; const bt = 'LA SOIRÉE EN CHIFFRES', bw = ctx.measureText(bt).width + 40;
+  box(0, -36, bw, 52, 26, A); ctx.fillStyle = '#FFFFFF'; ctx.fillText(bt, 20, -1); ctx.restore();
+  const TW = cx - R - 40 - M, host = f.host.toUpperCase(), one = 'CHEZ ' + host, disp = s => `800 ${s}px ${FD}`;
+  let ty = 198, lines = [one], ts = fitSize(one, disp, TW, 168, 60);
+  if (ts < 112) { lines = ['CHEZ', host]; ts = Math.min(168, fitSize(host, disp, TW, 168, 56)); }
+  ctx.fillStyle = C.fg; ctx.font = disp(ts);
+  lines.forEach((l, i) => ctx.fillText(fitText(ctx, l, TW), M - 4, ty + ts * .8 + i * ts * .9));
+  ty += ts * .8 + (lines.length - 1) * ts * .9;
+  const day = new Date((f.day || f.start) * 1000).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
+  ctx.font = `600 34px ${FB}`; ctx.fillStyle = C.muted; ctx.fillText(fitText(ctx, cap1(day), TW), M, ty + 58);
+  // Anneau : un arc par verre servi, dans l'ordre de la soirée.
+  const rb = f.ribbon.length ? f.ribbon : ['#D8D2D5'], n = rb.length, gap = n > 1 ? Math.min(.05, .9 / n) : 0, step = Math.PI * 2 / n;
+  ctx.lineWidth = 50; ctx.lineCap = 'butt';
+  rb.forEach((c, i) => { const a0 = -Math.PI / 2 + i * step + gap / 2; ctx.beginPath(); ctx.arc(cx, cy, R - 25, a0, a0 + step - gap); ctx.strokeStyle = c; ctx.stroke(); });
+  ctx.textAlign = 'center'; ctx.fillStyle = C.fg; ctx.font = disp(fitSize(String(f.glasses), disp, 170, 112, 60)); ctx.fillText(String(f.glasses), cx, cy + 30);
+  ctx.font = `600 25px ${FB}`; ctx.fillStyle = C.muted; ctx.fillText(plural(f.glasses, 'cocktail'), cx, cy + 66); ctx.textAlign = 'left';
+
+  // ----- Bandeau de chiffres -----
+  const sy = 470, sh = 168, dur = Math.max(0, f.end - f.start), mins = Math.round(dur / 60);
+  const hh = Math.floor(mins / 60), qq = Math.round(mins % 60 / 15) * 15;
+  const durT = mins < 60 ? `${Math.max(1, mins)} min` : qq === 60 ? `${hh + 1} h` : `${hh} h${qq ? ' ' + qq : ''}`;
+  const cells = [[String(f.guests), plural(f.guests, 'invité')], [durT, 'de service'], f.kinds ? [String(f.kinds), f.kinds > 1 ? 'recettes différentes' : 'recette'] : [pHM(new Date(f.start * 1000)), 'premier verre']];
+  box(M, sy, cw, sh, 34, C.dark);
+  cells.forEach(([v, l], i) => {
+    const x = M + i * cw / 3, w = cw / 3;
+    if (i) { ctx.fillStyle = 'rgba(255,255,255,.14)'; ctx.fillRect(x, sy + 34, 2, sh - 68); }
+    ctx.textAlign = 'center'; ctx.font = disp(fitSize(v, disp, w - 40, 78, 40)); ctx.fillStyle = '#FFFFFF'; ctx.fillText(v, x + w / 2, sy + 96);
+    ctx.font = `600 25px ${FB}`; ctx.fillStyle = C.lite; ctx.fillText(l, x + w / 2, sy + 136); ctx.textAlign = 'left';
   });
 
-  // Courbe de la soirée (dès 2 h de service) : verres par demi-heure, heure de pointe annotée.
-  if (f.curve.length) {
-    const top = 1350, ch = 110, n = f.curve.length, mx = Math.max(...f.curve, 1), px = i => M + (n > 1 ? i * cw / (n - 1) : cw / 2), py = v => top + 72 + ch - v / mx * ch;
-    ctx.font = `600 24px ${FB}`; ctx.fillStyle = muted; ctx.fillText('VERRES PAR DEMI-HEURE', M, top + 22);
-    ctx.beginPath(); ctx.moveTo(px(0), py(0)); f.curve.forEach((v, i) => ctx.lineTo(px(i), py(v))); ctx.lineTo(px(n - 1), py(0)); ctx.closePath();
-    ctx.fillStyle = mixHex(A, bg, .2); ctx.fill();
-    ctx.beginPath(); f.curve.forEach((v, i) => i ? ctx.lineTo(px(i), py(v)) : ctx.moveTo(px(i), py(v))); ctx.strokeStyle = A; ctx.lineWidth = 5; ctx.lineJoin = 'round'; ctx.stroke();
+  // ----- Faits : grille asymétrique -----
+  const list = (named ? f.named : f.anon).slice(), byBig = list.filter(x => x.big), order = [];
+  const take = pref => { const x = pref.find(y => !order.includes(y)) || list.find(y => !order.includes(y)); if (x) order.push(x); };
+  take(byBig); take(byBig); list.forEach(x => { if (!order.includes(x)) order.push(x); });
+  const rows = [], N = order.length;
+  if (N === 1) rows.push([['hero', 1]]);
+  else if (N) { rows.push([['hero', .64], ['side', .36]]); let i = 2; while (i < N) { if (N - i === 1) { rows.push([['wide', 1]]); i++; } else { rows.push(rows.length % 2 ? [['tint', .5], ['plain', .5]] : [['plain', .5], ['tint', .5]]); i += 2; } } }
+  const ST = {
+    hero: { bg: A, num: '#FFFFFF', txt: '#FFFFFF', ns: 176, fs: 42 }, side: { bg: C.dark, num: C.lite, txt: '#FFFFFF', ns: 116, fs: 31 },
+    tint: { bg: C.tint, num: A, txt: C.fg, ns: 112, fs: 34 }, plain: { bg: C.surf, num: A, txt: C.fg, ns: 112, fs: 34 }, wide: { bg: C.surf, num: A, txt: C.fg, ns: 120, fs: 37 }
+  };
+  const PAD = 36, top0 = sy + sh + G, curveH = f.curve.length ? 250 : 0, bottom0 = 1742 - (curveH ? curveH + G : 0);
+  // Mesure d'un bloc : hauteur voulue pour un fait, à l'échelle k.
+  const plan = (x, st, w, k) => {
+    const s = ST[st], wide = st === 'wide' && x.big, nw = wide ? 270 : w - 2 * PAD;
+    const ns = x.big ? fitSize(x.big, disp, nw, Math.round(s.ns * k), 40) : 0, fs = Math.round(s.fs * k * (x.big ? 1 : 1.14)), lh = Math.round(fs * 1.27);
+    ctx.font = disp(ns || 40); const bw = wide ? Math.max(150, ctx.measureText(x.big).width + 48) : 0;
+    ctx.font = `600 ${fs}px ${FB}`; const tw = w - 2 * PAD - bw, ls = fWrap(ctx, fGlue(x.t), tw).slice(0, 4);
+    const head = x.big ? (wide ? 0 : ns * .8 + 22) : 30;
+    return { x, st, ns, fs, lh, ls, wide, h: Math.max(wide ? ns * .8 + 2 * PAD : 0, 2 * PAD + head + ls.length * lh) };
+  };
+  let k = 1, laid;
+  for (; k >= .7; k -= .05) {
+    let i = 0; laid = rows.map(r => { const cellsR = r.map(([st, p]) => plan(order[i++], st, cw * p - (r.length > 1 ? G / 2 : 0), k)); return { cells: cellsR, h: Math.max(...cellsR.map(c => Math.max(c.h, c.st === 'hero' ? 300 : c.st === 'side' ? 300 : 200))) }; });
+    if (laid.reduce((a, r) => a + r.h, 0) + G * (laid.length - 1) <= bottom0 - top0) break;
+  }
+  while (laid.length && laid.reduce((a, r) => a + r.h, 0) + G * (laid.length - 1) > bottom0 - top0) laid.pop();
+  const used = laid.reduce((a, r) => a + r.h, 0) + G * Math.max(0, laid.length - 1), extra = bottom0 - top0 - used;
+  const grow = laid.length ? Math.min(110, extra / laid.length) : 0;
+  let y = top0 + Math.max(0, (extra - grow * laid.length) / 2);
+  laid.forEach(r => {
+    r.h += grow; let x = M;
+    r.cells.forEach(c => {
+      const s = ST[c.st], w = r.cells.length > 1 ? (c.st === 'hero' ? cw * .64 : c.st === 'side' ? cw * .36 : cw * .5) - G / 2 : cw;
+      box(x, y, w, r.h, 34, s.bg);
+      if (c.wide) {
+        ctx.font = disp(c.ns); ctx.fillStyle = s.num; ctx.fillText(c.x.big, x + PAD, y + r.h / 2 + c.ns * .36);
+        const tx = x + PAD + Math.max(150, ctx.measureText(c.x.big).width + 48);
+        ctx.font = `600 ${c.fs}px ${FB}`; ctx.fillStyle = s.txt; const ty0 = y + (r.h - c.ls.length * c.lh) / 2 + c.fs * .95;
+        c.ls.forEach((l, j) => ctx.fillText(l, tx, ty0 + j * c.lh));
+      } else {
+        let yy = y + PAD;
+        if (c.x.big) { ctx.font = disp(c.ns); ctx.fillStyle = s.num; ctx.fillText(c.x.big, x + PAD - 2, yy + c.ns * .8); }
+        else sparkle(x + PAD + 26, yy + 26, 26, s.num);
+        // Texte calé en bas du bloc : le chiffre en haut, la phrase en bas, comme une carte.
+        ctx.font = `600 ${c.fs}px ${FB}`; ctx.fillStyle = s.txt;
+        const tb = y + r.h - PAD - (c.ls.length - 1) * c.lh - c.fs * .25;
+        c.ls.forEach((l, j) => ctx.fillText(l, x + PAD, tb + j * c.lh));
+      }
+      x += w + G;
+    });
+    y += r.h + G;
+  });
+
+  // ----- Courbe de la soirée (dès 2 h de service) -----
+  if (curveH) {
+    const by = 1742 - curveH; box(M, by, cw, curveH, 34, C.surf);
+    ctx.font = `700 24px ${FB}`; ctx.fillStyle = C.muted; ctx.fillText('VERRES PAR DEMI-HEURE', M + PAD, by + PAD + 18);
+    const n = f.curve.length, mx = Math.max(...f.curve, 1), x0 = M + PAD, x1 = M + cw - PAD, y0 = by + 92, y1 = by + curveH - 62;
+    const px = i => x0 + (n > 1 ? i * (x1 - x0) / (n - 1) : (x1 - x0) / 2), py = v => y1 - v / mx * (y1 - y0);
+    ctx.beginPath(); ctx.moveTo(px(0), y1); f.curve.forEach((v, i) => ctx.lineTo(px(i), py(v))); ctx.lineTo(px(n - 1), y1); ctx.closePath(); ctx.fillStyle = C.tint; ctx.fill();
+    ctx.beginPath(); f.curve.forEach((v, i) => i ? ctx.lineTo(px(i), py(v)) : ctx.moveTo(px(i), py(v))); ctx.strokeStyle = A; ctx.lineWidth = 6; ctx.lineJoin = 'round'; ctx.stroke();
     const pk = f.curve.indexOf(mx), lbl = `Pointe à ${pHM(new Date((f.start + pk * 1800) * 1000))}`;
-    ctx.fillStyle = A; ctx.beginPath(); ctx.arc(px(pk), py(mx), 9, 0, Math.PI * 2); ctx.fill();
-    ctx.font = `600 26px ${FB}`; const lw = ctx.measureText(lbl).width; ctx.fillText(lbl, Math.min(W - M - lw, Math.max(M, px(pk) - lw / 2)), py(mx) - 18);
+    ctx.fillStyle = A; ctx.beginPath(); ctx.arc(px(pk), py(mx), 10, 0, Math.PI * 2); ctx.fill();
+    ctx.font = `700 26px ${FB}`; const lw = ctx.measureText(lbl).width, lx = Math.min(x1 - lw, Math.max(x0 + 330, px(pk) + 18));
+    ctx.fillText(lbl, lx, Math.max(by + PAD + 18, py(mx) + 9));
+    ctx.font = `600 23px ${FB}`; ctx.fillStyle = C.muted; ctx.fillText(pHM(new Date(f.start * 1000)), x0, y1 + 40);
+    ctx.textAlign = 'right'; ctx.fillText(pHM(new Date(f.end * 1000)), x1, y1 + 40); ctx.textAlign = 'left';
   }
 
-  // Bornes, puis pied (marque, adresse, mention légale).
-  const by = CARD.bottom - 8;
-  ctx.font = `500 29px ${FB}`; ctx.fillStyle = muted;
-  const t0 = pHM(new Date(f.start * 1000)), t1 = pHM(new Date(f.end * 1000));
-  ctx.fillText(fitText(ctx, `${t0 === t1 ? 'À ' + t0 : `De ${t0} à ${t1}`} · ${f.guests} ${plural(f.guests, 'invité')} · ${f.glasses} ${plural(f.glasses, 'cocktail')}`, cw), M, by);
-  if (f.est && list.some(x => ['spirit', 'duel', 'citrus'].includes(x.k))) { ctx.font = `400 22px ${FB}`; ctx.fillText('Volumes : estimation d\'après les recettes.', M, by + 36); }
-  const fy = CARD.bottom + 92;
-  ctx.save(); ctx.translate(M, fy - 37); ctx.scale(1.9, 1.9); ctx.strokeStyle = fg; ctx.lineWidth = 2.2; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  // ----- Pied : marque, adresse, mentions -----
+  const fy = 1822;
+  ctx.save(); ctx.translate(M, fy - 37); ctx.scale(1.9, 1.9); ctx.strokeStyle = C.fg; ctx.lineWidth = 2.2; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
   ctx.stroke(new Path2D('M3 5h18L12 15z')); ctx.stroke(new Path2D('M12 15v6M8 21h8')); ctx.restore();
-  ctx.font = `800 46px ${FD}`; ctx.fillStyle = fg; ctx.fillText('ZESTE', M + 56, fy);
+  ctx.font = `800 46px ${FD}`; ctx.fillStyle = C.fg; ctx.fillText('ZESTE', M + 56, fy);
   const site = (location.host + location.pathname).replace(/(index\.html)?$/, '').replace(/\/$/, '');
-  ctx.font = `500 26px ${FB}`; ctx.fillStyle = muted; ctx.textAlign = 'right'; ctx.fillText(fitText(ctx, site, cw - 260), W - M, fy - 3); ctx.textAlign = 'left';
-  ctx.font = `400 21px ${FB}`; ctx.fillText("L'abus d'alcool est dangereux pour la santé. À consommer avec modération.", M, fy + 48);
+  ctx.font = `600 26px ${FB}`; ctx.fillStyle = C.muted; ctx.textAlign = 'right'; ctx.fillText(fitText(ctx, site, cw - 260), W - M, fy - 3); ctx.textAlign = 'left';
+  const vol = f.est && laid.some(r => r.cells.some(c => ['spirit', 'duel', 'citrus'].includes(c.x.k)));
+  ctx.font = `400 21px ${FB}`;
+  ctx.fillText("L'abus d'alcool est dangereux pour la santé. À consommer avec modération.", M, fy + 46);
+  if (vol) ctx.fillText('Volumes estimés d\'après les recettes.', M, fy + 76);
   return cv;
 }
 
@@ -346,7 +419,7 @@ function ficheClean(f) {
   if (f.v !== FICHE_V || !num(f.start)) return null;
   return {
     v: FICHE_V, id: f.id, at: num(f.at), host: pStr(f.host, 20), start: num(f.start), end: num(f.end) || num(f.start), day: num(f.day) || num(f.start),
-    guests: Math.max(0, Math.round(num(f.guests))), glasses: Math.max(0, Math.round(num(f.glasses))), accent: hex(f.accent) ? f.accent : '#8A2F6E',
+    guests: Math.max(0, Math.round(num(f.guests))), glasses: Math.max(0, Math.round(num(f.glasses))), kinds: Math.max(0, Math.round(num(f.kinds))), accent: hex(f.accent) ? f.accent : '#8A2F6E',
     ribbon: pArr(f.ribbon).filter(hex).slice(0, 72), curve: pArr(f.curve).slice(0, 400).map(x => Math.max(0, num(x))),
     named: facts(f.named), anon: facts(f.anon), est: !!f.est
   };
