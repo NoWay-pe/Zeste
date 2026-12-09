@@ -1,7 +1,7 @@
 /* Zeste : logique de l'application. Les données de départ sont dans data.js. */
 'use strict';
 
-const APP_VERSION = '0.57.0';
+const APP_VERSION = '0.57.1';
 const KEY = 'zeste-v1';
 const UNITS = [['ml', 'mL'], ['cl', 'cL'], ['oz', 'oz (→ mL)'], ['cup', 'cup (→ mL)'], 'g', ['', 'sans unité'], 'trait', 'goutte', 'c. de bar', 'c. à café', 'c. à soupe', 'pièce', 'feuille', 'brin', 'quartier', 'tranche', 'pincée', 'à compléter'];
 const UNIT_LBL = { ml: 'mL', cl: 'cL', oz: 'oz' }; // unités affichées (SI : litre en L majuscule)
@@ -1783,10 +1783,10 @@ function renderGlassesTab() {
     <span class="glass-ic">${glassSVG(g.type, '#E8C47A', '', '')}</span>
     <input type="text" class="gl-name" data-glass="${esc(g.id)}" data-f="name" value="${esc(g.name)}" aria-label="Nom du verre" maxlength="40">
     <span class="gl-ml"><input type="text" inputmode="numeric" data-glass="${esc(g.id)}" data-f="ml" value="${esc(g.ml)}" aria-label="Contenance de ${esc(g.name)} en mL"><span>mL</span></span>
-    ${n > 1 ? `<button class="chip${d ? ' on' : ''}" data-act="glass-def" data-id="${esc(g.id)}" aria-pressed="${d}">${d ? '✓ Par défaut' : 'Par défaut'}</button>` : ''}
+    ${n > 1 ? `<button class="icon-btn gl-def${d ? ' on' : ''}" data-act="glass-def" data-id="${esc(g.id)}" aria-pressed="${d}" title="${d ? 'Verre par défaut' : 'Utiliser par défaut'}" aria-label="${d ? esc(g.name) + ' : verre par défaut' : 'Utiliser ' + esc(g.name) + ' par défaut'}">${d ? '★' : '☆'}</button>` : ''}
     <button class="icon-btn" data-act="glass-del" data-id="${esc(g.id)}" aria-label="Retirer ${esc(g.name)}">×</button></li>`; };
   return `<div class="glasses">
-    <p class="pro-note">Avec la contenance de chaque verre, les recettes s'ajustent pour le remplir, glace comprise. Plusieurs verres d'un même type : celui par défaut est utilisé, les autres se choisissent sur la fiche.</p>
+    <p class="pro-note">Avec la contenance de chaque verre, les recettes s'ajustent pour le remplir, glace comprise. Plusieurs verres d'un même type : celui par défaut (★) est utilisé, les autres se choisissent sur la fiche.</p>
     <section class="panel gl-add"><h2>Ajouter un verre</h2>
       <div class="fgrid">
         <label class="field ofield" for="gl-type"><span>Type</span><select id="gl-type">${opts(GLASSES, add)}</select></label>
