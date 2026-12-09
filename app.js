@@ -1636,19 +1636,29 @@ function servRow(r, a1 = 'serv', a2 = 'serv-set') {
    Les allongeurs (eau gazeuse, tonic, soda, vin effervescent…) absorbent l'écart quand ils le peuvent : le reste de la recette
    ne bouge pas, pour ne pas doubler l'alcool d'un highball servi dans un grand verre. « À compléter » remplit le verre de lui-même.
    Les recettes données pour un volume (r.batch : pichet, bol) ne s'ajustent pas. */
-const ICE = [['sans', 'Sans glace'], ['glacons', 'Sur glaçons'], ['pilee', 'Sur glace pilée']];
-const ICE_FILL = { sans: .8, glacons: .45, pilee: .45 };
-const VOL_DIL = { 'Shaker': .25, 'Verre à mélange': .18, 'Dans le verre': .1, 'Dans un pichet': .05, 'À la casserole': 0, 'Blender': .5 };
+const ICE = [['sans', 'Sans glace'], ['peu', 'Quelques glaçons'], ['glacons', 'Sur glaçons'], ['pilee', 'Sur glace pilée']];
+const ICE_FILL = { sans: .8, peu: .7, glacons: .6, pilee: .5 };
+/* Verres qu'on ne remplit pas : un verre à vin se sert au tiers sans glace. */
+const TYPE_FILL = { 'Verre à vin': { sans: .35, peu: .4, glacons: .5, pilee: .45 } };
+/* Alcool pur au-delà duquel la recette n'est plus augmentée (36 mL, environ 3 verres standard), sauf si l'original en contient déjà plus. */
+const ALC_MAX = 36;
+const VOL_DIL = { 'Shaker': .25, 'Verre à mélange': .18, 'Dans le verre': .1, 'Dans un pichet': .05, 'À la casserole': 0, 'Blender': .9 };
 const ICE_TYPES = ['Highball', 'Old fashioned', 'Hurricane', 'Mug cuivre', 'Timbale'], NEAT_TYPES = ['Coupe', 'Martini', 'Flûte', 'Tasse', 'Irish coffee'];
+/* Verres des cocktails courts (old fashioned sur glace ou un gros glaçon, julep en timbale) : ils restent bas dans le verre, c'est voulu.
+   La recette n'y est jamais augmentée, seulement réduite si le verre est trop petit. */
+const SHORT_TYPES = ['Old fashioned', 'Timbale'];
 const FIT_MIN = .5, FIT_MAX = 2;
 /* Glace servie dans le verre, d'après les étapes : on écarte celles du shaker, du verre à mélange et du blender. */
 function inferIce(r) {
   let ice = '';
   (r.steps || []).forEach(s => {
     let t = norm(s).replace(/glace (a la |a )?vanille|boules? de glace/g, '');
+    if (/shaker|verre a melange|mixer|blender/.test(t)) return; // glace du shaker, du verre à mélange ou du blender : pas dans le verre
     if (/sans (glace|glacons)\b/.test(t)) { if (!ice) ice = 'sans'; t = t.replace(/sans (glace|glacons)\b/g, ''); }
-    if (/shaker|verre a melange|mixer|blender|carafe|pichet|^remuer/.test(t) || !/\bglaces?\b|\bglacons?\b/.test(t)) return;
-    if (/pilee/.test(t)) ice = 'pilee'; else if (ice !== 'pilee') ice = 'glacons';
+    if (/carafe|pichet|^remuer/.test(t) || !/\bglaces?\b|\bglacons?\b/.test(t)) return;
+    if (/pilee|concassee/.test(t)) ice = 'pilee';
+    else if (/quelques glacons|un peu de glace|un ou deux glacons|deux ou trois glacons/.test(t)) { if (ice !== 'pilee') ice = 'peu'; }
+    else if (ice !== 'pilee' && ice !== 'peu') ice = 'glacons';
   });
   return ice;
 }
@@ -1689,27 +1699,40 @@ function fitRow(row, k) {
 }
 /* Ajustement d'une recette à un verre { type, ml }. Renvoie { rows, k (rapport des volumes servis), kr, capped, ice, fillMl }. */
 function fitTo(r, g) {
-  const ice = iceFor(r, g.type), dil = VOL_DIL[r.method] != null ? VOL_DIL[r.method] : .15, fillMl = g.ml * ICE_FILL[ice];
-  let rest = 0, len = 0, fill = false;
+  const ice = iceFor(r, g.type), fillMl = g.ml * ((TYPE_FILL[g.type] || {})[ice] || ICE_FILL[ice]);
+  /* Au blender, l'eau de fonte dépend de la glace mixée avec : aucune, quelques glaçons, ou beaucoup (boisson frappée). */
+  const blend = (r.steps || []).map(norm).filter(t => /mixer|blender/.test(t) && /\bglaces?\b|\bglacons?\b/.test(t));
+  const dil = r.method === 'Blender' ? (!blend.length ? 0 : blend.every(t => /quelques glacons/.test(t)) ? .3 : VOL_DIL.Blender) : VOL_DIL[r.method] != null ? VOL_DIL[r.method] : .15;
+  let rest = 0, len = 0, fill = false, alcR = 0, alcL = 0;
+  /* Ingrédient servi à côté (ex. le prosecco du Porn Star Martini) : hors du verre, il ne compte pas et ne change pas. */
+  const aside = new Set(r.ings.filter(row => (r.steps || []).some(s => { const t = norm(s); return /a cote|a part\b/.test(t) && t.includes(norm(ingName(row.id)).split(' ')[0]); })).map(row => row.id));
   r.ings.forEach(row => {
+    if (aside.has(row.id)) return;
     if (row.unit === 'à compléter') { fill = true; return; }
-    const f = ML[row.unit]; if (f == null) return; const v = qMid(row) * f;
-    if (isLong(row.id)) len += v; else rest += v;
+    const i = S.ings[row.id] || {};
+    /* En grammes : compté comme des mL (yaourt, purée…), sauf le sucre, les épices et les herbes, qui ne prennent guère de place. */
+    const f = row.unit === 'g' ? (['Sirops & sucres', 'Herbes & épices'].includes(i.fam) ? null : 1) : ML[row.unit]; if (f == null) return;
+    const v = qMid(row) * f, a = v * (+i.abv || 0) / 100;
+    if (isLong(row.id)) { len += v; alcL += a; } else { rest += v; alcR += a; }
   });
   const base = rest * (1 + dil), now = base + len, out = { rows: r.ings, k: 1, kr: 1, capped: false, ice, fillMl };
   if (!now) return out;
-  const clamp = k => { const c = Math.max(FIT_MIN, Math.min(FIT_MAX, k)); if (c !== k) out.capped = true; return c; };
+  const hi = SHORT_TYPES.includes(g.type) ? 1 : FIT_MAX;
+  const clamp = k => { const c = Math.max(FIT_MIN, Math.min(hi, k)); if (c !== k && hi === FIT_MAX) out.capped = true; return c; };
   let kr, kl;
   if (fill) { kr = base ? Math.max(FIT_MIN, Math.min(1, (fillMl - FILL_MIN) / base)) : 1; kl = 1; }
   else if (len && base) {
     const want = fillMl - base;
-    if (want >= len * .6 && want <= len * 1.8) { kr = 1; kl = want / len; } else kr = kl = clamp(fillMl / now);
+    if (want >= len * .6 && want <= len * 1.8) { kr = 1; kl = Math.min(hi === 1 ? 1 : 9, want / len); } else kr = kl = clamp(fillMl / now);
   } else kr = kl = clamp(fillMl / now);
+  const lim = Math.max(ALC_MAX, alcR + alcL);
+  if (kr > 1 && alcR && alcR * kr + alcL * kl > lim) { kr = Math.max(1, (lim - alcL * kl) / alcR); out.capped = false; out.alc = true; }
+  if (kl > 1 && alcL && alcR * kr + alcL * kl > lim) { kl = Math.max(1, (lim - alcR * kr) / alcL); out.alc = true; }
   if (Math.abs(kr - 1) < .08) kr = 1;
   if (Math.abs(kl - 1) < .08) kl = 1;
   out.kr = kr;
   out.k = (base * kr + len * kl) / now;
-  out.rows = r.ings.map(row => fitRow(row, row.unit === 'à compléter' ? 1 : isLong(row.id) ? kl : kr));
+  out.rows = r.ings.map(row => fitRow(row, row.unit === 'à compléter' || aside.has(row.id) ? 1 : isLong(row.id) ? kl : kr));
   return out;
 }
 /* État de la fiche : 'batch' (volume, pas d'ajustement), 'none' (aucun verre de ce type), 'off' (recette d'origine), 'on'. */
@@ -1733,7 +1756,7 @@ function fitHTML(r, f) {
   const same = f.state === 'on' && f.rows.every((x, i) => x === r.ings[i]);
   const what = f.state === 'off' ? "Recette d'origine" : same ? 'Bonne mesure' : f.k === 1 ? 'Ajustée' : `Ajustée ${kTxt(f.k)}`;
   const hint = f.state === 'off' ? `<button class="linkish" data-act="fit-on" data-id="${esc(r.id)}">Ajuster à ce verre</button>`
-    : `${esc(iceLabel(f.ice))}${same ? ' · les quantités de la recette conviennent à ce verre' : ''}${f.capped ? ' · ajustement limité : ce verre est très différent de celui de la recette' : ''}${same ? '' : ` · <button class="linkish" data-act="fit-off" data-id="${esc(r.id)}">Voir la recette d'origine</button>`}`;
+    : `${esc(iceLabel(f.ice))}${same ? ' · les quantités de la recette conviennent à ce verre' : ''}${f.alc ? ' · ajustement limité pour ne pas dépasser environ 3 verres standard d\'alcool' : f.capped ? ' · ajustement limité : ce verre est très différent de celui de la recette' : ''}${same ? '' : ` · <button class="linkish" data-act="fit-off" data-id="${esc(r.id)}">Voir la recette d'origine</button>`}`;
   return `<div class="fit"><button class="fit-g" data-act="fit-open" data-id="${esc(r.id)}" aria-haspopup="dialog" aria-label="Changer de verre (actuel : ${esc(g.name)}, ${esc(mlTxt(g.ml))})">${GLASS_ICON}<span class="fit-n">${esc(g.name)} · ${esc(mlTxt(g.ml))}${other ? `<small>${esc(g.type)} au lieu de ${esc(r.glass)}</small>` : ''}</span><span class="fit-b${f.state === 'on' && f.k !== 1 ? ' on' : ''}">${esc(what)}</span></button><p class="hint fit-h">${hint}</p></div>`;
 }
 /* Surfenêtre du choix du verre : les verres du type de la recette, puis, à la demande, tous les autres. */

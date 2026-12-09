@@ -55,14 +55,20 @@ Supabase › Authentication › URL Configuration : Site URL `https://zeste-cock
   personnelle (`ver: true`, id `mv-<id de l'original>`, `parent` = l'original), synchronisée avec le compte ; l'original reste visible,
   avec un lien vers la version et inversement. Les recettes du catalogue modifiées avant la 0.56 sont converties en versions au démarrage
   (sans compte) ou dès que la base a confirmé que le compte n'est pas admin ; l'admin garde la modification directe pour publier.
-- Ma verrerie (Mon bar › Ma verrerie, aussi accessible depuis Données) : les verres de l'utilisateur (`glasses` : type, nom, contenance en ml, un par défaut par type),
+- Ma verrerie (Mon bar › Ma verrerie, aussi accessible depuis Données) : les verres de l'utilisateur (`glasses` : type, nom, contenance totale en mL, un par défaut par type),
   synchronisés avec le compte dans la section `prefs` (avec `glassPick`, le verre choisi sur chaque fiche ou `orig` pour la recette d'origine).
-  Sur la fiche, la recette s'ajuste automatiquement au verre par défaut de son type (`fitTo` dans `app.js`) : volume servi = ingrédients + dilution
-  selon la méthode, visé = contenance × remplissage (80 % sans glace, 45 % sur glaçons ou glace pilée). Les allongeurs (eau gazeuse, tonic, soda,
-  vin effervescent…) absorbent l'écart quand ils le peuvent, le reste de la recette ne bouge pas ; « à compléter » remplit de lui-même.
-  Ajustement limité de ×0,5 à ×2 ; arrondis à 5 ml (2,5 ml sous 15 ml), traits, cuillères et pièces entiers. Recettes données pour un volume (`batch`) : pas d'ajustement.
-  La glace servie est le champ `ice` de la recette (`sans`, `glacons`, `pilee`, formulaire « Glace dans le verre ») ; sans lui, elle est devinée
-  d'après les étapes, la méthode et le verre. Pour le catalogue : `supabase/verrerie-glace.sql` (à lancer une fois).
+  Sur la fiche, la recette s'ajuste automatiquement au verre par défaut de son type (`fitTo` dans `app.js`) :
+  - volume servi = ingrédients (les grammes comptent comme des mL, sauf sucres, herbes et épices) + eau de fonte selon la méthode
+    (shaker 25 %, verre à mélange 18 %, dans le verre 10 %, blender 90 % avec de la glace mixée, 30 % avec quelques glaçons, 0 sans) ;
+  - volume visé = contenance × remplissage : 80 % sans glace, 70 % avec quelques glaçons, 60 % sur glaçons, 50 % sur glace pilée ;
+    verre à vin : 35 % sans glace, 50 % sur glaçons ;
+  - verres old fashioned et timbale (cocktails courts) : jamais augmentés, seulement réduits si le verre est trop petit ;
+  - les allongeurs (eau gazeuse, tonic, soda, vin effervescent…) absorbent l'écart quand ils le peuvent, le reste de la recette ne bouge pas ;
+    « à compléter » remplit de lui-même ; un ingrédient servi « à côté » ne compte pas ;
+  - limites : ×0,5 à ×2, et pas d'augmentation au-delà de 36 mL d'alcool pur (environ 3 verres standard), sauf si l'original en contient déjà plus ;
+  - arrondis à 5 mL (2,5 mL sous 15 mL), traits, cuillères et pièces entiers. Recettes données pour un volume (`batch`) : pas d'ajustement.
+  La glace servie est le champ `ice` de la recette (`sans`, `peu`, `glacons`, `pilee`, formulaire « Glace dans le verre ») ; sans lui, elle est devinée
+  d'après les étapes, la méthode et le verre. Pour le catalogue : `supabase/verrerie-glace.sql`, puis `supabase/verrerie-corrections.sql`.
 - Les collections calculées (`filter` dans `COLLECTIONS`) gardent leur filtre dans `data.js`.
 - Mode admin : un admin est un compte Zeste ordinaire (Données › Compte). Après la connexion, l'appli demande à la base si le compte est admin (`is_admin()`) ; si oui, le panneau Compte l'indique et un panneau « Mode admin » apparaît. Le formulaire propose alors
   « Publier dans le catalogue en ligne » (recette, ingrédients et préparations maison créés sur l'appareil, photo et crédit) et la fiche un bouton « Retirer ».
