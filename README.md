@@ -52,7 +52,7 @@ Supabase › Authentication › URL Configuration : Site URL `https://zeste-cock
   `data.js` reste la copie de secours, utilisée tant qu'aucun catalogue n'a été reçu.
 - Bord du verre (`rim`) : une clé de `RIMS` (`sel`, `sucre`, `sel-moitie`, `sucre-moitie`) ou un texte libre (choix « Autre » du formulaire, ex. « Speculoos »), affiché tel quel et dessiné en brun.
 - Les collections calculées (`filter` dans `COLLECTIONS`) gardent leur filtre dans `data.js`.
-- Mode admin (Données › Gestion du catalogue) : connexion avec le compte Supabase de l'admin. Le formulaire propose alors
+- Mode admin : un admin est un compte Zeste ordinaire (Données › Compte). Après la connexion, l'appli demande à la base si le compte est admin (`is_admin()`) ; si oui, le panneau Compte l'indique et un panneau « Mode admin » apparaît. Le formulaire propose alors
   « Publier dans le catalogue en ligne » (recette, ingrédients et préparations maison créés sur l'appareil, photo et crédit) et la fiche un bouton « Retirer ».
   Une création perso publiée devient un « Cocktail Zeste ». Les droits sont vérifiés par la base (`is_admin()` et règles RLS).
 - Recadrage (toutes les photos, publiées ou gardées sur l'appareil) : le cadre reste fixe, la photo se déplace et se zoome (deux doigts, molette ou curseur) et doit couvrir

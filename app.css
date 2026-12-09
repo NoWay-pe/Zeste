@@ -445,8 +445,6 @@ input[list]::-webkit-list-button{display:none !important}
 .crop-frame.cross::after{display:none}
 .crop-rows{display:flex;flex-direction:column;gap:6px}
 .crop-ov{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
-.admin-box summary{cursor:pointer;font-weight:600}
-.admin-fields{display:flex;flex-direction:column;gap:10px;margin-top:12px}
 .admin-pub .pub-credit{display:grid;gap:8px;grid-template-columns:repeat(auto-fit,minmax(200px,1fr))}
 .chk-line{display:flex;align-items:center;gap:8px;font-weight:600}
 .crop-frame img{position:absolute;left:0;top:0;max-width:none;user-select:none;pointer-events:none}

@@ -295,41 +295,46 @@ function refreshCatalog(manual) {
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && S && Date.now() - catCheckedAt > 10 * 60 * 1000) refreshCatalog(); });
 
 /* ---------- mode admin : publier dans le catalogue en ligne ----------
-   Connexion avec le compte Supabase de l'admin (e-mail et mot de passe). La session reste sur l'appareil (IndexedDB, clé 'admin').
-   Les droits sont vérifiés par la base (fonction is_admin et règles RLS) : l'appli ne fait qu'afficher les commandes. */
+   Un admin est un compte Zeste comme les autres (panneau Compte) : c'est la base qui dit s'il a les droits (fonction is_admin,
+   règles RLS sur le catalogue). Après chaque connexion, et à chaque démarrage, l'appli pose la question à la base et n'affiche
+   les commandes d'admin que si la réponse est oui. Elle ne fait qu'afficher les commandes : les droits sont vérifiés par la base. */
 const SB_PHOTO = SB.url + '/storage/v1/object/public/photos/';
-const ADMIN = { s: null, ok: false };
-async function adminLoad() {
-  try { IDB.db = IDB.db || await idbOpen(); const s = await idbGet('admin'); if (s && s.refresh_token) { ADMIN.s = s; ADMIN.ok = !!s.admin; } } catch (e) { }
-}
-async function adminSetSession(s) { ADMIN.s = s; ADMIN.ok = !!(s && s.admin); try { await idbSet('admin', s); } catch (e) { } }
+const ADMIN = { ok: false };
 async function authPost(path, body, token) {
   const res = await fetch(`${SB.url}/auth/v1/${path}`, { method: 'POST', headers: { apikey: SB.key, 'Content-Type': 'application/json', ...(token ? { Authorization: 'Bearer ' + token } : {}) }, body: JSON.stringify(body || {}) });
   const j = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(j.error_description || j.msg || j.message || 'erreur ' + res.status);
   return j;
 }
-const sessionOf = (j, email, admin) => ({ access_token: j.access_token, refresh_token: j.refresh_token, expires_at: j.expires_at || Math.floor(Date.now() / 1000) + (j.expires_in || 3600), email: (j.user && j.user.email) || email, admin: !!admin });
-async function adminToken() {
-  const s = ADMIN.s; if (!s) throw new Error('mode admin non connecté');
-  if (s.expires_at - 60 > Date.now() / 1000) return s.access_token;
-  try { await adminSetSession(sessionOf(await authPost('token?grant_type=refresh_token', { refresh_token: s.refresh_token }), s.email, s.admin)); }
-  catch (e) { await adminSetSession(null); throw new Error('session admin expirée, se reconnecter dans Données'); }
-  return ADMIN.s.access_token;
+/* Au démarrage, après accLoad. Avant la 0.54, le mode admin avait sa propre connexion (IndexedDB, clé 'admin') :
+   elle devient la connexion au compte, sans avoir à se reconnecter. */
+async function adminLoad() {
+  try {
+    const old = await idbGet('admin');
+    if (old && old.refresh_token && !ACC.s) {
+      try { const j = await authPost('token?grant_type=refresh_token', { refresh_token: old.refresh_token }); await accSetSession({ ...accSession(j, old.email), admin: !!old.admin }); } catch (e) { }
+    }
+    if (old) await idbSet('admin', null);
+  } catch (e) { }
+  ADMIN.ok = !!(ACC.s && ACC.s.admin);
+}
+/* Demande à la base si le compte connecté est admin (réponse gardée avec la session, pour l'affichage hors ligne). */
+async function adminCheck() {
+  if (!ACC.s) { ADMIN.ok = false; return false; }
+  let ok;
+  try { ok = (await (await sbAuthed('rest/v1/rpc/is_admin', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' })).json()) === true; }
+  catch (e) { return ADMIN.ok; }
+  const was = ADMIN.ok; ADMIN.ok = ok;
+  if (ACC.s && !!ACC.s.admin !== ok) await accSetSession({ ...ACC.s, admin: ok });
+  if (was !== ok && UI.view === 'data' && !sheetState) render();
+  return ok;
 }
 async function sbAuthed(path, opts) {
-  const tok = await adminToken(), o = opts || {};
+  const tok = await accToken(), o = opts || {};
   const res = await fetch(`${SB.url}/${path}`, { ...o, headers: { apikey: SB.key, Authorization: 'Bearer ' + tok, ...(o.headers || {}) } });
   if (!res.ok) { let m = ''; try { const j = await res.json(); m = j.message || j.error || ''; } catch (e) { } throw new Error(m || 'erreur ' + res.status); }
   return res;
 }
-async function adminLogin(email, password) {
-  await adminSetSession(sessionOf(await authPost('token?grant_type=password', { email, password }), email, false));
-  const ok = (await (await sbAuthed('rest/v1/rpc/is_admin', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' })).json()) === true;
-  await adminSetSession({ ...ADMIN.s, admin: ok });
-  return ok;
-}
-async function adminLogout() { const s = ADMIN.s; await adminSetSession(null); if (s) authPost('logout', {}, s.access_token).catch(() => { }); }
 const slugId = s => norm(s).replace(/&/g, ' and ').replace(/['’]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'recette';
 const maxPos = tb => Math.max(-1, ...((CAT_ROWS && CAT_ROWS[tb]) || []).map(r => +r.position).filter(Number.isFinite), tb === 'recipes' ? RECIPES.length - 1 : tb === 'preps' ? PREPS.length - 1 : -1);
 async function uploadPhoto(dataUrl, id) {
@@ -398,12 +403,8 @@ async function retireRecipe(id) {
   await refreshCatalog();
 }
 function adminPanel() {
-  if (ADMIN.ok) return `<section class="panel"><h2>Mode admin</h2><p>Connecté : <b>${esc(ADMIN.s.email)}</b>. Les recettes enregistrées peuvent être publiées dans le catalogue en ligne (case « Publier » du formulaire), ou retirées depuis leur fiche.</p><button type="button" class="btn small" data-act="admin-logout">Se déconnecter</button></section>`;
-  return `<section class="panel"><details class="admin-box"${ADMIN.s || UI.adminEmail != null ? ' open' : ''}><summary>Gestion du catalogue</summary>
-    <div class="admin-fields">${ADMIN.s ? `<p class="warn">Le compte ${esc(ADMIN.s.email)} n'a pas les droits d'admin.</p>` : ''}<label class="field" for="ad-email"><span>E-mail</span><input type="email" id="ad-email" autocomplete="username" value="${esc(UI.adminEmail || '')}"></label>
-    <label class="field" for="ad-pass"><span>Mot de passe</span><input type="password" id="ad-pass" autocomplete="current-password"></label>
-    <div class="row-btns"><button type="button" class="btn small primary" data-act="admin-login">Se connecter</button></div>
-    <p class="hint">Réservé à la gestion du catalogue de Zeste.</p></div></details></section>`;
+  if (!ADMIN.ok) return '';
+  return `<section class="panel"><h2>Mode admin</h2><p>Ce compte a les droits d'admin : les recettes enregistrées peuvent être publiées dans le catalogue en ligne (case « Publier » du formulaire), ou retirées depuis leur fiche.</p></section>`;
 }
 function pubSection(r, old) {
   if (!ADMIN.ok) return '';
@@ -2453,14 +2454,6 @@ document.addEventListener('click', async e => {
         try { await retireRecipe(id); toast('Recette retirée du catalogue en ligne'); closeSheet(); } catch (err) { toast('Retrait impossible (' + err.message + ')'); openDetail(id, true); }
       } else { UI.confirm = 'retire:' + id; openDetail(id, true); }
       break;
-    case 'admin-login': {
-      const em = ($('#ad-email') || {}).value || '', pw = ($('#ad-pass') || {}).value || '';
-      UI.adminEmail = em.trim();
-      if (!em.trim() || !pw) { toast('Indiquer l\'e-mail et le mot de passe'); break; }
-      try { const ok = await adminLogin(em.trim(), pw); toast(ok ? 'Mode admin activé' : 'Ce compte n\'a pas les droits d\'admin'); } catch (err) { toast('Connexion impossible (' + err.message + ')'); }
-      if (UI.view === 'data' && !sheetState) render(); break;
-    }
-    case 'admin-logout': await adminLogout(); toast('Mode admin désactivé'); if (UI.view === 'data' && !sheetState) render(); break;
     case 'cat-refresh': refreshCatalog(true).then(() => { if (UI.view === 'data' && !sheetState) render(); }); break;
     case 'pick-gfruit': $('#rf-gfruit').value = b.dataset.v; pickIn(b.parentElement, b, '.chip'); updatePrev(); break;
     case 'form-save': saveForm(); break;
@@ -2690,7 +2683,7 @@ window.addEventListener('resize', syncTopbarH);
 new MutationObserver(enhanceSelects).observe(document.body, { childList: true, subtree: true });
 (async () => {
   const navAtStart = history.state;
-  await loadCachedCatalog(); await adminLoad(); await accLoad();
+  await loadCachedCatalog(); await accLoad(); await adminLoad();
   S = await load(); render(); restoreAfterReload(navAtStart); enhanceSelects(); replaceNav(); syncTopbarH(); openLinked();
   refreshCatalog();
   accAfterBoot();
