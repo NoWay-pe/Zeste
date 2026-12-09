@@ -1,7 +1,7 @@
 /* Zeste : logique de l'application. Les données de départ sont dans data.js. */
 'use strict';
 
-const APP_VERSION = '0.58.0';
+const APP_VERSION = '0.59.0';
 const KEY = 'zeste-v1';
 const UNITS = [['ml', 'mL'], ['cl', 'cL'], ['oz', 'oz (→ mL)'], ['cup', 'cup (→ mL)'], 'g', ['', 'sans unité'], 'trait', 'goutte', 'c. de bar', 'c. à café', 'c. à soupe', 'pièce', 'feuille', 'brin', 'quartier', 'tranche', 'pincée', 'à compléter'];
 const UNIT_LBL = { ml: 'mL', cl: 'cL', oz: 'oz' }; // unités affichées (SI : litre en L majuscule)
@@ -245,11 +245,11 @@ async function load() {
   } catch (e) { storageOK = false; }
   return seed();
 }
-function save() { clearTimeout(saveT); saveT = setTimeout(flushSave, 250); updateShopBadge(); accSchedule(); }
+function save() { clearTimeout(saveT); saveT = setTimeout(flushSave, 250); updateShopBadge(); accSchedule(); partySchedule(); }
 async function flushSave() {
   clearTimeout(saveT); saveT = null;
   if (!IDB.db) { storageOK = false; return; }
-  try { await idbSet('state', S); storageOK = true; }
+  try { await idbSet('state', realS()); storageOK = true; }
   catch (e) { storageOK = false; toast("Sauvegarde impossible : l'espace de stockage est plein ou bloqué. Une sauvegarde peut être téléchargée depuis l'onglet Données."); }
 }
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden' && saveT) flushSave(); });
@@ -324,7 +324,7 @@ function refreshCatalog(manual) {
       const first = !CAT_STAMP;
       applyCatalog(c);
       try { await idbSet('catalog', c); } catch (e) { }
-      S = upgrade(S); save();
+      setRealS(upgrade(realS())); save();
       if (!sheetState) render();
       if (manual || !first) toast('Catalogue mis à jour');
     } catch (e) { if (manual) toast('Catalogue en ligne injoignable : le catalogue actuel est conservé'); }
@@ -366,7 +366,7 @@ async function adminCheck() {
   catch (e) { return ADMIN.ok; }
   const was = ADMIN.ok; ADMIN.ok = ok; ADMIN.checked = true;
   if (ACC.s && !!ACC.s.admin !== ok) await accSetSession({ ...ACC.s, admin: ok });
-  if (!ok && toMyVersions(S)) { save(); if (!sheetState) render(); }
+  if (!ok && toMyVersions(realS())) { save(); if (!sheetState) render(); }
   if (was !== ok && UI.view === 'data' && !sheetState) render();
   return ok;
 }
@@ -692,6 +692,7 @@ function isEasy(r) {
   return DIRECT.includes(r.method) ? main.length <= 4 : main.length <= 3;
 }
 function origLabel(r) {
+  if (r.hostOf) return r.hostOf; // recette de l'hôte d'une Zeste party
   if (r.ver) return 'Ma version';
   if (isZeste(r)) return 'Cocktail Zeste';
   if (r.origin === 'Original') return 'Original · ' + (r.by === 'other' ? (r.author || 'Autre barman') : 'Ma création');
@@ -773,7 +774,7 @@ const filterCount = () => ['method', 'glass', 'tag', 'origin', 'level', 'base', 
 
 let toastT, noteT = null;
 function toast(msg) { const t = $('#toast'); t.textContent = msg; t.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => t.hidden = true, 2600); }
-function noteHint(n) { const d = n && n.at && n.text ? ' · Modifié le ' + new Date(n.at).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' }) : ''; return (n && n.pub ? "Public : partagé avec la communauté quand le site communautaire existera. Pour l'instant, tout reste sur cet appareil." : 'Privé : visible uniquement sur cet appareil.') + d; }
+function noteHint(n) { const d = n && n.at && n.text ? ' · Modifié le ' + new Date(n.at).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' }) : ''; return (n && n.pub ? "Public : visible par les invités d'une Zeste party, et plus tard par la communauté." : 'Privé : visible seulement depuis ce compte, jamais partagé.') + d; }
 function autosize(t) { t.style.height = 'auto'; t.style.height = (t.scrollHeight + 2) + 'px'; }
 function flushNote() { if (noteT) { clearTimeout(noteT); noteT = null; save(); } }
 function lockScroll() { document.body.classList.add('locked'); }
@@ -783,20 +784,22 @@ function unlockScroll() { if (!sheetState && $('#crop').hidden && $('#pick').hid
 /* Mention de santé publique et accès aux crédits, en bas de chaque écran. */
 const legalHTML = () => `<p class="legal">L'abus d'alcool est dangereux pour la santé. À consommer avec modération. <button type="button" class="btn link small" data-act="view" data-v="about">Crédits et mentions</button></p>`;
 function render() {
+  if (['data', 'about', 'shop'].includes(UI.view)) partyExitLens(); // données de l'appareil seulement
   const cur = UI.view === 'about' ? 'data' : UI.view;
   document.querySelectorAll('[data-act="view"][data-v]').forEach(b => { const on = b.dataset.v === cur; b.classList.toggle('on', on); if (on) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
   const m = $('#view');
   // Les rangées horizontales de l'accueil gardent leur position de défilement d'un affichage à l'autre.
   const rows = {}; m.querySelectorAll('.hrow[data-row]').forEach(el => rows[el.dataset.row] = el.scrollLeft);
-  if (UI.view === 'home') { renderHome(m); m.querySelectorAll('.hrow[data-row]').forEach(el => { if (rows[el.dataset.row]) el.scrollLeft = rows[el.dataset.row]; }); }
+  if (UI.view === 'home') { if (partyLens()) renderPartyHome(m); else renderHome(m); m.querySelectorAll('.hrow[data-row]').forEach(el => { if (rows[el.dataset.row]) el.scrollLeft = rows[el.dataset.row]; }); }
   else if (UI.view === 'catalogue') renderCatalogue(m);
-  else if (UI.view === 'bar') renderBar(m);
+  else if (UI.view === 'bar') { if (partyLens()) renderPartyBar(m); else renderBar(m); }
   else if (UI.view === 'lists') renderLists(m);
   else if (UI.view === 'shop') renderShop(m);
   else if (UI.view === 'about') renderAbout(m);
   else renderData(m);
   if (UI.view !== 'about') m.insertAdjacentHTML('beforeend', legalHTML());
-  updateShopBadge();
+  { const pb = partyBannerHTML(); if (pb && !['data', 'about', 'shop'].includes(UI.view)) m.insertAdjacentHTML('afterbegin', pb); }
+  updateShopBadge(); partyBadge();
 }
 
 const SEARCH_ICON = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>';
@@ -1180,7 +1183,7 @@ function openPrep(id, keep) {
   }).join('');
   const mk = p.makes && S.ings[p.makes];
   sh.innerHTML = `
-  <div class="sheet-bar"><div class="sheet-bar-in"><button class="btn ghost" data-act="back">‹ Retour</button><span class="grow"></span><button class="btn small" data-act="prep-edit" data-id="${esc(id)}">Modifier</button><button class="btn small ghost danger" data-act="prep-del" data-id="${esc(id)}">${del ? 'Confirmer' : 'Supprimer'}</button></div></div>
+  <div class="sheet-bar"><div class="sheet-bar-in"><button class="btn ghost" data-act="back">‹ Retour</button><span class="grow"></span>${partyLens() ? '' : `<button class="btn small" data-act="prep-edit" data-id="${esc(id)}">Modifier</button><button class="btn small ghost danger" data-act="prep-del" data-id="${esc(id)}">${del ? 'Confirmer' : 'Supprimer'}</button>`}</div></div>
   <div class="sheet-body"><article class="inner wide detail prep-page" style="--c:${prepColor(p)}">
     <div class="d-left cols dz">
       <header class="dhead o1"><span class="pbar" aria-hidden="true"></span><p class="eyebrow"><span class="orig">Préparation maison · ${esc(p.kind || 'Autres')}</span></p><h1>${esc(p.name)}</h1></header>
@@ -1199,6 +1202,7 @@ function openPrep(id, keep) {
   if (!keep) pushNav();
 }
 function openPrepForm(id) {
+  partyExitLens(); // un formulaire travaille sur les données de l'appareil, jamais sur celles de l'hôte
   const src = id ? S.preps.find(x => x.id === id) : null;
   const p = src ? clone(src) : { name: '', kind: PREP_KINDS[0], makes: '', batch: null, ings: [], steps: [], keep: '', note: '', source: '' };
   sheetState = { type: 'pform', id: id || null }; rowN = 0; UI.confirm = null;
@@ -1293,7 +1297,7 @@ const byRecName = (a, b) => a.name.localeCompare(b.name, 'fr');
 const parentOf = r => (r && r.parent && r.parent !== r.id && S.recipes.find(x => x.id === r.parent)) || null;
 const variantsOf = r => S.recipes.filter(x => x.parent === r.id && x.id !== r.id).sort(byRecName);
 /* Recette créée sur l'appareil (pas une recette du catalogue) : seule celle-ci peut être supprimée. */
-const isMine = r => r.src !== 'builtin' && !BUILTIN.has(r.id);
+const isMine = r => r.src !== 'builtin' && !r.host && !BUILTIN.has(r.id);
 /* Toutes les recettes dérivées : variantes directes, puis variantes de variantes (ex. les Espresso Martini sous le Martini). */
 const allVariantsOf = r => { const ids = descendantIds(r.id); ids.delete(r.id); const direct = variantsOf(r);
   return [...direct, ...S.recipes.filter(x => ids.has(x.id) && !direct.includes(x)).sort(byRecName)]; };
@@ -1370,6 +1374,7 @@ function openCollection(cid, keep) {
 
 /* ---------- éditeur de collection (sur ordinateur) ---------- */
 function openCollEditor(cid) {
+  partyExitLens(); // un formulaire travaille sur les données de l'appareil, jamais sur celles de l'hôte
   const src = cid && (S.collections || []).find(c => c.id === cid);
   const draft = src ? clone(src) : { id: 'c-' + Date.now().toString(36), name: '', curator: 'Moi', group: 'Mes collections', desc: '', blocks: [{ type: 'recipes', title: '', ids: [], cols: 3 }] };
   sheetState = { type: 'colled', id: cid || null, draft };
@@ -1559,6 +1564,7 @@ function applyNav(st) {
       else if (sh.type === 'prep') openPrep(sh.id);
       else if (sh.type === 'pform') openPrepForm(sh.id);
       else if (sh.type === 'ing') openIngInfo(sh.id);
+      else if (sh.type === 'party') openParty();
       if (st.scroll) { const box = $('#sheet'), y = st.scroll; box.scrollTop = y; requestAnimationFrame(() => { box.scrollTop = y; }); }
     }
   } finally { restoring = false; }
@@ -1914,18 +1920,20 @@ function openDetail(id, keep, back) {
   const fit = fitOf(r), rf = fitRecipe(r, fit);
   const a = analyze(r, ownedSet()), abv = estAbv(rf, null, false, fit.fillMl), rt = S.ratings[r.id] || 0, del = UI.confirm === 'del:' + r.id, nt = S.notes[r.id] || { text: '', pub: false }, pv = nt.pub ? '1' : '0';
   const top = !!String(nt.text || '').trim(), gl = garnLabel(r), par = parentOf(r), myv = myVersionOf(r), vars = allVariantsOf(r).filter(v => v !== myv), mine = isMine(r);
+  /* Recette de l'hôte d'une Zeste party : lecture seule (ni note, ni liste, ni modification sur l'appareil de l'invité). */
+  const ro = !!r.host, where = partyLens() ? 'chez ' + PT.L.host : 'avec le bar';
   /* Hors mode admin, une recette du catalogue ne se modifie pas : « Créer ma version », ou « Ma version » si elle existe déjà. */
-  const editBtn = ADMIN.ok || !isShared(r) ? `<button class="btn small" data-act="edit" data-id="${esc(r.id)}">Modifier</button>`
+  const editBtn = ro ? '' : ADMIN.ok || !isShared(r) ? `<button class="btn small" data-act="edit" data-id="${esc(r.id)}">Modifier</button>`
     : myv ? `<button class="btn small" data-act="open" data-id="${esc(myv.id)}">Ma version</button>`
     : `<button class="btn small" data-act="my-version" data-id="${esc(r.id)}" title="Copie personnelle de la recette, à ajuster ; l'original reste visible">Créer ma version</button>`;
   const avis = cls => `<section class="sec mynote${top ? ' top' : ''} ${cls}"><div class="shead"><h2>Mon avis</h2><div class="seg mini" role="group" aria-label="Visibilité de l'avis">${[['0', 'Privé'], ['1', 'Public']].map(([v, l]) => `<button data-act="note-vis" data-id="${esc(r.id)}" data-v="${v}" class="${pv === v ? 'on' : ''}" aria-pressed="${pv === v}">${l}</button>`).join('')}</div></div>
       <label class="sr" for="my-note">Mon avis sur ce cocktail</label><textarea id="my-note" data-id="${esc(r.id)}" rows="${top ? 2 : 4}" placeholder="Ressenti, ajustements, accords…">${esc(nt.text)}</textarea>
       <p class="hint" id="note-st">${esc(noteHint(S.notes[r.id]))}</p></section>`;
   const homeTxt = a.home.length ? ` ${a.home.length > 1 ? 'Préparations' : 'Une préparation'} à faire maison : ${a.home.map(prepName).join(', ')}.` : '';
-  const availTxt = !a.miss.length ? (a.subs ? `Réalisable avec le bar, avec ${a.subs} ${plural(a.subs, 'substitution')}.` : 'Réalisable avec le bar.') + homeTxt : `Manquant : ${a.miss.map(ingName).join(', ')}.` + homeTxt;
+  const availTxt = !a.miss.length ? (a.subs ? `Réalisable ${where}, avec ${a.subs} ${plural(a.subs, 'substitution')}.` : `Réalisable ${where}.`) + homeTxt : `Manquant${partyLens() ? ' ' + where : ''} : ${a.miss.map(ingName).join(', ')}.` + homeTxt;
   const kServ = servK(r);
   const sx = shopIn(r.id), amtNow = servAmt(r), cfgNow = servCfg(r);
-  const shopHTML = `<div class="shop-add">${sx ? `<span class="hint">Dans la liste de courses : <b>${esc(cfgNow.fmt(sx.amt))}</b></span>${sx.amt !== amtNow ? `<button class="btn small" data-act="shop-add" data-id="${esc(r.id)}">Passer à ${esc(cfgNow.fmt(amtNow))}</button>` : ''}<button class="btn small ghost" data-act="shop-rm" data-id="${esc(r.id)}">Retirer</button><button class="btn small ghost" data-act="go-shop">Voir la liste</button>` : `<button class="btn small" data-act="shop-add" data-id="${esc(r.id)}">Ajouter aux courses (${esc(cfgNow.fmt(amtNow))})</button>`}</div>`;
+  const shopHTML = ro ? '' : `<div class="shop-add">${sx ? `<span class="hint">Dans la liste de courses : <b>${esc(cfgNow.fmt(sx.amt))}</b></span>${sx.amt !== amtNow ? `<button class="btn small" data-act="shop-add" data-id="${esc(r.id)}">Passer à ${esc(cfgNow.fmt(amtNow))}</button>` : ''}<button class="btn small ghost" data-act="shop-rm" data-id="${esc(r.id)}">Retirer</button><button class="btn small ghost" data-act="go-shop">Voir la liste</button>` : `<button class="btn small" data-act="shop-add" data-id="${esc(r.id)}">Ajouter aux courses (${esc(cfgNow.fmt(amtNow))})</button>`}</div>`;
   const rowsHTML = rf.ings.map((row, i) => {
     const s = a.rows[i], info = [], ing = S.ings[row.id];
     if (s.st === 'sub') info.push(`Substitut disponible : ${esc(ingName(s.by))}`);
@@ -1935,33 +1943,34 @@ function openDetail(id, keep, back) {
     return `<li><span class="dot ${s.st === 'ok' ? '' : s.st}" aria-label="${{ ok: 'Dans le bar', sub: 'Substitut disponible', home: 'À faire maison', miss: 'Manquant', opt: 'Facultatif, absent' }[s.st]}"></span><span class="q">${esc(fmtQty(row, kServ))}</span><span class="nm"><button class="ing-link" data-act="ing-info" data-id="${esc(row.id)}" title="Voir la fiche de cet ingrédient">${esc(ingName(row.id))}</button>${row.opt ? OPT_TAG : ''}${row.tip ? `<small class="tip">Conseil : ${esc(row.tip)}</small>` : ''}${info.length ? `<small>${info.join(' · ')}</small>` : ''}</span></li>`;
   }).join('');
   sh.innerHTML = `
-  <div class="sheet-bar"><div class="sheet-bar-in"><button class="btn ghost" data-act="back">‹ ${back ? 'Collection' : 'Retour'}</button><span class="grow"></span><button class="btn small" data-act="share" data-id="${esc(r.id)}" aria-label="Partager" title="Partager">${SHARE_ICON}</button>${editBtn}${ADMIN.ok && isShared(r) ? `<button class="btn small ghost danger" data-act="retire" data-id="${esc(r.id)}">${UI.confirm === 'retire:' + r.id ? 'Confirmer le retrait' : 'Retirer'}</button>` : ''}${mine ? `<button class="btn small ghost danger" data-act="del" data-id="${esc(r.id)}">${del ? 'Confirmer' : 'Supprimer'}</button>` : ''}</div></div>
+  <div class="sheet-bar"><div class="sheet-bar-in"><button class="btn ghost" data-act="back">‹ ${back ? 'Collection' : 'Retour'}</button><span class="grow"></span>${ro ? '' : `<button class="btn small" data-act="share" data-id="${esc(r.id)}" aria-label="Partager" title="Partager">${SHARE_ICON}</button>`}${editBtn}${ADMIN.ok && isShared(r) && !partyLens() ? `<button class="btn small ghost danger" data-act="retire" data-id="${esc(r.id)}">${UI.confirm === 'retire:' + r.id ? 'Confirmer le retrait' : 'Retirer'}</button>` : ''}${mine ? `<button class="btn small ghost danger" data-act="del" data-id="${esc(r.id)}">${del ? 'Confirmer' : 'Supprimer'}</button>` : ''}</div></div>
   <div class="sheet-body"><article class="inner wide detail" style="--c:${okColor(r.color)}">
     <div class="d-left cols dz">
       <div class="d-hero dhero o1">${visual(r)}</div>${creditHTML(r)}
       <section class="sec o6"><h2>Profil de goût</h2>${TASTE.every(([k]) => r.flavor[k] == null) ? '<p class="hint">Profil de goût non renseigné.</p>' : `<div class="taste">${TASTE.map(([k, l]) => { const v = r.flavor[k]; return `<div class="taste-row"><span>${l}</span><span class="pips${v == null ? ' unk' : ''}">${[1, 2, 3, 4, 5].map(n => `<i class="${v != null && n <= v ? 'on' : ''}"></i>`).join('')}</span><span class="tv">${v == null ? '—' : v}</span></div>`; }).join('')}</div>`}</section>
-      ${top ? '' : avis('o8')}
+      ${top || ro ? '' : avis('o8')}
       ${r.tags.length ? `<section class="sec o9"><h2>Mood</h2><div class="chips">${r.tags.map(t => `<button class="chip" data-act="by-tag" data-v="${esc(t)}">${esc(t)}</button>`).join('')}</div></section>` : ''}
     </div>
     <div class="d-right cols dz">
       <div class="d-head dz">
-      <header class="dhead o2"><p class="eyebrow"><span class="orig">${sourceURL(r) ? `<a href="${esc(sourceURL(r))}" target="_blank" rel="noopener noreferrer" title="Voir la source">${esc(origLabel(r))}</a>` : esc(origLabel(r))}</span></p><h1>${esc(r.name)}</h1>${r.subtitle ? `<p class="subtitle">${esc(r.subtitle)}</p>` : ''}${par ? `<p class="variant-of">${r.ver ? 'Ma version de' : 'Variante de'} <button type="button" class="variant-link" data-act="open" data-id="${esc(par.id)}">${esc(par.name)}</button>${r.ver ? ' (voir l\'original)' : ''}</p>` : ''}${myv ? `<p class="variant-of">Ma version : <button type="button" class="variant-link" data-act="open" data-id="${esc(myv.id)}">${esc(myv.name)}</button></p>` : ''}${rateHTML(r.id, rt)}${top ? avis('') : ''}</header>
+      <header class="dhead o2"><p class="eyebrow"><span class="orig">${sourceURL(r) ? `<a href="${esc(sourceURL(r))}" target="_blank" rel="noopener noreferrer" title="Voir la source">${esc(origLabel(r))}</a>` : esc(origLabel(r))}</span></p><h1>${esc(r.name)}</h1>${r.subtitle ? `<p class="subtitle">${esc(r.subtitle)}</p>` : ''}${par ? `<p class="variant-of">${r.ver ? 'Ma version de' : 'Variante de'} <button type="button" class="variant-link" data-act="open" data-id="${esc(par.id)}">${esc(par.name)}</button>${r.ver ? ' (voir l\'original)' : ''}</p>` : ''}${myv ? `<p class="variant-of">Ma version : <button type="button" class="variant-link" data-act="open" data-id="${esc(myv.id)}">${esc(myv.name)}</button></p>` : ''}${ro ? '' : rateHTML(r.id, rt)}${top && !ro ? avis('') : ''}</header>
       <dl class="facts o3"><div><dt>Méthode</dt><dd>${esc(r.method)}${isEasy(r) ? ' · Facile' : ''}</dd></div><div><dt>Verre</dt><dd>${esc(r.glass)}</dd></div><div class="wide"><dt>Garniture</dt><dd>${esc(gl || 'Aucune')}</dd></div>${r.rim ? `<div><dt>Bord du verre</dt><dd>${esc(rimLabel(r.rim))}</dd></div>` : ''}<div title="Estimation après dilution par la glace"${r.rim ? '' : ' class="wide"'}><dt>Degré estimé</dt><dd class="mono">${isNA(r) ? 'Sans alcool' : abv == null ? '—' : `≈ ${abv} % vol.`}</dd></div></dl>
-      <div class="o4 lists-pick"><div class="chips" aria-label="Listes">${S.lists.map(l => { const on = l.items.includes(r.id); return `<button class="chip ${on ? 'on' : ''}" data-act="tog-list" data-list="${esc(l.id)}" data-id="${esc(r.id)}" aria-pressed="${on}">${on ? '✓ ' : '+ '}${esc(l.name)}</button>`; }).join('')}<button class="chip chip-new" data-act="new-list-open" data-id="${esc(r.id)}" aria-expanded="${UI.newList === r.id}">+ Nouvelle liste</button></div>
-        ${UI.newList === r.id ? `<div class="inline-form"><input id="nl-detail" type="text" aria-label="Nom de la nouvelle liste" placeholder="Nom de la liste" maxlength="40" autocomplete="off"><button class="btn primary small" data-act="new-list-ok" data-id="${esc(r.id)}">Créer et ajouter</button><button class="btn small ghost" data-act="new-list-cancel" data-id="${esc(r.id)}">Annuler</button></div>` : ''}</div>
+      ${partyDetailBlock(r)}
+      ${ro ? '' : `<div class="o4 lists-pick"><div class="chips" aria-label="Listes">${S.lists.map(l => { const on = l.items.includes(r.id); return `<button class="chip ${on ? 'on' : ''}" data-act="tog-list" data-list="${esc(l.id)}" data-id="${esc(r.id)}" aria-pressed="${on}">${on ? '✓ ' : '+ '}${esc(l.name)}</button>`; }).join('')}<button class="chip chip-new" data-act="new-list-open" data-id="${esc(r.id)}" aria-expanded="${UI.newList === r.id}">+ Nouvelle liste</button></div>
+        ${UI.newList === r.id ? `<div class="inline-form"><input id="nl-detail" type="text" aria-label="Nom de la nouvelle liste" placeholder="Nom de la liste" maxlength="40" autocomplete="off"><button class="btn primary small" data-act="new-list-ok" data-id="${esc(r.id)}">Créer et ajouter</button><button class="btn small ghost" data-act="new-list-cancel" data-id="${esc(r.id)}">Annuler</button></div>` : ''}</div>`}
     </div>
       <section class="sec ings-sec o5"><div class="shead"><h2>Ingrédients</h2><div class="seg mini" role="group" aria-label="Unité">${['ml', 'cl', 'oz'].map(u => `<button data-act="unit" data-v="${u}" class="${S.unit === u ? 'on' : ''}" aria-pressed="${S.unit === u}">${UNIT_LBL[u]}</button>`).join('')}</div></div>
         <div class="serv-row">${stepperHTML('serv', r, amtNow, cfgNow.vol ? 'Volume' : 'Nombre de verres')}${fitHTML(r, fit)}</div>
         ${shopHTML}
         <p class="avail ${a.miss.length ? 'miss' : 'ok'}">${esc(availTxt)}</p>
         <ul class="ings">${rowsHTML}</ul>
-        <p class="legend"><span><i class="dot"></i>Dans le bar</span><span><i class="dot sub"></i>Substitut dispo</span><span><i class="dot home"></i>À faire maison</span><span><i class="dot miss"></i>Manquant</span><span><i class="dot opt"></i>Facultatif</span></p></section>
+        <p class="legend"><span><i class="dot"></i>${partyLens() ? esc(where.replace(/^c/, 'C')) : 'Dans le bar'}</span><span><i class="dot sub"></i>Substitut dispo</span><span><i class="dot home"></i>À faire maison</span><span><i class="dot miss"></i>Manquant</span><span><i class="dot opt"></i>Facultatif</span></p></section>
       ${r.steps.length ? `<section class="sec o7"><h2>Préparation</h2><ol class="steps">${r.steps.map(s => `<li><span>${esc(s)}</span></li>`).join('')}</ol></section>` : ''}
       ${r.note ? `<section class="sec o10"><h2>Notes de la recette</h2><ul class="notes">${String(r.note).split('\n').map(x => x.trim()).filter(Boolean).map(x => `<li>${esc(x)}</li>`).join('')}</ul></section>` : ''}
     </div>
     <div class="d-full o11">
       ${vars.length ? `<section class="sec"><div class="shead"><h2>Variantes</h2><span class="count">${vars.length}</span></div><p class="hint">Recettes dérivées de celle-ci : un autre alcool, un ingrédient en moins ou en plus. Utile pour trouver une alternative.</p><div class="rgrid">${vars.map(v => v.parent === r.id ? rcardHTML(v, ownedSet()) : `<div class="subvar">${rcardHTML(v, ownedSet())}<span class="subvar-of">Variante de ${esc((parentOf(v) || {}).name || '')}</span></div>`).join('')}</div></section>` : ''}
-      <div class="row-btns"><button class="btn" data-act="new-variant" data-id="${esc(r.id)}">Créer une variante</button></div>
+      ${ro ? '' : `<div class="row-btns"><button class="btn" data-act="new-variant" data-id="${esc(r.id)}">Créer une variante</button></div>`}
     </div>
   </article></div>`;
   showSheet(); const nta = $('#my-note'); if (nta) autosize(nta); sh.scrollTop = st;
@@ -2164,6 +2173,7 @@ function rowHTML(row) {
 function checkNew(fr) { const v = fr.querySelector('.f-ing').value.trim(); fr.querySelector('.frow-new').hidden = !v || !!findIng(v); }
 const CUT_KEYS = GARNISH_CUTS.map(c => c[0]);
 function openForm(id, variantOf, keep, ver) {
+  partyExitLens(); // un formulaire travaille sur les données de l'appareil, jamais sur celles de l'hôte
   const base = !id && variantOf ? S.recipes.find(r => r.id === variantOf) : null;
   const src = id ? S.recipes.find(r => r.id === id) : null;
   ver = !!((ver && base) || (src && src.ver));
@@ -2592,8 +2602,9 @@ document.addEventListener('click', async e => {
   if (e.target.id === 'share') { closeShare(); return; }
   const b = e.target.closest('[data-act]'); if (!b) return;
   const a = b.dataset.act, id = b.dataset.id;
-  if (!['del', 'del-list', 'import', 'reset', 'coll-del', 'prep-del', 'shop-clear', 'retire', 'acc-logout'].includes(a)) UI.confirm = null;
+  if (!['del', 'del-list', 'import', 'reset', 'coll-del', 'prep-del', 'shop-clear', 'retire', 'acc-logout', 'party-rm', 'party-end', 'party-new-code', 'party-leave'].includes(a)) UI.confirm = null;
   if (a.startsWith('acc-') && await accAction(a, b)) return;
+  if (a.startsWith('party-') && await partyAct(a, b)) return;
   switch (a) {
     case 'view': navView(b.dataset.v); break;
     case 'new': openForm(null); break;
@@ -2977,8 +2988,8 @@ new MutationObserver(enhanceSelects).observe(document.body, { childList: true, s
 (async () => {
   const navAtStart = history.state;
   await loadCachedCatalog(); await accLoad(); await adminLoad();
-  S = await load(); render(); restoreAfterReload(navAtStart); enhanceSelects(); replaceNav(); syncTopbarH(); openLinked();
+  S = await load(); await partyBoot(); render(); restoreAfterReload(navAtStart); enhanceSelects(); replaceNav(); syncTopbarH(); openLinked();
   refreshCatalog();
-  accAfterBoot();
+  accAfterBoot(); partyAfterBoot();
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => { });
 })();
