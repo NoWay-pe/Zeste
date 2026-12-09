@@ -31,6 +31,19 @@ Zeste est une application web installable (PWA). Elle fonctionne hors ligne et g
 
 Les appareils qui ont déjà l'appli affichent alors « Une nouvelle version de Zeste est prête », avec un bouton pour mettre à jour.
 
+## Adresse du site
+
+Zeste est servi par GitHub Pages sur `https://zeste-cocktail.fr/` (domaine chez OVH), en remplacement de `noway-pe.github.io/Zeste/`.
+La bascule se fait en deux temps, car les données de l'appareil sont liées à l'adresse du site et ne la suivent pas :
+1. Version avec le bandeau « Zeste déménage » (affiché seulement sur l'ancienne adresse) : chacun ouvre l'appli, la met à jour et se connecte à un compte.
+2. Fichier `CNAME` (contenu : `zeste-cocktail.fr`) à la racine, une fois la zone DNS OVH en place : GitHub Pages sert alors le domaine
+   et redirige l'ancienne adresse. L'appli déjà installée tourne encore depuis son cache sur l'ancienne adresse (bandeau compris) :
+   elle est à réinstaller depuis la nouvelle.
+
+Zone DNS OVH : 4 entrées A sur le domaine nu (`185.199.108.153`, `185.199.109.153`, `185.199.110.153`, `185.199.111.153`),
+4 entrées AAAA (`2606:50c0:8000::153`, `2606:50c0:8001::153`, `2606:50c0:8002::153`, `2606:50c0:8003::153`), `www` en CNAME vers `noway-pe.github.io.`
+Supabase › Authentication › URL Configuration : Site URL `https://zeste-cocktail.fr/`, et les deux adresses dans les Redirect URLs.
+
 ## Données
 
 - Catalogue de départ (ingrédients, recettes, collections, préparations) : base Supabase du projet, lue au démarrage
