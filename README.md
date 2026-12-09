@@ -51,6 +51,14 @@ Supabase › Authentication › URL Configuration : Site URL `https://zeste-cock
   (empreinte : dernière modification et nombre de lignes de chaque table) ; le dernier catalogue reçu est gardé sur l'appareil.
   `data.js` reste la copie de secours, utilisée tant qu'aucun catalogue n'a été reçu.
 - Bord du verre (`rim`) : une clé de `RIMS` (`sel`, `sucre`, `sel-moitie`, `sucre-moitie`) ou un texte libre (choix « Autre » du formulaire, ex. « Speculoos »), affiché tel quel et dessiné en brun.
+- Ma verrerie (Mon bar › Ma verrerie, aussi accessible depuis Données) : les verres de l'utilisateur (`glasses` : type, nom, contenance en ml, un par défaut par type),
+  synchronisés avec le compte dans la section `prefs` (avec `glassPick`, le verre choisi sur chaque fiche ou `orig` pour la recette d'origine).
+  Sur la fiche, la recette s'ajuste automatiquement au verre par défaut de son type (`fitTo` dans `app.js`) : volume servi = ingrédients + dilution
+  selon la méthode, visé = contenance × remplissage (80 % sans glace, 45 % sur glaçons ou glace pilée). Les allongeurs (eau gazeuse, tonic, soda,
+  vin effervescent…) absorbent l'écart quand ils le peuvent, le reste de la recette ne bouge pas ; « à compléter » remplit de lui-même.
+  Ajustement limité de ×0,5 à ×2 ; arrondis à 5 ml (2,5 ml sous 15 ml), traits, cuillères et pièces entiers. Recettes données pour un volume (`batch`) : pas d'ajustement.
+  La glace servie est le champ `ice` de la recette (`sans`, `glacons`, `pilee`, formulaire « Glace dans le verre ») ; sans lui, elle est devinée
+  d'après les étapes, la méthode et le verre. Pour le catalogue : `supabase/verrerie-glace.sql` (à lancer une fois).
 - Les collections calculées (`filter` dans `COLLECTIONS`) gardent leur filtre dans `data.js`.
 - Mode admin : un admin est un compte Zeste ordinaire (Données › Compte). Après la connexion, l'appli demande à la base si le compte est admin (`is_admin()`) ; si oui, le panneau Compte l'indique et un panneau « Mode admin » apparaît. Le formulaire propose alors
   « Publier dans le catalogue en ligne » (recette, ingrédients et préparations maison créés sur l'appareil, photo et crédit) et la fiche un bouton « Retirer ».
