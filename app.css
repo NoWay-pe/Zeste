@@ -458,6 +458,10 @@ input[list]::-webkit-list-button{display:none !important}
 .share-prev img{width:100%;height:100%;display:block}
 .share-prev .hint{padding:12px}
 .share-btns{display:flex;flex-direction:column;gap:8px}
+.share-in{max-height:calc(100dvh - 32px);overflow-y:auto;overscroll-behavior:contain}
+.share-prev{flex:none}
+.share-prev.fiche{height:min(44vh,440px)}
+.share-in .pset{flex-wrap:nowrap}
 
 /* ---------- bar ---------- */
 .bar-layout{display:flex;flex-direction:column;gap:16px}
@@ -862,6 +866,11 @@ button.pw-name:hover{color:var(--accent)}
 .pw .chip{padding:3px 10px}
 .pw.done .pw-name{font-weight:500}
 .pw-served summary{cursor:pointer;font-size:13px;color:var(--muted);padding:6px 0}
+.pw-miss{flex-basis:100%;order:5;font-size:13px;color:var(--muted)}
+.pw-miss+.btn,.pw-miss+.pw-shop{order:6}
+.party-pre{margin:0 0 14px;padding:10px 14px;border-radius:10px;background:color-mix(in srgb,var(--accent) 9%,var(--surface));font-size:14px}
+.party-fiche{border-color:color-mix(in srgb,var(--accent) 35%,var(--line))}
+.party-page .field span small{font-weight:400;color:var(--muted);margin-left:6px}
 .pg{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:6px 0;border-top:1px solid var(--line)}
 .pg:first-of-type{border-top:0}
 .pg-n{font-weight:700}

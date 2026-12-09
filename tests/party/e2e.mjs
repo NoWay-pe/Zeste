@@ -247,11 +247,38 @@ ok(/Hors ligne/.test(await g1.textContent('#party-bar')), 'hors ligne : bandeau 
 await shot(g1, '19-invite-hors-ligne');
 await g1.emulateMedia({ colorScheme: 'light' }); await host.emulateMedia({ colorScheme: 'light' });
 
-// ---------- fin ----------
-await host.evaluate(() => openParty(true));
+// ---------- « Garder la recette » (invité) ----------
+await g1.evaluate(() => openDetail('h:r-perso1'));
+await g1.waitForSelector('[data-act="party-keep-recipe"]');
+await g1.click('[data-act="party-keep-recipe"]');
+await g1.waitForFunction(() => !document.querySelector('[data-act="party-keep-recipe"]'));
+await shot(g1, '20-invite-recette-gardee');
+const kept = await g1.evaluate(() => realS().recipes.find(r => r.keptOf === 'Noé|r-perso1'));
+ok(kept && kept.name === 'Zeste de Noé' && kept.by === 'other' && kept.author === 'Noé' && !kept.host && !kept.hostOf && /^r-/.test(kept.id), 'recette gardée : copie « Original · Noé » dans le catalogue de l\'invité');
+ok(kept && kept.ings.length === 3 && kept.steps.length === 2, 'recette gardée : ingrédients et étapes copiés');
+await g1.click('[data-act="party-keep-recipe"]').catch(() => { });
+ok(await g1.evaluate(() => realS().recipes.filter(r => r.keptOf === 'Noé|r-perso1').length === 1), 'recette gardée une seule fois');
+await g1.evaluate(() => closeSheetRaw());
+
+// ---------- fin : la fiche de la soirée s'ouvre chez l'hôte ----------
+await host.evaluate(() => { closeSheetRaw(); openParty(); });
+await host.waitForSelector('[data-act="party-end"]');
 await host.click('[data-act="party-end"]'); await host.click('[data-act="party-end"]');
+await host.waitForSelector('#share:not([hidden]) #share-prev img', { timeout: 10000 });
+await shot(host, '15a-hote-fiche-auto');
+const F = await host.evaluate(() => FICHE.f);
+ok(F && F.glasses === 4 && F.anon.length >= 1, `fiche calculée : ${F && F.glasses} verres, ${F && F.anon.length} faits sans prénoms`);
+ok(F && !JSON.stringify(F.anon).includes('Léa'), 'version sans prénoms : aucun prénom d\'invité');
+await host.click('[data-act="fiche-named"][data-v="1"]');
+await host.waitForSelector('#share-prev img');
+ok(await host.evaluate(() => FICHE.named && /groupe/.test(document.querySelector('#share').textContent)), 'version avec prénoms');
+await host.click('[data-act="share-close"]');
 await host.waitForSelector('.p-served');
 await shot(host, '15-hote-fin');
+await host.click('[data-act="party-keep-list"][data-who="host"]');
+ok(await host.evaluate(() => realS().lists.some(l => l.fiche && l.fiche.id === PT.recap.id && /^Soirée du .* chez Noé$/.test(l.name))), 'hôte : liste gardée avec la fiche');
+await host.evaluate(async () => { await partyFicheReady(); });
+ok(await host.evaluate(() => document.querySelector('#share').hidden), 'la fiche ne s\'ouvre d\'elle-même qu\'une fois');
 await poll(g1);
 await g1.evaluate(() => { closeSheetRaw(); openParty(); });
 await g1.waitForSelector('.p-served');
@@ -260,6 +287,97 @@ ok(await g1.evaluate(() => !partyLens() && PT.g.ended && Object.keys(PT.g.parts)
 await g1.click('[data-act="party-keep-list"]');
 ok(await g1.evaluate(() => realS().lists.some(l => /^Soirée du/.test(l.name) && l.items.includes('daiquiri') && !l.items.some(i => i.startsWith('h:')))), 'liste de fin créée (cocktails du catalogue servis)');
 ok(psql(`select count(*) from zeste_party.parties where host_id = '${HOST}' and parts = '{}'::jsonb and code is null`) === '1', 'serveur : vitrine et code effacés à la fin');
+
+// ---------- fiche gardée, relue depuis Listes ----------
+await host.evaluate(() => { closeSheetRaw(); UI.listTab = 'mine'; navView('lists'); });
+await host.waitForSelector('[data-act="fiche-open"]');
+await host.click('[data-act="fiche-open"]');
+await host.waitForSelector('#share-prev img');
+ok(true, 'fiche rouverte depuis Listes');
+await host.click('[data-act="share-close"]');
+
+// ---------- pré-soirée : party lancée deux jours avant ----------
+await g1.evaluate(() => openParty()); await g1.click('[data-act="party-leave"]');
+await host.evaluate(() => navView('home')); await wait(300); await host.click('.topbar [data-act="party-open"]');
+await host.waitForSelector('[data-act="party-launch-open"]');
+await host.click('[data-act="party-launch-open"]');
+await host.waitForSelector('#pf-event');
+const ev = await host.evaluate(() => { const d = new Date(); d.setDate(d.getDate() + 2); d.setHours(20, 0, 0, 0); return Math.floor(d / 1000); });
+await host.evaluate(v => { document.querySelector('#pf-event').value = pLocal(v); }, ev);
+await shot(host, '21-hote-formulaire-presoiree');
+await host.click('[data-act="party-launch"]');
+await host.waitForSelector('.party-pre');
+const P2 = await host.evaluate(() => ({ token: PT.host.token, event: PT.host.event, ends: PT.host.ends }));
+ok(P2.event === ev && await host.evaluate(e => new Date(e * 1000).getHours(), P2.ends) === 6 && P2.ends - ev < 86400, 'pré-soirée : date gardée, fin le lendemain matin de la soirée');
+{ const snap = JSON.parse(psql(`select snap from zeste_party.parties where host_id = '${HOST}'`)); ok(Array.isArray(snap.try) && Array.isArray(snap.owned) && snap.ratings['r-perso1'] === 5, 'état de départ (snap) : bar, étoiles et liste À essayer'); }
+await g1.goto(APP + '#/party/' + P2.token);
+await g1.waitForSelector('#pj-name'); await g1.fill('#pj-name', 'Léa'); await g1.click('[data-act="party-join"]');
+await g1.waitForSelector('.party-head');
+const near = await g1.evaluate(() => { const own = ownedSet(), r = S.recipes.find(x => !x.host && analyze(x, own).miss.length === 1 && analyze(x, own).miss[0] !== 'campari'); return r && { id: r.id, miss: ingName(analyze(r, own).miss[0]) }; });
+ok(!!near && await g1.evaluate(() => [...document.querySelectorAll('.hsec h2')].some(h => /À un ingrédient près chez Noé/.test(h.textContent))), 'pré-soirée : rangée « À un ingrédient près »');
+ok(/Soirée/.test(await g1.textContent('#party-bar')), 'pré-soirée : date de la soirée dans le bandeau');
+await shot(g1, '22-invite-presoiree');
+await g1.evaluate(id => openDetail(id), near.id);
+await g1.waitForSelector('#party-blk [data-act="party-wish"][data-v="1"]');
+await shot(g1, '23-invite-envie-a-un-ingredient');
+await g1.click('#party-blk [data-act="party-wish"][data-v="1"]');
+await g1.waitForSelector('#party-blk [data-v="0"]');
+await poll(host);
+await host.waitForSelector('[data-act="party-shop"]');
+ok((await host.textContent('.pw-miss')).includes(near.miss), 'hôte : « Manque : ' + near.miss + ' »');
+await shot(host, '24-hote-envie-manque');
+await host.click('[data-act="party-shop"]');
+ok(await host.evaluate(id => S.shop.recs.some(x => x.id === id), near.id), 'hôte : recette ajoutée aux courses');
+await host.waitForSelector('.pw [data-act="party-serve"]');
+await shot(host, '24b-hote-dans-les-courses');
+ok(/Dans les courses/.test(await host.textContent('.pw')), 'hôte : « Dans les courses » à la place du bouton');
+await host.click('.pw [data-act="party-serve"]');
+await host.waitForFunction(() => PT.host.list.some(w => w.s));
+await host.click('[data-act="party-end"]'); await host.click('[data-act="party-end"]');
+await host.waitForSelector('#share:not([hidden])');
+await host.click('[data-act="share-close"]');
+await host.click('[data-act="party-launch-open"]');
+ok(await host.evaluate(() => UI.confirm === 'party-launch-open'), 'fiche pas gardée : confirmation avant une nouvelle party');
+
+// ---------- confidentialité ----------
+await host.evaluate(() => { closeSheetRaw(); navView('about'); });
+await host.waitForSelector('#confidentialite');
+ok(/48 h/.test(await host.textContent('#confidentialite')), 'page Confidentialité');
+await host.evaluate(() => document.querySelector('#confidentialite').scrollIntoView()); await shot(host, '29-confidentialite');
+
+// ---------- fiches de démonstration : une grande soirée et une petite ----------
+const demo = await host.evaluate(async () => {
+  const day = new Date(); day.setHours(20, 0, 0, 0); const t0 = Math.floor(day / 1000);
+  const names = ['Léa', 'Tom', 'Inès', 'Hugo', 'Sami', 'Jade'], guests = names.map((n, i) => ({ id: i + 1, n, at: t0 - 600 }));
+  const pick = ['negroni', 'daiquiri', 'r-perso1', 'mojito', 'margarita', 'old-fashioned', 'whiskey-sour', 'aperol-spritz'].filter(id => realS().recipes.some(r => r.id === id));
+  const na = realS().recipes.filter(r => isNA(r)).slice(0, 2).map(r => r.id);
+  const nm = id => realS().recipes.find(r => r.id === id).name;
+  let wid = 1; const list = [], serve = (g, r, mins, k = 1, wish) => list.push({ id: wid++, g, r, n: nm(r), k, w: wish ? t0 + mins * 60 - 180 : null, s: t0 + mins * 60 });
+  serve(1, 'negroni', 12, 1, true); serve(2, 'negroni', 15, 1, true); serve(3, 'negroni', 18, 1, true); serve(4, 'negroni', 20, 1, true);
+  serve(0, pick[1], 45, 4); serve(5, na[0], 50, 1, true); serve(5, na[1] || na[0], 120, 1, true); serve(5, na[0], 190, 1, true);
+  [[1, 2], [3, 4], [6, 5]].forEach(([g, j], i) => { serve(g, pick[2], 70 + i * 5, 1, true); serve(j, pick[3], 80 + i * 6, 1, true); });
+  serve(1, pick[4], 100, 1, true); serve(1, pick[5] || pick[0], 130, 1, true); serve(1, pick[6] || pick[1], 160, 1, true); serve(1, pick[7] || pick[2], 200, 1, true);
+  serve(2, 'negroni', 140, 1, true); serve(2, 'negroni', 170, 1, true);
+  for (let m = 210; m <= 250; m += 10) serve(6, pick[1], m, 1);
+  list.forEach(w => { if (!w.g) w.g = null; });
+  list.push({ id: wid++, g: 3, r: pick[3], n: nm(pick[3]), k: 1, w: t0 + 240 * 60, s: null });
+  const R = { st: 'ok', id: 9001, name: 'Noé', start: t0 - 900, end: t0 + 260 * 60, event: null, live: false, snap: { owned: realS().owned, ratings: {}, try: ['negroni'] }, guests, list };
+  const f1 = ficheCompute(R, realS(), []), f2 = ficheCompute({ ...R, id: 9002 }, realS(), [[...f1.named, ...f1.anon].map(x => x.k)]);
+  const small = ficheCompute({ ...R, id: 9003, guests: guests.slice(0, 2), list: list.filter(w => w.s && w.s < t0 + 50 * 60) }, realS(), []);
+  const img = async (f, n) => (await ficheDraw(f, n)).toDataURL('image/png');
+  return { f1, f2, small, a: await img(f1, false), b: await img(f1, true), c: await img(f2, true), d: await img(small, false) };
+});
+for (const [k, n] of [['a', '25-fiche-sans-prenoms'], ['b', '26-fiche-avec-prenoms'], ['c', '27-fiche-suivante-rotation'], ['d', '28-fiche-petite-soiree']]) fs.writeFileSync(path.join(OUT, n + '.png'), Buffer.from(demo[k].split(',')[1], 'base64'));
+ok(demo.f1.named.length >= 4 && demo.f1.named.length <= 6, `grande soirée : ${demo.f1.named.length} faits (${demo.f1.named.map(x => x.k).join(', ')})`);
+ok(demo.f1.curve.length >= 8, 'grande soirée : courbe par demi-heure (plus de 2 h de service)');
+ok(!demo.small.curve.length, 'petite soirée : pas de courbe');
+ok(!demo.f1.anon.some(x => /Léa|Tom|Inès|Hugo|Sami|Jade/.test(x.t)), 'sans prénoms : aucun prénom');
+const themes = {}; demo.f1.named.forEach(x => { const t = { star: 'c', snow: 'c', round: 'c', house: 'c', version: 'c', tried: 'c', heart: 'c', later: 'c', creative: 'c' }[x.k] || x.k; themes[t] = (themes[t] || 0) + 1; });
+ok(Object.values(themes).every(n => n <= 2), 'au plus 2 faits du thème cocktails');
+const k1 = demo.f1.named.map(x => x.k), k2 = demo.f2.named.map(x => x.k);
+ok(k2.some(k => !k1.includes(k)), 'rotation : la fiche suivante change de faits (' + k2.join(', ') + ')');
+ok(!/record|exploit|champion/i.test(JSON.stringify([demo.f1, demo.f2, demo.small])), 'aucun mot de record');
+ok(demo.f1.ribbon.length > 0 && new Set(demo.f1.ribbon).size <= 7 && demo.f1.ribbon.every(c => c.toLowerCase() !== demo.f1.accent.toLowerCase()), 'ruban : teintes limitées, jamais la couleur d\'accent');
 
 for (const p of [host, g1, g2, host2]) ok(!p.errors.length, `${p.label} : aucune erreur JS (${p.errors.join(' | ')})`);
 console.log(`${pass} vérifications OK, ${fail} échecs. Captures : ${OUT}`);

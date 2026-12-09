@@ -1,7 +1,7 @@
 /* Zeste : logique de l'application. Les données de départ sont dans data.js. */
 'use strict';
 
-const APP_VERSION = '0.59.0';
+const APP_VERSION = '0.60.0';
 const KEY = 'zeste-v1';
 const UNITS = [['ml', 'mL'], ['cl', 'cL'], ['oz', 'oz (→ mL)'], ['cup', 'cup (→ mL)'], 'g', ['', 'sans unité'], 'trait', 'goutte', 'c. de bar', 'c. à café', 'c. à soupe', 'pièce', 'feuille', 'brin', 'quartier', 'tranche', 'pincée', 'à compléter'];
 const UNIT_LBL = { ml: 'mL', cl: 'cL', oz: 'oz' }; // unités affichées (SI : litre en L majuscule)
@@ -782,7 +782,7 @@ function unlockScroll() { if (!sheetState && $('#crop').hidden && $('#pick').hid
 
 /* ---------- vues ---------- */
 /* Mention de santé publique et accès aux crédits, en bas de chaque écran. */
-const legalHTML = () => `<p class="legal">L'abus d'alcool est dangereux pour la santé. À consommer avec modération. <button type="button" class="btn link small" data-act="view" data-v="about">Crédits et mentions</button></p>`;
+const legalHTML = () => `<p class="legal">L'abus d'alcool est dangereux pour la santé. À consommer avec modération. <button type="button" class="btn link small" data-act="view" data-v="about">Mentions et confidentialité</button></p>`;
 function render() {
   if (['data', 'about', 'shop'].includes(UI.view)) partyExitLens(); // données de l'appareil seulement
   const cur = UI.view === 'about' ? 'data' : UI.view;
@@ -1281,7 +1281,7 @@ function renderLists(m) {
   <div class="lists-grid">
   ${S.lists.map(l => {
     const items = l.items.map(id => S.recipes.find(r => r.id === id)).filter(Boolean), del = UI.confirm === 'list:' + l.id;
-    return `<section class="sec"><div class="shead"><h2>${esc(l.name)}</h2><span class="count">${items.length}</span>${items.length ? `<button class="btn small ghost" data-act="shop-list" data-list="${esc(l.id)}">Ajouter aux courses</button>` : ''}${l.fixed ? '' : `<button class="btn small ghost danger" data-act="del-list" data-list="${esc(l.id)}">${del ? 'Confirmer la suppression' : 'Supprimer'}</button>`}</div>
+    return `<section class="sec"><div class="shead"><h2>${esc(l.name)}</h2><span class="count">${items.length}</span>${l.fiche ? `<button class="btn small ghost" data-act="fiche-open" data-list="${esc(l.id)}">La soirée en chiffres</button>` : ''}${items.length ? `<button class="btn small ghost" data-act="shop-list" data-list="${esc(l.id)}">Ajouter aux courses</button>` : ''}${l.fixed ? '' : `<button class="btn small ghost danger" data-act="del-list" data-list="${esc(l.id)}">${del ? 'Confirmer la suppression' : 'Supprimer'}</button>`}</div>
     ${items.length ? `<div class="lrows">${items.map(r => lrowHTML(r, own)).join('')}</div>` : `<p class="muted">Liste vide. Les recettes s'ajoutent depuis leur fiche.</p>`}</section>`;
   }).join('')}
   <section class="sec"><div class="shead"><h2>Mieux notés</h2><span class="count">${rated.length}</span></div>
@@ -1455,7 +1455,7 @@ function renderData(m) {
   <section class="panel"><h2>Appli</h2>${installBlock()}<p class="hint">Version ${APP_VERSION} · ${S.recipes.length} recettes, ${Object.keys(S.ings).length} ingrédients</p><p class="hint">Catalogue : ${CAT_STAMP ? `en ligne, reçu le ${new Date(CAT_AT).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' })}` : 'copie intégrée à l\'appli'}.</p><div class="row-btns"><button type="button" class="btn small" data-act="cat-refresh">Vérifier les nouveautés</button></div></section>
   <section class="panel"><h2>Ma verrerie</h2><p class="hint">${(S.glasses || []).length ? `${S.glasses.length} ${plural(S.glasses.length, 'verre')} : les recettes s'ajustent à leur contenance.` : "Indiquer la contenance de ses verres pour que les recettes s'ajustent et les remplissent."}</p><div class="row-btns"><button class="btn small" data-act="go-glasses">${(S.glasses || []).length ? 'Gérer Ma verrerie' : 'Ajouter mes verres'}</button></div></section>
   ${adminPanel()}
-  <section class="panel"><h2>À propos</h2><p class="hint">Sources des recettes, crédits des photos, polices et mentions.</p><div class="row-btns"><button class="btn small" data-act="view" data-v="about">Crédits et mentions</button></div></section>
+  <section class="panel"><h2>À propos</h2><p class="hint">Sources des recettes, crédits des photos, polices, mentions et confidentialité.</p><div class="row-btns"><button class="btn small" data-act="view" data-v="about">Mentions et confidentialité</button></div></section>
   ${photoReviewPanel()}
   <section class="panel"><h2>Sauvegarder</h2>
     <p class="hint">Un fichier de sauvegarde permet de ne rien perdre, ou de passer sur un autre appareil. Les photos sont incluses.</p>
@@ -1499,7 +1499,7 @@ function renderAbout(m) {
   const photos = cred.length ? `<section class="panel"><h2>Photos</h2>
     ${PUBLIC_RELEASE ? '<p class="hint">Les photos sans mention ont été réalisées pour Zeste.</p>' : '<p class="hint">Version de développement : certaines photos n\'ont pas encore de licence validée.</p>'}
     <ul class="pstat">${cred.map(r => `<li><b>${esc(r.name)}</b> · ${creditWho(r.photoCredit)}${r.photoCredit.lic ? ' · ' + esc(r.photoCredit.lic) : ''}</li>`).join('')}</ul></section>` : '';
-  m.innerHTML = `<h1 class="view">Crédits et mentions</h1>
+  m.innerHTML = `<h1 class="view">Mentions et confidentialité</h1>
   <div class="about">
   <p class="legal-big">L'abus d'alcool est dangereux pour la santé. À consommer avec modération.</p>
   <section class="panel"><h2>Recettes</h2>
@@ -1508,7 +1508,16 @@ function renderAbout(m) {
   </section>
   ${photos}
   <section class="panel"><h2>Polices</h2><p>Big Shoulders Display, Figtree et IBM Plex Mono, sous licence SIL Open Font License.</p></section>
-  <section class="panel"><h2>Appli</h2><p class="hint">Zeste, version ${APP_VERSION}. Sans compte, les données restent sur l'appareil : rien n'est envoyé en ligne, seul le catalogue de recettes est téléchargé depuis la base en ligne de Zeste (Supabase). Avec un compte, les données perso (bar, listes, notes, créations) sont aussi enregistrées dans cette base, visibles par le compte seul.</p>
+  <section class="panel" id="confidentialite"><h2>Confidentialité</h2>
+    <p>Zeste n'affiche aucune publicité et n'utilise ni traceur ni mesure d'audience. Rien n'est chargé chez un tiers : les polices viennent de Zeste, les photos de sa base.</p>
+    <h3 class="lbl">Sans compte</h3>
+    <p>Les données (bar, listes, avis, créations, photos) restent sur l'appareil. Seul le catalogue de recettes est téléchargé depuis la base en ligne de Zeste (Supabase).</p>
+    <h3 class="lbl">Avec un compte</h3>
+    <p>L'adresse e-mail sert à la connexion, à la confirmation de l'adresse et au mot de passe oublié ; ces e-mails partent par Brevo. Les données perso sont enregistrées dans la base de Zeste, lisibles par le compte seul. Les photos des créations sont rangées à une adresse longue et non publiée, que connaissent seulement ceux à qui la recette est montrée (invités d'une party compris).</p>
+    <h3 class="lbl">Zeste party</h3>
+    <p>L'hôte choisit ce que voient ses invités : bar, créations, listes, étoiles, avis publics. Les avis privés, la liste de courses et l'adresse e-mail ne sont jamais partagés. Les invités n'ont pas besoin de compte : seuls leur prénom et leurs envies sont envoyés à l'hôte. Un code de party erroné garde l'adresse IP une heure, pour limiter les essais. Tout le journal de la party est effacé du serveur 48 h après la fin, ou tout de suite à la demande de l'hôte.</p>
+    <p>La fiche de la soirée est calculée sur l'appareil de l'hôte et n'est envoyée nulle part par Zeste : l'hôte la partage lui-même s'il le souhaite. Elle est sans prénoms par défaut.</p></section>
+  <section class="panel"><h2>Appli</h2><p class="hint">Zeste, version ${APP_VERSION}.</p>
     <div class="row-btns"><button class="btn small" data-act="view" data-v="data">← Données</button></div></section>
   </div>`;
 }
@@ -2602,7 +2611,7 @@ document.addEventListener('click', async e => {
   if (e.target.id === 'share') { closeShare(); return; }
   const b = e.target.closest('[data-act]'); if (!b) return;
   const a = b.dataset.act, id = b.dataset.id;
-  if (!['del', 'del-list', 'import', 'reset', 'coll-del', 'prep-del', 'shop-clear', 'retire', 'acc-logout', 'party-rm', 'party-end', 'party-new-code', 'party-leave'].includes(a)) UI.confirm = null;
+  if (!['del', 'del-list', 'import', 'reset', 'coll-del', 'prep-del', 'shop-clear', 'retire', 'acc-logout', 'party-rm', 'party-end', 'party-new-code', 'party-leave', 'party-launch-open', 'party-forget'].includes(a)) UI.confirm = null;
   if (a.startsWith('acc-') && await accAction(a, b)) return;
   if (a.startsWith('party-') && await partyAct(a, b)) return;
   switch (a) {
@@ -2735,6 +2744,8 @@ document.addEventListener('click', async e => {
     case 'share-link': shareUrl(); break;
     case 'share-copy': copyShareUrl(); break;
     case 'share-close': closeShare(); break;
+    case 'fiche-named': FICHE.named = b.dataset.v === '1'; openFiche(FICHE.f); break;
+    case 'fiche-open': { const l = S.lists.find(x => x.id === b.dataset.list), f = l && ficheClean(l.fiche); if (f) openFiche(f); else toast('Fiche illisible.'); break; }
     case 'csel': openPick(b); break;
     case 'pick-opt': { const cb = PICK.b; if (!cb) { closePick(); break; } const sel = cb.previousElementSibling; sel.selectedIndex = +b.dataset.i; closePick(); syncCsel(cb); sel.dispatchEvent(new Event('change', { bubbles: true })); break; }
     case 'swatch': setColor(b.dataset.v, true); break;
