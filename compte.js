@@ -148,10 +148,11 @@ async function accSendCode(email) {
 async function accPassword(email, password, create) {
   let j;
   try { j = await authPost(create ? `signup?redirect_to=${encodeURIComponent(accRedirect())}` : 'token?grant_type=password', { email, password }); }
-  catch (e) { if (/email not confirmed/i.test(e.message)) { ACC.email = email; ACC.mode = 'confirm'; } throw new Error(authMsg(e.message)); }
+  catch (e) { if (/email not confirmed/i.test(e.message)) { ACC.email = email; ACC.mode = 'confirm'; ACC.pw = password; } throw new Error(authMsg(e.message)); }
+  ACC.pw = '';
   ACC.email = email;
   // Confirmation de l'adresse activée dans Supabase : pas de session tant que l'adresse n'est pas confirmée (lien ou code de l'e-mail).
-  if (!j.access_token) { ACC.mode = 'confirm'; return false; }
+  if (!j.access_token) { ACC.mode = 'confirm'; ACC.pw = password; return false; }
   await accLoggedIn(accSession(j, email));
   return true;
 }
@@ -161,6 +162,15 @@ async function accVerify(code, type) {
   catch (e) { throw new Error(authMsg(e.message)); }
   await accLoggedIn(accSession(j, ACC.email));
 }
+/* Écran de confirmation : l'adresse a pu être confirmée par le lien, ouvert dans le navigateur (sur iPhone, hors de l'appli installée).
+   Le mot de passe saisi est gardé en mémoire (jamais enregistré) pour connecter l'appli dès qu'on y revient. */
+async function accTryConfirmed() {
+  if (ACC.s || ACC.mode !== 'confirm' || !ACC.pw) return false;
+  try { await accPassword(ACC.email, ACC.pw, false); } catch (e) { return false; }
+  ACC.mode = 'login'; toast('Adresse confirmée, connecté'); if (UI.view === 'data' && !sheetState) render();
+  return true;
+}
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') accTryConfirmed(); });
 /* Renvoi de l'e-mail de confirmation d'inscription. */
 async function accResendConfirm() {
   try { await authPost(`resend?redirect_to=${encodeURIComponent(accRedirect())}`, { type: 'signup', email: ACC.email }); }
@@ -336,9 +346,10 @@ function accPanel() {
   }
   if (ACC.mode === 'confirm') return `${head}
     <p>Pour finir l'inscription, confirme ton adresse : un e-mail a été envoyé à <b>${esc(ACC.email)}</b>.</p>
-    <p class="hint">Ouvre son lien, ou saisis ici le code qu'il contient. Pas d'e-mail ? Regarder dans les indésirables.</p>
+    <p class="hint">Saisis ici le code qu'il contient. Si tu as plutôt ouvert son lien, reviens ici : la connexion se fait toute seule. Pas d'e-mail ? Regarder dans les indésirables.</p>
     ${codeField('Code de confirmation')}${err}
-    <div class="row-btns"><button type="button" class="btn small primary" data-act="acc-confirm">Valider</button><button type="button" class="btn small" data-act="acc-resend-confirm">Renvoyer l'e-mail</button><button type="button" class="btn small" data-act="acc-back">J'ai confirmé : me connecter</button></div></section>`;
+    <div class="row-btns"><button type="button" class="btn small primary" data-act="acc-confirm">Valider</button><button type="button" class="btn small" data-act="acc-resend-confirm">Renvoyer l'e-mail</button></div>
+    <div class="row-btns"><button type="button" class="btn link" data-act="acc-back">Retour à la connexion</button></div></section>`;
   if (ACC.mode === 'forgot') return `${head}
     <p>Indique ton adresse : un e-mail avec un code arrive pour choisir un nouveau mot de passe.</p>${email('email')}${err}
     <div class="row-btns"><button type="button" class="btn small primary" data-act="acc-forgot-send">Recevoir un code</button><button type="button" class="btn small" data-act="acc-back">Annuler</button></div></section>`;
@@ -383,7 +394,7 @@ async function accAction(a, b) {
       } catch (e) { b.disabled = false; if (ACC.mode === 'confirm') accRefreshPanel(); accErr(e.message); }
       return true;
     }
-    case 'acc-back': ACC.mode = 'login'; accRefreshPanel(); return true;
+    case 'acc-back': ACC.mode = 'login'; ACC.pw = ''; accRefreshPanel(); return true;
     case 'acc-forgot': {
       const f = document.getElementById('acc-email'), em = ((f && f.value) || ACC.email || '').trim();
       if (a === 'acc-forgot' && ACC.mode === 'reset' && em) { b.disabled = true; try { await accForgot(em); toast('Code renvoyé'); } catch (e) { accErr(e.message); } b.disabled = false; return true; }
@@ -416,7 +427,9 @@ async function accAction(a, b) {
     }
     case 'acc-confirm': {
       const code = ((document.getElementById('acc-code') || {}).value || '').replace(/\D/g, '');
-      if (code.length < 6) { accErr('Le code a au moins 6 chiffres.'); return true; }
+      // Sans code : l'adresse a peut-être été confirmée par le lien, on tente la connexion.
+      if (!code && await accTryConfirmed()) return true;
+      if (code.length < 6) { accErr(ACC.pw ? "Adresse pas encore confirmée : saisir le code ou ouvrir le lien de l'e-mail." : 'Le code a au moins 6 chiffres.'); return true; }
       b.disabled = true;
       try { ACC.mode = 'login'; await accVerify(code, 'signup'); toast('Adresse confirmée, connecté'); if (UI.view === 'data' && !sheetState) render(); }
       catch (e) { ACC.mode = 'confirm'; b.disabled = false; accErr(e.message); }
