@@ -245,9 +245,12 @@ function fRibbon(cols) {
    grille asymétrique des faits (un grand bloc couleur, un bloc étroit sombre, puis des demi-blocs et des blocs pleine largeur),
    courbe de la soirée dans son propre bloc, puis le pied. Palette limitée, dérivée de l'accent : fond clair teinté, blanc,
    teinte claire, sombre teinté, accent ; les couleurs du ruban ne servent qu'à l'anneau. */
-async function ficheDraw(f, named) {
+async function ficheDraw(f, named, dark) {
   const W = 1080, H = 1920, M = 60, G = 22, cw = W - 2 * M, A = f.accent, ah = hexToHsl(A)[0];
-  const C = { bg: hslToHex(ah, 22, 95), surf: '#FFFFFF', tint: mixHex(A, '#FFFFFF', .13), dark: hslToHex(ah, 26, 13), lite: hslToHex(ah, 72, 76), fg: CARD.fg, muted: CARD.muted };
+  /* Deux thèmes, mêmes rôles : fond, blocs neutres, bloc teinté, bloc sombre (bandeau, bloc étroit), accent des chiffres. */
+  const C = dark
+    ? { bg: hslToHex(ah, 14, 7), surf: hslToHex(ah, 10, 13), tint: mixHex(hslToHex(ah, 60, 66), hslToHex(ah, 14, 7), .17), dark: hslToHex(ah, 16, 18), lite: hslToHex(ah, 72, 76), acc: hslToHex(ah, 62, 70), fg: '#EEE9EC', muted: '#A79EA4' }
+    : { bg: hslToHex(ah, 22, 95), surf: '#FFFFFF', tint: mixHex(A, '#FFFFFF', .13), dark: hslToHex(ah, 26, 13), lite: hslToHex(ah, 72, 76), acc: A, fg: CARD.fg, muted: CARD.muted };
   const css = getComputedStyle(document.documentElement), fam = k => css.getPropertyValue(k).trim() || 'sans-serif';
   const FD = fam('--font-display'), FB = fam('--font-body');
   await Promise.all([`800 100px ${FD}`, `500 30px ${FB}`, `600 30px ${FB}`, `700 30px ${FB}`].map(x => document.fonts.load(x, 'Zeste 0123 ' + f.host).catch(() => { })));
@@ -280,7 +283,7 @@ async function ficheDraw(f, named) {
   ctx.font = `600 25px ${FB}`; ctx.fillStyle = C.muted; ctx.fillText(plural(f.glasses, 'cocktail'), cx, cy + 66); ctx.textAlign = 'left';
 
   // ----- Bandeau de chiffres -----
-  const sy = 470, sh = 168, dur = Math.max(0, f.end - f.start), mins = Math.round(dur / 60);
+  const sy = 462, sh = 150, dur = Math.max(0, f.end - f.start), mins = Math.round(dur / 60);
   const hh = Math.floor(mins / 60), qq = Math.round(mins % 60 / 15) * 15;
   const durT = mins < 60 ? `${Math.max(1, mins)} min` : qq === 60 ? `${hh + 1} h` : `${hh} h${qq ? ' ' + qq : ''}`;
   const cells = [[String(f.guests), plural(f.guests, 'invité')], [durT, 'de service'], f.kinds ? [String(f.kinds), f.kinds > 1 ? 'recettes différentes' : 'recette'] : [pHM(new Date(f.start * 1000)), 'premier verre']];
@@ -288,8 +291,8 @@ async function ficheDraw(f, named) {
   cells.forEach(([v, l], i) => {
     const x = M + i * cw / 3, w = cw / 3;
     if (i) { ctx.fillStyle = 'rgba(255,255,255,.14)'; ctx.fillRect(x, sy + 34, 2, sh - 68); }
-    ctx.textAlign = 'center'; ctx.font = disp(fitSize(v, disp, w - 40, 78, 40)); ctx.fillStyle = '#FFFFFF'; ctx.fillText(v, x + w / 2, sy + 96);
-    ctx.font = `600 25px ${FB}`; ctx.fillStyle = C.lite; ctx.fillText(l, x + w / 2, sy + 136); ctx.textAlign = 'left';
+    ctx.textAlign = 'center'; ctx.font = disp(fitSize(v, disp, w - 40, 72, 40)); ctx.fillStyle = '#FFFFFF'; ctx.fillText(v, x + w / 2, sy + 86);
+    ctx.font = `600 25px ${FB}`; ctx.fillStyle = C.lite; ctx.fillText(l, x + w / 2, sy + 124); ctx.textAlign = 'left';
   });
 
   // ----- Faits : grille asymétrique -----
@@ -300,10 +303,10 @@ async function ficheDraw(f, named) {
   if (N === 1) rows.push([['hero', 1]]);
   else if (N) { rows.push([['hero', .64], ['side', .36]]); let i = 2; while (i < N) { if (N - i === 1) { rows.push([['wide', 1]]); i++; } else { rows.push(rows.length % 2 ? [['tint', .5], ['plain', .5]] : [['plain', .5], ['tint', .5]]); i += 2; } } }
   const ST = {
-    hero: { bg: A, num: '#FFFFFF', txt: '#FFFFFF', ns: 176, fs: 42 }, side: { bg: C.dark, num: C.lite, txt: '#FFFFFF', ns: 116, fs: 31 },
-    tint: { bg: C.tint, num: A, txt: C.fg, ns: 112, fs: 34 }, plain: { bg: C.surf, num: A, txt: C.fg, ns: 112, fs: 34 }, wide: { bg: C.surf, num: A, txt: C.fg, ns: 120, fs: 37 }
+    hero: { bg: A, num: '#FFFFFF', txt: '#FFFFFF', ns: 176, fs: 42 }, side: { bg: C.dark, num: C.lite, txt: '#FFFFFF', ns: 100, fs: 34 },
+    tint: { bg: C.tint, num: C.acc, txt: C.fg, ns: 96, fs: 36 }, plain: { bg: C.surf, num: C.acc, txt: C.fg, ns: 96, fs: 36 }, wide: { bg: C.surf, num: C.acc, txt: C.fg, ns: 120, fs: 37 }
   };
-  const PAD = 36, top0 = sy + sh + G, curveH = f.curve.length ? 250 : 0, bottom0 = 1742 - (curveH ? curveH + G : 0);
+  const PAD = 36, top0 = sy + sh + G, curveH = f.curve.length ? 224 : 0, bottom0 = 1742 - (curveH ? curveH + G : 0);
   // Mesure d'un bloc : hauteur voulue pour un fait, à l'échelle k.
   const plan = (x, st, w, k) => {
     const s = ST[st], wide = st === 'wide' && x.big, nw = wide ? 270 : w - 2 * PAD;
@@ -315,17 +318,32 @@ async function ficheDraw(f, named) {
   };
   let k = 1, laid;
   for (; k >= .7; k -= .05) {
-    let i = 0; laid = rows.map(r => { const cellsR = r.map(([st, p]) => plan(order[i++], st, cw * p - (r.length > 1 ? G / 2 : 0), k)); return { cells: cellsR, h: Math.max(...cellsR.map(c => Math.max(c.h, c.st === 'hero' ? 300 : c.st === 'side' ? 300 : 200))) }; });
+    let i = 0; laid = rows.map(r => { const cellsR = r.map(([st, p]) => plan(order[i++], st, cw * p - (r.length > 1 ? G / 2 : 0), k)); return { cells: cellsR, h: Math.max(...cellsR.map(c => Math.max(c.h, c.st === 'hero' ? 290 : c.st === 'side' ? 290 : 190))) }; });
     if (laid.reduce((a, r) => a + r.h, 0) + G * (laid.length - 1) <= bottom0 - top0) break;
   }
   while (laid.length && laid.reduce((a, r) => a + r.h, 0) + G * (laid.length - 1) > bottom0 - top0) laid.pop();
   const used = laid.reduce((a, r) => a + r.h, 0) + G * Math.max(0, laid.length - 1), extra = bottom0 - top0 - used;
   const grow = laid.length ? Math.min(110, extra / laid.length) : 0;
   let y = top0 + Math.max(0, (extra - grow * laid.length) / 2);
+  /* Les rangées ont leur hauteur : les phrases grossissent pour remplir leur bloc (4 lignes au plus),
+     à la même taille dans les blocs d'une même rangée. */
+  const cellW = (r, c) => r.cells.length > 1 ? (c.st === 'hero' ? cw * .64 : c.st === 'side' ? cw * .36 : cw * .5) - G / 2 : cw;
+  const fits = (c, w, h, fs) => {
+    const lh = Math.round(fs * 1.24); ctx.font = disp(c.ns || 40);
+    const bw = c.wide ? Math.max(150, ctx.measureText(c.x.big).width + 48) : 0, head = c.wide ? 0 : c.x.big ? c.ns * .8 + 26 : 74;
+    ctx.font = `600 ${fs}px ${FB}`; const ls = fWrap(ctx, fGlue(c.x.t), w - 2 * PAD - bw);
+    return ls.length <= 4 && ls.every(l => ctx.measureText(l).width <= w - 2 * PAD - bw) && head + ls.length * lh <= h - 2 * PAD ? { ls, lh } : null;
+  };
   laid.forEach(r => {
-    r.h += grow; let x = M;
+    r.h += grow;
+    const best = r.cells.map(c => { const w = cellW(r, c); let fs = c.fs; for (let t = c.fs + 2; t <= 52; t += 2) { if (fits(c, w, r.h, t)) fs = t; else break; } return fs; });
+    const fs = Math.min(...best);
+    r.cells.forEach(c => { const w = cellW(r, c), x = fits(c, w, r.h, fs); if (x && fs >= c.fs) Object.assign(c, { fs, ls: x.ls, lh: x.lh }); });
+  });
+  laid.forEach(r => {
+    let x = M;
     r.cells.forEach(c => {
-      const s = ST[c.st], w = r.cells.length > 1 ? (c.st === 'hero' ? cw * .64 : c.st === 'side' ? cw * .36 : cw * .5) - G / 2 : cw;
+      const s = ST[c.st], w = cellW(r, c);
       box(x, y, w, r.h, 34, s.bg);
       if (c.wide) {
         ctx.font = disp(c.ns); ctx.fillStyle = s.num; ctx.fillText(c.x.big, x + PAD, y + r.h / 2 + c.ns * .36);
@@ -353,9 +371,9 @@ async function ficheDraw(f, named) {
     const n = f.curve.length, mx = Math.max(...f.curve, 1), x0 = M + PAD, x1 = M + cw - PAD, y0 = by + 92, y1 = by + curveH - 62;
     const px = i => x0 + (n > 1 ? i * (x1 - x0) / (n - 1) : (x1 - x0) / 2), py = v => y1 - v / mx * (y1 - y0);
     ctx.beginPath(); ctx.moveTo(px(0), y1); f.curve.forEach((v, i) => ctx.lineTo(px(i), py(v))); ctx.lineTo(px(n - 1), y1); ctx.closePath(); ctx.fillStyle = C.tint; ctx.fill();
-    ctx.beginPath(); f.curve.forEach((v, i) => i ? ctx.lineTo(px(i), py(v)) : ctx.moveTo(px(i), py(v))); ctx.strokeStyle = A; ctx.lineWidth = 6; ctx.lineJoin = 'round'; ctx.stroke();
+    ctx.beginPath(); f.curve.forEach((v, i) => i ? ctx.lineTo(px(i), py(v)) : ctx.moveTo(px(i), py(v))); ctx.strokeStyle = C.acc; ctx.lineWidth = 6; ctx.lineJoin = 'round'; ctx.stroke();
     const pk = f.curve.indexOf(mx), lbl = `Pointe à ${pHM(new Date((f.start + pk * 1800) * 1000))}`;
-    ctx.fillStyle = A; ctx.beginPath(); ctx.arc(px(pk), py(mx), 10, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = C.acc; ctx.beginPath(); ctx.arc(px(pk), py(mx), 10, 0, Math.PI * 2); ctx.fill();
     ctx.font = `700 26px ${FB}`; const lw = ctx.measureText(lbl).width, lx = Math.min(x1 - lw, Math.max(x0 + 330, px(pk) + 18));
     ctx.fillText(lbl, lx, Math.max(by + PAD + 18, py(mx) + 9));
     ctx.font = `600 23px ${FB}`; ctx.fillStyle = C.muted; ctx.fillText(pHM(new Date(f.start * 1000)), x0, y1 + 40);
@@ -377,20 +395,23 @@ async function ficheDraw(f, named) {
 }
 
 /* ---------- fenêtre de la fiche : aperçu, prénoms oui ou non, partage ---------- */
-const FICHE = { f: null, named: false, n: 0 };
+const FICHE = { f: null, named: false, dark: null, n: 0 };
+/* Thème de la fiche : celui de l'appli (réglage, sinon le système), tant que le choix n'est pas changé dans la fenêtre. */
+const appDark = () => { const t = document.documentElement.dataset.theme; return t ? t === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches; };
 async function openFiche(f) {
   if (!f) return;
-  closeShare(); FICHE.f = f;
+  closeShare(); FICHE.f = f; const dark = FICHE.dark == null ? appDark() : FICHE.dark;
   const p = $('#share'), n = ++FICHE.n;
   p.querySelector('.share-in').innerHTML = `<p class="crop-t" id="share-t">La soirée en chiffres</p>
     <div class="share-prev fiche" id="share-prev"><span class="hint">Préparation de la fiche…</span></div>
     <div class="pset"><span>Prénoms des invités</span><div class="seg mini">${[['0', 'Non'], ['1', 'Oui']].map(([v, l]) => `<button data-act="fiche-named" data-v="${v}" class="${(FICHE.named ? '1' : '0') === v ? 'on' : ''}" aria-pressed="${(FICHE.named ? '1' : '0') === v}">${l}</button>`).join('')}</div></div>
     <p class="hint">${FICHE.named ? 'Avec les prénoms : pour le groupe de la soirée.' : 'Sans prénoms : pour une story publique.'}</p>
+    <div class="pset"><span>Thème</span><div class="seg mini">${[['0', 'Clair'], ['1', 'Sombre']].map(([v, l]) => `<button data-act="fiche-dark" data-v="${v}" class="${(dark ? '1' : '0') === v ? 'on' : ''}" aria-pressed="${(dark ? '1' : '0') === v}">${l}</button>`).join('')}</div></div>
     <div class="share-btns"><button class="btn primary" data-act="share-img" disabled>Partager la fiche</button><button class="btn ghost" data-act="share-close">Fermer</button></div>`;
   p.hidden = false; lockScroll();
   const btn = p.querySelector('[data-act="share-img"]');
   try {
-    const cv = await ficheDraw(f, FICHE.named), blob = await new Promise(res => cv.toBlob(res, 'image/jpeg', .92));
+    const cv = await ficheDraw(f, FICHE.named, dark), blob = await new Promise(res => cv.toBlob(res, 'image/jpeg', .92));
     if (FICHE.n !== n || p.hidden) return;
     if (!blob) throw new Error('image');
     if (SHARE.url) URL.revokeObjectURL(SHARE.url);

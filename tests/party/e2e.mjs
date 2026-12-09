@@ -272,7 +272,12 @@ ok(F && !JSON.stringify(F.anon).includes('Léa'), 'version sans prénoms : aucun
 await host.click('[data-act="fiche-named"][data-v="1"]');
 await host.waitForSelector('#share-prev img');
 ok(await host.evaluate(() => FICHE.named && /groupe/.test(document.querySelector('#share').textContent)), 'version avec prénoms');
-await host.click('[data-act="share-close"]');
+ok(await host.evaluate(() => document.querySelector('[data-act="fiche-dark"][data-v="0"]').classList.contains('on')), 'thème de la fiche : celui de l\'appli (clair) par défaut');
+await host.click('[data-act="fiche-dark"][data-v="1"]');
+await host.waitForSelector('[data-act="fiche-dark"][data-v="1"].on');
+await host.waitForSelector('#share-prev img');
+await shot(host, '15b-hote-fiche-sombre');
+await host.$eval('[data-act="share-close"]', b => b.click()); // le toast peut recouvrir le bouton
 await host.waitForSelector('.p-served');
 await shot(host, '15-hote-fin');
 await host.click('[data-act="party-keep-list"][data-who="host"]');
@@ -294,7 +299,7 @@ await host.waitForSelector('[data-act="fiche-open"]');
 await host.click('[data-act="fiche-open"]');
 await host.waitForSelector('#share-prev img');
 ok(true, 'fiche rouverte depuis Listes');
-await host.click('[data-act="share-close"]');
+await host.$eval('[data-act="share-close"]', b => b.click()); // le toast peut recouvrir le bouton
 
 // ---------- pré-soirée : party lancée deux jours avant ----------
 await g1.evaluate(() => openParty()); await g1.click('[data-act="party-leave"]');
@@ -335,7 +340,7 @@ await host.click('.pw [data-act="party-serve"]');
 await host.waitForFunction(() => PT.host.list.some(w => w.s));
 await host.click('[data-act="party-end"]'); await host.click('[data-act="party-end"]');
 await host.waitForSelector('#share:not([hidden])');
-await host.click('[data-act="share-close"]');
+await host.$eval('[data-act="share-close"]', b => b.click()); // le toast peut recouvrir le bouton
 await host.click('[data-act="party-launch-open"]');
 ok(await host.evaluate(() => UI.confirm === 'party-launch-open'), 'fiche pas gardée : confirmation avant une nouvelle party');
 
@@ -364,10 +369,10 @@ const demo = await host.evaluate(async () => {
   const R = { st: 'ok', id: 9001, name: 'Noé', start: t0 - 900, end: t0 + 260 * 60, event: null, live: false, snap: { owned: realS().owned, ratings: {}, try: ['negroni'] }, guests, list };
   const f1 = ficheCompute(R, realS(), []), f2 = ficheCompute({ ...R, id: 9002 }, realS(), [[...f1.named, ...f1.anon].map(x => x.k)]);
   const small = ficheCompute({ ...R, id: 9003, guests: guests.slice(0, 2), list: list.filter(w => w.s && w.s < t0 + 50 * 60) }, realS(), []);
-  const img = async (f, n) => (await ficheDraw(f, n)).toDataURL('image/png');
-  return { f1, f2, small, a: await img(f1, false), b: await img(f1, true), c: await img(f2, true), d: await img(small, false) };
+  const img = async (f, n, dk) => (await ficheDraw(f, n, dk)).toDataURL('image/png');
+  return { f1, f2, small, a: await img(f1, false), b: await img(f1, true), c: await img(f2, true, true), d: await img(small, false, true) };
 });
-for (const [k, n] of [['a', '25-fiche-sans-prenoms'], ['b', '26-fiche-avec-prenoms'], ['c', '27-fiche-suivante-rotation'], ['d', '28-fiche-petite-soiree']]) fs.writeFileSync(path.join(OUT, n + '.png'), Buffer.from(demo[k].split(',')[1], 'base64'));
+for (const [k, n] of [['a', '25-fiche-sans-prenoms'], ['b', '26-fiche-avec-prenoms'], ['c', '27-fiche-suivante-rotation-sombre'], ['d', '28-fiche-petite-soiree-sombre']]) fs.writeFileSync(path.join(OUT, n + '.png'), Buffer.from(demo[k].split(',')[1], 'base64'));
 ok(demo.f1.named.length >= 4 && demo.f1.named.length <= 6, `grande soirée : ${demo.f1.named.length} faits (${demo.f1.named.map(x => x.k).join(', ')})`);
 ok(demo.f1.curve.length >= 8, 'grande soirée : courbe par demi-heure (plus de 2 h de service)');
 ok(!demo.small.curve.length, 'petite soirée : pas de courbe');

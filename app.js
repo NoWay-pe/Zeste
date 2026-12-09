@@ -2745,6 +2745,7 @@ document.addEventListener('click', async e => {
     case 'share-copy': copyShareUrl(); break;
     case 'share-close': closeShare(); break;
     case 'fiche-named': FICHE.named = b.dataset.v === '1'; openFiche(FICHE.f); break;
+    case 'fiche-dark': FICHE.dark = b.dataset.v === '1'; openFiche(FICHE.f); break;
     case 'fiche-open': { const l = S.lists.find(x => x.id === b.dataset.list), f = l && ficheClean(l.fiche); if (f) openFiche(f); else toast('Fiche illisible.'); break; }
     case 'csel': openPick(b); break;
     case 'pick-opt': { const cb = PICK.b; if (!cb) { closePick(); break; } const sel = cb.previousElementSibling; sel.selectedIndex = +b.dataset.i; closePick(); syncCsel(cb); sel.dispatchEvent(new Event('change', { bubbles: true })); break; }
