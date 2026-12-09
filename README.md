@@ -51,6 +51,10 @@ Supabase › Authentication › URL Configuration : Site URL `https://zeste-cock
   (empreinte : dernière modification et nombre de lignes de chaque table) ; le dernier catalogue reçu est gardé sur l'appareil.
   `data.js` reste la copie de secours, utilisée tant qu'aucun catalogue n'a été reçu.
 - Bord du verre (`rim`) : une clé de `RIMS` (`sel`, `sucre`, `sel-moitie`, `sucre-moitie`) ou un texte libre (choix « Autre » du formulaire, ex. « Speculoos »), affiché tel quel et dessiné en brun.
+- « Ma version » : hors mode admin, une recette du catalogue ne se modifie pas directement. « Créer ma version » enregistre une copie
+  personnelle (`ver: true`, id `mv-<id de l'original>`, `parent` = l'original), synchronisée avec le compte ; l'original reste visible,
+  avec un lien vers la version et inversement. Les recettes du catalogue modifiées avant la 0.56 sont converties en versions au démarrage
+  (sans compte) ou dès que la base a confirmé que le compte n'est pas admin ; l'admin garde la modification directe pour publier.
 - Les collections calculées (`filter` dans `COLLECTIONS`) gardent leur filtre dans `data.js`.
 - Mode admin : un admin est un compte Zeste ordinaire (Données › Compte). Après la connexion, l'appli demande à la base si le compte est admin (`is_admin()`) ; si oui, le panneau Compte l'indique et un panneau « Mode admin » apparaît. Le formulaire propose alors
   « Publier dans le catalogue en ligne » (recette, ingrédients et préparations maison créés sur l'appareil, photo et crédit) et la fiche un bouton « Retirer ».
