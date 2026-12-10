@@ -1,4 +1,4 @@
-# Tests : recettes proches et mode préparation
+# Tests : recettes proches, mode préparation, anti-gaspi, glace et agrumes
 
 `e2e.mjs` lance l'appli en local avec Playwright et Chrome, sans réseau vers Supabase (catalogue de secours `data.js`,
 données d'exemple : Negroni 5 ★, Daiquiri 4 ★, Bramble 4,5 ★). L'écran allumé (Wake Lock) est imité pour compter
@@ -18,3 +18,20 @@ PLAYWRIGHT=/chemin/vers/node_modules/playwright node tests/nouveautes/e2e.mjs
 ```
 
 Le passage « Servi » depuis le mode préparation, chez l'hôte d'une party, est vérifié dans `tests/party/e2e.mjs`.
+
+`gaspi-glace.mjs`, même principe (dates posées par rapport au jour du test) :
+
+- Anti-gaspi : règles de calcul (jours du calendrier, délai du rappel, durées de secours et colonne `keep_days` du catalogue),
+  case du bar cochée (date d'office, « Pas encore ouvert », spiritueux jamais daté, date retirée en décochant), bloc de l'accueil
+  (un seul, 3 lignes au plus, « Et aussi », recettes réalisables d'abord, « Encore bon », « Jeté » sans courses et « Annuler »),
+  pastilles de Mon bar, fiche d'un ingrédient (date modifiable, date future refusée, œufs « Acheté le »), préparation maison
+  (« Préparée aujourd'hui », durée du formulaire), synchronisation, rien dans une party, mention « durées estimées » et page Mentions.
+- Liste de courses : glace par verre (shaker, verre à mélange, glaçons, glace pilée, recette au volume), agrumes (jus, quartiers,
+  garniture), équivalent en bouteilles arrondi au-dessus, total affiché comme une estimation. Thème sombre et ordinateur.
+
+```sh
+PLAYWRIGHT=/chemin/vers/node_modules/playwright node tests/nouveautes/gaspi-glace.mjs
+```
+
+Le bilan de glace et d'agrumes gardé à la fin d'une party, et le repère affiché au lancement et en pré-soirée, sont vérifiés
+dans `tests/party/e2e.mjs`.

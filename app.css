@@ -973,3 +973,40 @@ h1.view.long{font-size:clamp(30px,8.4vw,40px);line-height:.95}
   .mk-uses{font-size:17px}
 }
 @media (max-width:420px){.mk-list li{font-size:19px}.mk-step{font-size:18px;grid-template-columns:36px minmax(0,1fr);padding:12px 13px}.mk-num{width:34px;height:34px;font-size:16px}}
+
+/* ---------- anti-gaspi : dates du bar, rappels ---------- */
+.toast-b{appearance:none;border:0;background:none;color:inherit;font:700 14px var(--font-body);text-decoration:underline;text-underline-offset:3px;cursor:pointer;padding:4px 2px;margin-left:6px}
+input[type=date]{-webkit-appearance:none;appearance:none;min-height:42px;display:block;text-align:left}
+input[type=date]::-webkit-date-and-time-value{text-align:left}
+@media (pointer:coarse){input[type=date]{font-size:16px}}
+.fresh-b{display:inline-block;vertical-align:1px;font:700 10px var(--font-body);letter-spacing:.05em;text-transform:uppercase;padding:2px 6px;border-radius:99px;margin-left:6px;white-space:nowrap}
+.fresh-b.soon{color:var(--warn);border:1px solid var(--warn)}
+.fresh-b.check{color:var(--surface);background:var(--miss)}
+.fresh-row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.fresh-row label{font-size:14px;color:var(--muted);flex:none}
+.fresh-row input[type=date]{width:auto;flex:0 1 190px}
+.fresh-sec .hint{margin-top:8px}
+.fresh-sec .row-btns{margin-top:8px}
+.fresh-home{border:1px solid var(--line);border-radius:14px;padding:14px 14px 12px;background:var(--surface)}
+.fresh-home .shead h2{font-size:20px}
+.soon-l{list-style:none;margin:0;padding:0;display:flex;flex-direction:column}
+.soon-i{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 10px;align-items:center;padding:8px 0;border-top:1px solid var(--line)}
+.soon-i:first-child{border-top:0;padding-top:0}
+.soon-w{display:flex;flex-direction:column;min-width:0}
+.soon-n{appearance:none;border:0;background:none;padding:0;font:600 15px var(--font-body);color:var(--fg);text-align:left;cursor:pointer}
+.soon-n:hover{text-decoration:underline}
+.soon-t{font-size:13px;color:var(--muted)}
+.soon-i.check .soon-t{color:var(--miss)}
+.soon-b{display:flex;gap:4px;flex:none}
+.soon-b .btn.small{padding:5px 10px;font-size:13px}
+.soon-more{margin:4px 0 0}
+.fresh-home .hrow{margin-top:4px}
+/* ---------- glace et agrumes ---------- */
+.shop .btl{display:inline-block;margin-left:6px;font-size:12px;color:var(--muted)}
+.dot.ice{background:transparent;border:2px solid var(--muted)}
+.shop-ice+.hint{margin-top:6px}
+.p-ice .pset{margin:8px 0}
+.p-ice-t{margin:4px 0 6px;font-weight:600}
+.keep-warn{font-size:12px;margin-top:10px}
+.fresh-home .keep-warn{margin:2px 0 0}
+#conservation a{color:var(--accent);text-underline-offset:3px}

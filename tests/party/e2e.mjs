@@ -74,6 +74,7 @@ await host.waitForSelector('[data-act="party-launch-open"]');
 await shot(host, '01-hote-sans-party');
 await host.click('[data-act="party-launch-open"]');
 await host.waitForSelector('#pf-name');
+ok(/Après deux parties, Zeste pourra estimer la glace et les agrumes/.test(await host.textContent('.p-ice')) && !/Une partie terminée/.test(await host.textContent('.p-ice')), 'lancement : repère glace et agrumes annoncé pour après deux parties');
 await host.fill('#pf-name', '');
 ok(await host.$eval('#pf-title-h', e => e.textContent) === "Sans nom, la party s'appelle « Chez » suivi du prénom ou surnom.", 'nom de la party : texte sans prénom saisi');
 await host.fill('#pf-name', 'Noé');
@@ -338,6 +339,13 @@ await shot(host, '15a-hote-fiche-auto');
 const F = await host.evaluate(() => FICHE.f);
 ok(F && F.glasses === 5 && F.anon.length >= 1, `fiche calculée : ${F && F.glasses} verres, ${F && F.anon.length} faits sans prénoms`);
 ok(F && !JSON.stringify(F.anon).includes('Léa'), 'version sans prénoms : aucun prénom d\'invité');
+{ // Bilan glace et agrumes gardé chez l'hôte (synchronisé avec la liste de courses), une seule fois.
+  const B = await host.evaluate(() => ({ b: realS().shop.party && realS().shop.party[PT.recap.id], g: pArr(PT.recap.guests).filter(x => x.gone !== 'removed').length, n: Object.keys(realS().shop.party || {}).length, sync: canon(SYNC.shop.get(realS())).includes(PT.recap.id) }));
+  ok(B.b && B.b.n === 5 && B.b.g === B.g + 1 && B.b.ice > 500 && B.b.lime > 0 && B.b.min >= 15, `bilan de la party : ${B.b && B.b.n} verres, ${B.b && B.b.g} personnes (hôte compris), ${B.b && B.b.ice} g de glace, ${B.b && B.b.lime} citrons verts`);
+  ok(B.n === 1 && B.sync, 'bilan : un seul, envoyé avec la liste de courses du compte');
+  await host.evaluate(async () => { await partyFicheReady(); });
+  ok(await host.evaluate(() => Object.keys(realS().shop.party).length === 1), 'bilan : pas de doublon au second passage');
+}
 await host.click('[data-act="fiche-named"][data-v="1"]');
 await host.waitForSelector('#share-prev img');
 ok(await host.evaluate(() => FICHE.named && /groupe/.test(document.querySelector('#share').textContent)), 'version avec prénoms');
@@ -374,8 +382,25 @@ await host.$eval('[data-act="share-close"]', b => b.click()); // le toast peut r
 await g1.evaluate(() => openParty()); await g1.click('[data-act="party-leave"]');
 await host.evaluate(() => navView('home')); await wait(300); await host.click('.topbar [data-act="party-open"]');
 await host.waitForSelector('[data-act="party-launch-open"]');
+ok(/Une partie terminée pour l'instant/.test(await host.evaluate(() => partyIceHTML())), 'après une party : « Une partie terminée pour l\'instant »');
+// Une deuxième party plus ancienne (6 personnes, 4 h) : le repère s'affiche.
+await host.evaluate(() => { realS().shop.party.ancienne = { at: Math.floor(Date.now() / 1000) - 7 * 86400, g: 6, min: 240, n: 20, ice: 4800, lime: 9, lemon: 3, orange: 0 }; save(); });
 await host.click('[data-act="party-launch-open"]');
 await host.waitForSelector('#pf-event');
+{
+  const E = await host.evaluate(() => partyEstimate()), t = await host.textContent('.p-ice');
+  ok(E.n === 2 && /Estimation d'après les 2 dernières parties : .*kg de glace.* par personne, hôte compris/.test(t) && /Selon la soirée, les invités boiront peut-être plus ou moins : à ajuster/.test(t), 'lancement : repère d\'après les 2 dernières parties, présenté comme une estimation');
+  const n0 = +(await host.textContent('.p-ice .stepper-v b'));
+  ok(n0 === Math.round(E.g) && t.includes(`Pour ${n0} personnes`), `lancement : ${n0} personnes proposées (moyenne des parties)`);
+  await host.fill('#pf-title', 'Pot de départ');
+  await host.click('.p-ice [data-act="party-ice-n"][data-v="1"]');
+  const t2 = await host.textContent('.p-ice');
+  ok(t2.includes(`Pour ${n0 + 1} personnes`) && await host.$eval('#pf-title', e => e.value) === 'Pot de départ', 'lancement : « + » change le repère sans effacer le formulaire');
+  const kg = await host.evaluate(n => { const E = partyEstimate(); return kgTxt(E.ice * n); }, n0 + 1);
+  ok(t2.includes(kg), 'lancement : glace totale = moyenne × personnes (' + kg + ')');
+  await host.$eval('.p-ice', e => e.scrollIntoView({ block: 'center' })); await shot(host, '20b-hote-repere-glace');
+  await host.fill('#pf-title', '');
+}
 const ev = await host.evaluate(() => { const d = new Date(); d.setDate(d.getDate() + 2); d.setHours(20, 0, 0, 0); return Math.floor(d / 1000); });
 await host.evaluate(v => { document.querySelector('#pf-event').value = pLocal(v); }, ev);
 await shot(host, '21-hote-formulaire-presoiree');
@@ -389,6 +414,8 @@ await g1.waitForSelector('#pj-name'); await g1.fill('#pj-name', 'Léa'); await g
 await g1.waitForSelector('.party-head');
 const near = await g1.evaluate(() => { const own = ownedSet(), r = S.recipes.find(x => !x.host && analyze(x, own).miss.length === 1 && analyze(x, own).miss[0] !== 'campari'); return r && { id: r.id, miss: ingName(analyze(r, own).miss[0]) }; });
 ok(!!near && await g1.evaluate(() => [...document.querySelectorAll('.hsec h2')].some(h => /À un ingrédient près chez Noé/.test(h.textContent))), 'pré-soirée : rangée « À un ingrédient près »');
+ok(await g1.evaluate(() => { openParty(); return !document.querySelector('.p-ice') && !/Glace et agrumes/.test(document.querySelector('#sheet').textContent); }), 'invité : pas de repère glace et agrumes');
+await g1.evaluate(() => closeSheetRaw());
 ok(/Soirée/.test(await g1.textContent('#party-bar')), 'pré-soirée : date de la soirée dans le bandeau');
 await shot(g1, '22-invite-presoiree');
 await g1.evaluate(id => openDetail(id), near.id);
@@ -400,6 +427,7 @@ await poll(host);
 await host.waitForSelector('[data-act="party-shop"]');
 ok((await host.textContent('.pw-miss')).includes(near.miss), 'hôte : « Manque : ' + near.miss + ' »');
 await shot(host, '24-hote-envie-manque');
+ok(/Estimation d'après les 2 dernières parties/.test(await host.textContent('.p-ice')), 'pré-soirée : repère glace et agrumes chez l\'hôte');
 await host.click('[data-act="party-shop"]');
 ok(await host.evaluate(id => S.shop.recs.some(x => x.id === id), near.id), 'hôte : recette ajoutée aux courses');
 await host.waitForSelector('.pw [data-act="party-serve"]');

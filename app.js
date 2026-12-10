@@ -1,7 +1,7 @@
 /* Zeste : logique de l'application. Les données de départ sont dans data.js. */
 'use strict';
 
-const APP_VERSION = '0.63.1';
+const APP_VERSION = '0.64.0';
 const KEY = 'zeste-v1';
 const UNITS = [['ml', 'mL'], ['cl', 'cL'], ['oz', 'oz (→ mL)'], ['cup', 'cup (→ mL)'], 'g', ['', 'sans unité'], 'trait', 'goutte', 'c. de bar', 'c. à café', 'c. à soupe', 'pièce', 'feuille', 'brin', 'quartier', 'tranche', 'pincée', 'à compléter'];
 const UNIT_LBL = { ml: 'mL', cl: 'cL', oz: 'oz' }; // unités affichées (SI : litre en L majuscule)
@@ -53,7 +53,7 @@ function seed() {
     lists: [{ id: 'fav', name: 'Favoris', fixed: true, items: ['negroni', 'daiquiri'] }, { id: 'try', name: 'À essayer', fixed: true, items: ['last-word', 'mai-tai'] }],
     ratings: { negroni: 5, daiquiri: 4, bramble: 4.5 }, collections: [],
     notes: { negroni: { text: 'Parfait en apéro. Avec un vermouth plus vanillé, il devient plus rond. À tester avec un gin plus agrumes.', pub: false, at: Date.now() } },
-    unit: 'ml', example: true, shop: { recs: [] }, preps: clone(PREPS), prepsRemoved: [], glasses: [], glassPick: {}
+    unit: 'ml', example: true, shop: { recs: [] }, preps: clone(PREPS), prepsRemoved: [], glasses: [], glassPick: {}, fresh: {}
   };
 }
 /* Change l'identifiant d'une recette partout où il est cité (listes, notes, vues, courses, variantes). */
@@ -79,6 +79,9 @@ function upgrade(d) {
   if (!Array.isArray(d.prepsRemoved)) d.prepsRemoved = [];
   if (!Array.isArray(d.glasses)) d.glasses = [];
   if (!d.glassPick || typeof d.glassPick !== 'object') d.glassPick = {};
+  // Anti-gaspi : dates des ingrédients du bar (voir gaspi.js) ; une date illisible est oubliée.
+  if (!isPlainObj(d.fresh)) d.fresh = {};
+  Object.keys(d.fresh).forEach(id => { const e = d.fresh[id]; if (!isPlainObj(e) || !Number.isFinite(dayNum(e.at))) delete d.fresh[id]; });
   d.recipes.forEach(r => {
     delete r.iba;
     if (r.origin === 'Ma création') { r.origin = 'Original'; r.by = 'me'; }
@@ -288,6 +291,7 @@ function applyCatalog(c) {
   const byPos = (a, b) => (a.position == null ? 1e9 : a.position) - (b.position == null ? 1e9 : b.position) || String(a.id).localeCompare(String(b.id));
   const rows = tb => c[tb].slice().sort(byPos);
   INGREDIENTS.splice(0, INGREDIENTS.length, ...rows('ingredients').map(i => [i.id, i.name, i.base || i.name, i.family || 'Mes ingrédients', i.subfamily || '', i.abv == null ? 0 : +i.abv]));
+  keepApply(c.ingredients);
   Object.keys(PHOTO_STATUS).forEach(k => delete PHOTO_STATUS[k]);
   const recs = rows('recipes');
   RECIPES.splice(0, RECIPES.length, ...recs.filter(r => !r.retired).map(r => {
@@ -773,7 +777,12 @@ const tfText = ([a, b]) => a === 0 && b === 5 ? 'Tous' : a === b ? `= ${a}` : a 
 const filterCount = () => ['method', 'glass', 'tag', 'origin', 'level', 'base', 'alc'].filter(k => UI.f[k]).length + (UI.f.ings.length ? 1 : 0) + TASTE.filter(([k]) => tfActive(UI.f.tf[k])).length;
 
 let toastT, noteT = null;
-function toast(msg) { const t = $('#toast'); t.textContent = msg; t.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => t.hidden = true, 2600); }
+/* Message en bas de l'écran. act : { label, fn } ajoute un bouton (« Annuler », « Pas encore ouvert »…), et le message reste plus longtemps. */
+function toast(msg, act) {
+  const t = $('#toast'); t.textContent = msg;
+  if (act) { const b = document.createElement('button'); b.type = 'button'; b.className = 'toast-b'; b.textContent = act.label; b.onclick = () => { clearTimeout(toastT); t.hidden = true; act.fn(); }; t.append(' ', b); }
+  t.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => t.hidden = true, act ? 6000 : 2600);
+}
 function noteHint(n) { const d = n && n.at && n.text ? ' · Modifié le ' + new Date(n.at).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' }) : ''; return (n && n.pub ? "Public : visible par les invités d'une Zeste party, et plus tard par la communauté." : 'Privé : visible seulement depuis ce compte, jamais partagé.') + d; }
 function autosize(t) { t.style.height = 'auto'; t.style.height = (t.scrollHeight + 2) + 'px'; }
 function flushNote() { if (noteT) { clearTimeout(noteT); noteT = null; save(); } }
@@ -1007,6 +1016,7 @@ function renderHome(m) {
     <div class="moment-t" data-act="open" data-id="${esc(feat.id)}"><p class="eyebrow">${esc(M.title)} · <span class="now-h">${esc(hour)}</span></p><h1>${esc(feat.name)}</h1><p class="lead">${esc(M.lead)}</p>
       <p class="hint">${esc(feat.method)} · ${esc(feat.glass)}${abv != null ? ` · ≈ ${abv} % vol.` : ''} · ${ok(feat) ? 'réalisable avec le bar' : 'manquant : ' + esc(an.get(feat.id).miss.map(ingName).join(', '))}</p></div>
   </section>` : ''}
+  ${freshHomeHTML(an)}
   ${hrow(`Aussi pour ${M.key === 'apero' ? 'l’apéro' : M.key === 'matin' ? 'ce matin' : M.key === 'midi' ? 'ce midi' : M.key === 'aprem' ? 'cet après-midi' : M.key === 'soiree' ? 'ce soir' : 'la fin de soirée'}`, picks.slice(1, 13).map(r => hcard(r, ok(r) ? 'Réalisable' : 'Manque ' + an.get(r.id).miss.length)))}
   ${hrow('Réalisables avec le bar', ready.slice(0, 14).map(r => hcard(r, S.ratings[r.id] ? fmtRating(S.ratings[r.id]) + ' ★' : r.method)), `<button class="btn small ghost" data-act="go-cat" data-v="ok">Tout voir</button>`)}
   ${hrow('Pour vous', forYou().map(o => hcard(o.r, nearFrom(o.from.name))))}
@@ -1069,7 +1079,7 @@ function renderBarTop() {
 }
 function ownRow(id, own) {
   const i = S.ings[id], cat = i.cat !== i.name ? i.cat : '', abv = +i.abv ? fr(+i.abv) + ' %' : '';
-  return `<div class="own"><label class="own-chk" for="own-${esc(id)}"><input type="checkbox" id="own-${esc(id)}" data-own="${esc(id)}"${own.has(id) ? ' checked' : ''}><span class="sr">Dans mon bar : ${esc(i.name)}</span></label><button type="button" class="own-i" data-act="ing-info" data-id="${esc(id)}" title="Voir la fiche de cet ingrédient"><span class="own-t">${abv ? `<span class="abv"><small>${esc(abv)}</small></span>` : ''}${cat ? `<span class="cat"><small>${esc(cat)}</small></span>` : ''}<span class="nm">${esc(i.name)}${i.custom ? '<span class="perso">perso</span>' : ''}</span></span>${CHEV_R}</button></div>`;
+  return `<div class="own"><label class="own-chk" for="own-${esc(id)}"><input type="checkbox" id="own-${esc(id)}" data-own="${esc(id)}"${own.has(id) ? ' checked' : ''}><span class="sr">Dans mon bar : ${esc(i.name)}</span></label><button type="button" class="own-i" data-act="ing-info" data-id="${esc(id)}" title="Voir la fiche de cet ingrédient"><span class="own-t">${abv ? `<span class="abv"><small>${esc(abv)}</small></span>` : ''}${cat ? `<span class="cat"><small>${esc(cat)}</small></span>` : ''}<span class="nm">${esc(i.name)}${i.custom ? '<span class="perso">perso</span>' : ''}${freshBadge(id)}</span></span>${CHEV_R}</button></div>`;
 }
 function accHTML(key, title, ids, own, body, cls) {
   const n = ids.filter(id => own.has(id)).length, open = UI.barQ ? true : UI.open.has(key);
@@ -1142,6 +1152,7 @@ function openIngInfo(id, keep) {
   <div class="sheet-body"><article class="inner detail ing-page" style="--c:var(--accent)">
     <header class="dhead"><p class="eyebrow"><span class="orig">${esc(place || 'Ingrédient')}</span></p><h1>${esc(i.name)}</h1></header>
     <dl class="facts"><div><dt>Degré d'alcool</dt><dd class="mono">${abv ? esc(fr(abv)) + ' % vol.' : 'Sans alcool'}</dd></div><div><dt>Groupe de substitution</dt><dd>${esc(i.cat)}</dd></div></dl>
+    ${freshIngHTML(id)}
     ${inf ? block('Origine', inf[0]) + block('Conservation', inf[1]) + block('Dans un cocktail', inf[2]) : `${block('Dans un cocktail', INFO_FAMILY[i.fam] || '')}<p class="hint">Pas de fiche détaillée : cet ingrédient a été ajouté à la main.</p>`}
     ${nR ? `<section class="sec"><div class="shead"><h2>Les recettes</h2><span class="count">${nR}</span></div><div class="lrows">${shown.map(r => lrowHTML(r, own)).join('')}</div>
       <div class="row-btns">${showAll ? '' : `<button class="btn" data-act="ing-more" data-id="${esc(id)}">Voir les ${nR - LIM} autres</button>`}${nR > 1 ? `<button class="btn ghost" data-act="ing-search" data-id="${esc(id)}">Filtrer le catalogue</button>` : ''}</div></section>` : ''}
@@ -1189,6 +1200,7 @@ function openPrep(id, keep) {
     <div class="d-left cols dz">
       <header class="dhead o1"><span class="pbar" aria-hidden="true"></span><p class="eyebrow"><span class="orig">Préparation maison · ${esc(p.kind || 'Autres')}</span></p><h1>${esc(p.name)}</h1></header>
       <dl class="facts o2"><div><dt>Volume obtenu</dt><dd class="mono">≈ ${esc(mlTxt(amt))}</dd></div><div><dt>Ingrédient obtenu</dt><dd>${mk ? `<button class="ing-link" data-act="ing-info" data-id="${esc(p.makes)}">${esc(mk.name)}</button>` : '—'}</dd></div>${p.keep ? `<div class="wide"><dt>Conservation</dt><dd>${esc(p.keep)}</dd></div>` : ''}${p.source ? `<div class="wide"><dt>Source</dt><dd>${esc(p.source)}</dd></div>` : ''}</dl>
+      ${freshPrepHTML(p)}
       ${p.note ? `<section class="sec o5"><h2>Notes</h2><ul class="notes">${String(p.note).split('\n').map(x => x.trim()).filter(Boolean).map(x => `<li>${esc(x)}</li>`).join('')}</ul></section>` : ''}
     </div>
     <div class="d-right cols dz">
@@ -1237,6 +1249,7 @@ function openPrepForm(id) {
     <section class="sec"><h2>Préparation</h2>
       <label class="field" for="pf-steps"><span>Une étape par ligne</span><textarea id="pf-steps" rows="5">${esc(p.steps.join('\n'))}</textarea></label>
       <label class="field" for="pf-keep"><span>Conservation</span><input type="text" id="pf-keep" value="${esc(p.keep || '')}" placeholder="ex. Au réfrigérateur : 2 semaines" autocomplete="off"></label>
+      <label class="field" for="pf-days"><span>Se garde, en jours <small>facultatif</small></span><input type="text" inputmode="numeric" id="pf-days" value="${prepKeep(p) || ''}" placeholder="ex. 14" autocomplete="off"><small class="hint">Une fois la préparation datée (« Préparée aujourd'hui »), Zeste rappelle de la finir avant cette durée. Un rappel, pas une garantie : au moindre doute, ne pas consommer.</small></label>
       <label class="field" for="pf-note"><span>Notes (une par ligne)</span><textarea id="pf-note" rows="3" placeholder="Variantes, astuces…">${esc(p.note || '')}</textarea></label>
       <label class="field" for="pf-source"><span>Source (facultatif)</span><input type="text" id="pf-source" value="${esc(p.source || '')}" placeholder="Auteur, livre, site…" autocomplete="off"></label>
     </section>
@@ -1252,6 +1265,8 @@ function savePrep() {
   const R = readIngRows(sh); errs.push(...R.errs);
   const q = parseFloat(String(g('pf-vol').value).replace(',', '.')), ml = q * ({ L: 1000, cl: 10, ml: 1 }[g('pf-vol-u').value] || 1);
   if (!(ml >= 10)) errs.push('Indiquer le volume obtenu, par exemple 500 mL.');
+  const dTxt = g('pf-days').value.trim(), keepDays = dTxt ? +dTxt : 0;
+  if (dTxt && !(Number.isInteger(keepDays) && keepDays >= 1 && keepDays <= 365)) errs.push('Indiquer une durée de conservation entre 1 et 365 jours, ou laisser vide.');
   const mkTxt = g('pf-makes').value.trim(); let makes = '';
   if (mkTxt) { makes = findIng(mkTxt) || (R.newIngs[norm(mkTxt)] && R.newIngs[norm(mkTxt)].id) || ''; if (!makes) errs.push("L'ingrédient obtenu doit être choisi dans la liste des ingrédients."); }
   const e = g('pf-err');
@@ -1260,7 +1275,7 @@ function savePrep() {
   const old = sheetState.id && S.preps.find(x => x.id === sheetState.id);
   const rec = Object.assign({}, old || {}, {
     id: old ? old.id : 'p-' + Date.now().toString(36), name, kind: g('pf-kind').value, color: okColor(g('rf-color').value), makes, batch: { ml: Math.round(ml) }, ings: R.ings,
-    steps: g('pf-steps').value.split('\n').map(x => x.trim()).filter(Boolean), keep: g('pf-keep').value.trim(), note: g('pf-note').value.trim(), source: g('pf-source').value.trim(), created: old ? old.created : Date.now()
+    steps: g('pf-steps').value.split('\n').map(x => x.trim()).filter(Boolean), keep: g('pf-keep').value.trim(), keepDays, note: g('pf-note').value.trim(), source: g('pf-source').value.trim(), created: old ? old.created : Date.now()
   });
   if (old && old.src === 'builtin') { rec.src = 'builtin'; rec.edited = true; }
   if (old) S.preps[S.preps.indexOf(old)] = rec; else S.preps.push(rec);
@@ -1508,6 +1523,7 @@ function renderAbout(m) {
     <p class="hint">Les marques citées appartiennent à leurs propriétaires. Zeste n'est lié à aucune d'elles.</p>
   </section>
   ${photos}
+  ${keepAboutHTML()}
   <section class="panel"><h2>Polices</h2><p>Big Shoulders Display, Figtree et IBM Plex Mono, sous licence SIL Open Font License.</p></section>
   <section class="panel" id="confidentialite"><h2>Confidentialité</h2>
     <p>Zeste n'affiche aucune publicité et n'utilise ni traceur ni mesure d'audience. Rien n'est chargé chez un tiers : les polices viennent de Zeste, les photos de sa base.</p>
@@ -1899,7 +1915,8 @@ function renderShop(m) {
   const items = shopRecs(), recs = items.map(o => o.r);
   const tot = shopTotals(recs, r => shopIn(r.id).amt / servCfg(r).base);
   const group = g => [...tot].filter(([, e]) => e.st === g).sort((x, y) => ingName(x[0]).localeCompare(ingName(y[0]), 'fr'));
-  const li = (arr, cls) => `<ul>${arr.map(([id, e]) => `<li><i class="dot ${cls}"></i><span>${esc(ingName(id))} <b class="qty">${esc(shopQty(e))}</b><small>${esc(e.recs.slice(0, 3).join(', '))}${e.recs.length > 3 ? '…' : ''}</small></span></li>`).join('')}</ul>`;
+  const btl = (id, e) => { const t = bottleTxt(id, e.qty.ml); return t ? `<span class="btl">${esc(t)}</span>` : ''; };
+  const li = (arr, cls) => `<ul>${arr.map(([id, e]) => `<li><i class="dot ${cls}"></i><span>${esc(ingName(id))} <b class="qty">${esc(shopQty(e))}</b>${btl(id, e)}<small>${esc(e.recs.slice(0, 3).join(', '))}${e.recs.length > 3 ? '…' : ''}</small></span></li>`).join('')}</ul>`;
   const miss = group('miss'), home = group('home'), sub = group('sub'), ok = group('ok');
   const glass = items.filter(o => !batchBase(o.r)).map(o => o.x.amt), common = glass.length && glass.every(a => a === glass[0]) ? glass[0] : 0;
   const rows = items.map(({ x, r }) => `<div class="srec"><span class="lthumb" style="--c:${okColor(r.color)}">${visual(r)}</span><button class="lname srec-n" data-act="open" data-id="${esc(r.id)}">${esc(r.name)}</button>${stepperHTML('shop-serv', r, x.amt, (servCfg(r).vol ? 'Volume pour ' : 'Verres pour ') + r.name)}<button class="icon-btn srm" data-act="shop-rm" data-id="${esc(r.id)}" aria-label="Retirer ${esc(r.name)} de la liste">×</button></div>`).join('');
@@ -1919,6 +1936,7 @@ function renderShop(m) {
       ${miss.length ? `<h3 class="lbl">À acheter (${miss.length})</h3>${li(miss, 'miss')}` : (items.length ? '<p class="avail ok">Rien à acheter : tout est dans le bar.</p>' : '<p class="muted">Rien pour l\'instant.</p>')}
       ${home.length ? `<h3 class="lbl">À faire maison (${home.length})</h3><ul>${home.map(([id, e]) => `<li><i class="dot home"></i><span>${esc(ingName(id))} <b class="qty">${esc(shopQty(e))}</b><small><button type="button" class="ing-link" data-act="open-prep" data-id="${esc(e.prep)}">${esc(prepName(e.prep))}</button> · ${esc(e.recs.slice(0, 3).join(', '))}${e.recs.length > 3 ? '…' : ''}</small></span></li>`).join('')}</ul>` : ''}
       ${sub.length ? `<h3 class="lbl">Remplaçables (${sub.length})</h3>${li(sub, 'sub')}` : ''}
+      ${shopIceHTML(items)}
       ${ok.length ? `<details data-keep="shop-ok"${UI.keep.has('shop-ok') ? ' open' : ''}><summary class="lbl" style="cursor:pointer">Dans le bar (${ok.length})</summary>${li(ok, '')}</details>` : ''}
     </aside>
   </div></div>`;
@@ -2768,8 +2786,9 @@ document.addEventListener('click', async e => {
     case 'new-list-ok': newListFromRecipe(id); break;
     case 'bar-tab': UI.barTab = b.dataset.v; renderBar($('#view')); break;
     case 'ing-info': openIngInfo(id); break;
-    case 'own-tog': S.owned = S.owned.includes(id) ? S.owned.filter(x => x !== id) : [...S.owned, id]; save(); openIngInfo(id, true); break;
+    case 'own-tog': { const on = !S.owned.includes(id); S.owned = on ? [...S.owned, id] : S.owned.filter(x => x !== id); freshOnOwn(id, on); save(); openIngInfo(id, true); break; }
     case 'open-prep': openPrep(id); break;
+    case 'fresh-ok': case 'fresh-gone': case 'fresh-today': case 'fresh-clear': case 'prep-made': case 'keep-about': freshAct(a, id); break;
     case 'prepare': openMake(b.dataset.v, id); break;
     case 'prep-new': openPrepForm(null); break;
     case 'prep-edit': openPrepForm(id); break;
@@ -2834,7 +2853,7 @@ document.addEventListener('click', async e => {
     case 'orig': $('#rf-origin').value = b.dataset.v; pickIn(b.parentElement, b, 'button'); syncOrig(); break;
     case 'level-set': $('#rf-level').value = b.dataset.v; pickIn(b.parentElement, b, 'button'); break;
     case 'batch-mode': $('#rf-batch').value = b.dataset.v; pickIn(b.parentElement, b, 'button'); $('#batch-vol').hidden = b.dataset.v !== 'volume'; if (b.dataset.v === 'volume') $('#rf-batch-qty').focus(); break;
-    case 'own-add': if (!S.owned.includes(id)) S.owned.push(id); save(); renderBarTop(); renderBarList(); toast(`${ingName(id)} ajouté au bar`); break;
+    case 'own-add': if (!S.owned.includes(id)) { S.owned.push(id); freshOnOwn(id, true, true); } save(); renderBarTop(); renderBarList(); toast(`${ingName(id)} ajouté au bar${KEEP[id] && S.fresh[id] ? ", daté d'aujourd'hui" : ''}`, KEEP[id] && S.fresh[id] ? { label: KEEP_BOUGHT.includes(id) ? 'Ne pas dater' : 'Pas encore ouvert', fn: () => { delete S.fresh[id]; save(); freshRefresh(); } } : null); break;
     case 'add-ing': {
       const n = $('#ni-name').value.trim(), err = $('#ni-err');
       if (!n) { err.textContent = 'Le nom de l\'ingrédient est requis.'; err.hidden = false; break; }
@@ -2960,7 +2979,8 @@ document.addEventListener('change', e => {
     save(); return;
   }
   if (t.id === 'gl-type') { UI.glassAdd = t.value; const h = $('#gl-hint'); if (h) h.textContent = `Contenance jusqu'au bord : remplir le verre d'eau, puis la verser dans un verre doseur. Courant pour ce type : ${GLASS_HINT[t.value] || ''} mL.`; const n = $('#gl-name'); if (n) n.placeholder = `ex. ${t.value === VESSEL ? 'Bol à punch' : t.value} du buffet`; return; }
-  if (t.dataset.own) { const id = t.dataset.own; S.owned = t.checked ? [...new Set([...S.owned, id])] : S.owned.filter(x => x !== id); save(); renderBarTop(); updateAccCounts(t); return; }
+  if (t.dataset.own) { const id = t.dataset.own; S.owned = t.checked ? [...new Set([...S.owned, id])] : S.owned.filter(x => x !== id); freshOnOwn(id, t.checked); save(); renderBarTop(); updateAccCounts(t); const nm = t.closest('.own') && t.closest('.own').querySelector('.nm'); if (nm) { const b = nm.querySelector('.fresh-b'); if (b) b.remove(); nm.insertAdjacentHTML('beforeend', freshBadge(id)); } return; }
+  if (t.dataset.fresh) { if (freshSetDate(t.dataset.fresh, t.value, t.dataset.prep)) freshRefresh(); else t.value = ((S.fresh || {})[t.dataset.fresh] || {}).at || ''; return; }
   switch (t.id) {
     case 'cf-method': UI.f.method = t.value; refreshFilterBadge(); renderResults(); break;
     case 'cf-glass': UI.f.glass = t.value; refreshFilterBadge(); renderResults(); break;

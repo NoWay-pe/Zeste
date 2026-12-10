@@ -16,13 +16,15 @@ Zeste est une application web installable (PWA). Elle fonctionne hors ligne et g
 | `fiche.js` | Fiche de la soirée : faits marquants de la party, image à partager |
 | `proches.js` | Recettes proches : « Dans le même esprit » sur la fiche, « Pour vous » sur l'accueil (goût, alcool de base, ingrédients, moods) |
 | `prepa.js` | Mode préparation : la recette en grand, écran allumé, étapes à toucher, quantités rappelées sous chaque étape |
+| `gaspi.js` | Anti-gaspi du bar : dates d'ouverture et de préparation, rappel « À utiliser bientôt » sur l'accueil, pastilles dans Mon bar |
+| `glace.js` | Glace et agrumes : liste de courses (bouteilles, glace en kg, agrumes) et repère de la Zeste party tiré des parties passées |
 | `qr.js` | QR code du lien d'invitation (encodeur SVG intégré, sans bibliothèque) |
 | `supabase/comptes.sql` | Tables, règles RLS et stockage des comptes (à lancer dans le SQL Editor de Supabase) |
 | `supabase/modeles-emails.md` | Modèles des e-mails : confirmation, mot de passe oublié, code de suppression du compte |
 | `supabase/party.sql` | Zeste party : tables, fonctions et nettoyage (à lancer dans le SQL Editor, après `comptes.sql`) |
 | `supabase/suppression-compte.sql` | Suppression du compte par son propriétaire, confirmée par un code reçu par e-mail (après `party.sql`) |
 | `tests/party/` | Tests de `party.sql` sur un Postgres local avec PostgREST, et de la party en situation dans des navigateurs (`e2e.sh`) |
-| `tests/nouveautes/` | Recettes proches et mode préparation, en situation dans des navigateurs (`e2e.mjs`) |
+| `tests/nouveautes/` | Recettes proches et mode préparation (`e2e.mjs`), anti-gaspi et liste de courses chiffrée (`gaspi-glace.mjs`), en situation dans des navigateurs |
 | `tests/qr/` | Test de `qr.js` : chaque QR code est relu par un décodeur indépendant (jsQR) |
 | `data.js` | Données de départ : ingrédients, recettes, collections |
 | `infos.js` | Fiches des ingrédients (origine, conservation, rôle en cocktail) ; recettes maison de départ dans `data.js` (`PREPS`) |
