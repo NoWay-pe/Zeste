@@ -2935,6 +2935,7 @@ document.addEventListener('input', e => {
   const t = e.target;
   if (t.id === 'my-note') { autosize(t); const id = t.dataset.id, cur = S.notes[id] || { pub: false }; S.notes[id] = { text: t.value, pub: !!cur.pub, at: Date.now() }; if (!t.value.trim() && !cur.pub) delete S.notes[id]; clearTimeout(noteT); noteT = setTimeout(() => { noteT = null; save(); const h = $('#note-st'); if (h) h.textContent = noteHint(S.notes[id]); }, 500); return; }
   if (t.dataset.f && sheetState && sheetState.type === 'colled') { const d = sheetState.draft; if (t.dataset.bk != null) d.blocks[+t.dataset.bk][t.dataset.f] = t.value; else d[t.dataset.f] = t.value; return; }
+  if (typeof partyFormInput === 'function' && partyFormInput(t)) return;
   if (t.id === 'rf-rimtxt') { updatePrev(); return; }
   if (t.id === 'crop-zoom') { zoomCrop(+t.value); return; }
   if (t.id === 'crop-ch') { setCropHeight(+t.value); return; }

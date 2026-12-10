@@ -641,6 +641,15 @@ function joinHTML() {
       <p class="hint">Pas besoin de compte. Seuls le prénom et les envies sont envoyés à l'hôte ; les données de l'appareil restent sur l'appareil.</p>
       ${J.key.p_token && !isStandalone() ? `<p class="hint pj-app">Zeste déjà installé sur l'écran d'accueil ? Ouvrir l'appli et saisir le code affiché sous le QR de l'hôte (Party › Rejoindre une party) : le QR code ouvre le navigateur, pas l'appli.</p>` : ''}</section>`;
 }
+/* Texte sous « Nom de la party » : suit le prénom saisi au-dessus (jamais un exemple sans rapport). */
+function pfTitleHint(name) {
+  const n = String(name || '').trim().replace(/\s+/g, ' ');
+  return `Sans nom, la party s'appelle ${n ? `« Chez ${esc(n)} »` : '« Chez » suivi du prénom ou surnom'}.`;
+}
+function partyFormInput(t) {
+  if (t.id !== 'pf-name' || !$('#pf-title-h')) return false;
+  $('#pf-title-h').innerHTML = pfTitleHint(t.value); return true;
+}
 function formHTML(edit) {
   const d = realS(), pv = PT.prof.privacy, ck = (id, on, lbl, hint) => `<label class="chk"><input type="checkbox" id="${id}"${on ? ' checked' : ''}><span>${lbl}${hint ? `<small>${hint}</small>` : ''}</span></label>`;
   const lists = d.lists.filter(l => l.items.length), menuOpts = [['', 'Aucune'], ...lists.map(l => [l.id, l.name])];
@@ -649,8 +658,8 @@ function formHTML(edit) {
   return `<p class="eyebrow">Zeste party</p><h1 class="view">${edit ? 'Ce qui est partagé' : 'Lancer une party'}</h1>
     <section class="panel"><label class="field" for="pf-name"><span>Prénom ou surnom</span><input type="text" id="pf-name" maxlength="20" autocomplete="given-name" value="${esc(edit ? PT.host.name : PT.prof.name)}"></label>
       <p class="hint">Montré aux invités sur leurs envies et sur les créations partagées.</p>
-      <label class="field" for="pf-title"><span>Nom de la party <small>facultatif</small></span><input type="text" id="pf-title" maxlength="40" autocomplete="off" value="${esc(edit ? PT.host.title || '' : '')}" placeholder="Chez ${esc(PT.prof.name || 'Noé')}"></label>
-      <p class="hint">Par exemple « Soirée d'Halloween ». Sans nom, la party s'appelle « Chez ${esc(PT.prof.name || 'Noé')} ».</p></section>
+      <label class="field" for="pf-title"><span>Nom de la party <small>facultatif</small></span><input type="text" id="pf-title" maxlength="40" autocomplete="off" value="${esc(edit ? PT.host.title || '' : '')}" placeholder="Soirée d'Halloween, Anniversaire de Léa…"></label>
+      <p class="hint" id="pf-title-h">${pfTitleHint(edit ? PT.host.name : PT.prof.name)}</p></section>
     <section class="panel"><h2>Montré aux invités</h2>
       ${ck('pf-bar', pv.bar, 'Le bar', `${(d.owned || []).length} ingrédients : les invités voient ce qui est réalisable.`)}
       ${owned.length ? `<details class="pf-hide"><summary>Bouteilles à ne pas proposer${hide.size ? ` (${hide.size})` : ''}</summary><p class="hint">Gardées dans le bar, mais comptées comme absentes chez les invités (bouteille rare, presque vide…).</p><div class="chk-grid">${owned.map(([id, n]) => `<label class="chk"><input type="checkbox" data-phide="${esc(id)}"${hide.has(id) ? ' checked' : ''}><span>${esc(n)}</span></label>`).join('')}</div></details>` : ''}
