@@ -1,7 +1,7 @@
 /* Zeste : logique de l'application. Les données de départ sont dans data.js. */
 'use strict';
 
-const APP_VERSION = '0.62.1';
+const APP_VERSION = '0.63.0';
 const KEY = 'zeste-v1';
 const UNITS = [['ml', 'mL'], ['cl', 'cL'], ['oz', 'oz (→ mL)'], ['cup', 'cup (→ mL)'], 'g', ['', 'sans unité'], 'trait', 'goutte', 'c. de bar', 'c. à café', 'c. à soupe', 'pièce', 'feuille', 'brin', 'quartier', 'tranche', 'pincée', 'à compléter'];
 const UNIT_LBL = { ml: 'mL', cl: 'cL', oz: 'oz' }; // unités affichées (SI : litre en L majuscule)
@@ -1009,6 +1009,7 @@ function renderHome(m) {
   </section>` : ''}
   ${hrow(`Aussi pour ${M.key === 'apero' ? 'l’apéro' : M.key === 'matin' ? 'ce matin' : M.key === 'midi' ? 'ce midi' : M.key === 'aprem' ? 'cet après-midi' : M.key === 'soiree' ? 'ce soir' : 'la fin de soirée'}`, picks.slice(1, 13).map(r => hcard(r, ok(r) ? 'Réalisable' : 'Manque ' + an.get(r.id).miss.length)))}
   ${hrow('Réalisables avec le bar', ready.slice(0, 14).map(r => hcard(r, S.ratings[r.id] ? fmtRating(S.ratings[r.id]) + ' ★' : r.method)), `<button class="btn small ghost" data-act="go-cat" data-v="ok">Tout voir</button>`)}
+  ${hrow('Pour vous', forYou().map(o => hcard(o.r, nearFrom(o.from.name))))}
   ${hrow('À un ingrédient près', near.slice(0, 14).map(r => hcard(r, 'Manque : ' + ingName(an.get(r.id).miss[0]))), `<button class="btn small ghost" data-act="go-cat" data-v="one">Tout voir</button>`)}
   ${hrow('Sans alcool', naList.slice(0, 14).map(r => hcard(r, r.source || r.author || r.method)), `<button class="btn small ghost" data-act="go-na">Tout voir</button>`)}
   ${hrow('Pour la tablée', batch.slice(0, 14).map(r => hcard(r, r.tags.includes('Chaud') ? 'Chaud' : 'À partager')), `<button class="btn small ghost" data-act="open-coll" data-id="grandes-quantites">Tout voir</button>`)}
@@ -1183,7 +1184,7 @@ function openPrep(id, keep) {
   }).join('');
   const mk = p.makes && S.ings[p.makes];
   sh.innerHTML = `
-  <div class="sheet-bar"><div class="sheet-bar-in"><button class="btn ghost" data-act="back">‹ Retour</button><span class="grow"></span>${partyLens() ? '' : `<button class="btn small" data-act="prep-edit" data-id="${esc(id)}">Modifier</button><button class="btn small ghost danger" data-act="prep-del" data-id="${esc(id)}">${del ? 'Confirmer' : 'Supprimer'}</button>`}</div></div>
+  <div class="sheet-bar"><div class="sheet-bar-in"><button class="btn ghost" data-act="back">‹ Retour</button><span class="grow"></span><button class="btn small primary" data-act="prepare" data-v="p" data-id="${esc(id)}" title="La préparation en grand, étape par étape, écran allumé">Préparer</button>${partyLens() ? '' : `<button class="btn small" data-act="prep-edit" data-id="${esc(id)}">Modifier</button><button class="btn small ghost danger" data-act="prep-del" data-id="${esc(id)}">${del ? 'Confirmer' : 'Supprimer'}</button>`}</div></div>
   <div class="sheet-body"><article class="inner wide detail prep-page" style="--c:${prepColor(p)}">
     <div class="d-left cols dz">
       <header class="dhead o1"><span class="pbar" aria-hidden="true"></span><p class="eyebrow"><span class="orig">Préparation maison · ${esc(p.kind || 'Autres')}</span></p><h1>${esc(p.name)}</h1></header>
@@ -1524,8 +1525,8 @@ function renderAbout(m) {
 }
 
 /* ---------- feuilles ---------- */
-function showSheet() { $('#sheet').hidden = false; lockScroll(); }
-function closeSheetRaw() { flushNote(); const sh = $('#sheet'); sh.hidden = true; sh.innerHTML = ''; sheetState = null; UI.confirm = null; unlockScroll(); render(); }
+function showSheet() { $('#sheet').hidden = false; lockScroll(); if (!makeOpen()) makeWake(false); }
+function closeSheetRaw() { flushNote(); const sh = $('#sheet'); sh.hidden = true; sh.innerHTML = ''; sheetState = null; UI.confirm = null; makeWake(false); unlockScroll(); render(); }
 
 /* ---------- navigation et bouton « retour » du téléphone ----------
    L'accueil est la racine : un onglet se place juste au-dessus, chaque fiche ouverte s'empile.
@@ -1575,6 +1576,8 @@ function applyNav(st) {
       else if (sh.type === 'pform') openPrepForm(sh.id);
       else if (sh.type === 'ing') openIngInfo(sh.id);
       else if (sh.type === 'party') openParty();
+      else if (sh.type === 'make') openMake('r', sh.id);
+      else if (sh.type === 'pmake') openMake('p', sh.id);
       if (st.scroll) { const box = $('#sheet'), y = st.scroll; box.scrollTop = y; requestAnimationFrame(() => { box.scrollTop = y; }); }
     }
   } finally { restoring = false; }
@@ -1953,7 +1956,7 @@ function openDetail(id, keep, back) {
     return `<li><span class="dot ${s.st === 'ok' ? '' : s.st}" aria-label="${{ ok: 'Dans le bar', sub: 'Substitut disponible', home: 'À faire maison', miss: 'Manquant', opt: 'Facultatif, absent' }[s.st]}"></span><span class="q">${esc(fmtQty(row, kServ))}</span><span class="nm"><button class="ing-link" data-act="ing-info" data-id="${esc(row.id)}" title="Voir la fiche de cet ingrédient">${esc(ingName(row.id))}</button>${row.opt ? OPT_TAG : ''}${row.tip ? `<small class="tip">Conseil : ${esc(row.tip)}</small>` : ''}${info.length ? `<small>${info.join(' · ')}</small>` : ''}</span></li>`;
   }).join('');
   sh.innerHTML = `
-  <div class="sheet-bar"><div class="sheet-bar-in"><button class="btn ghost" data-act="back">‹ ${back ? 'Collection' : 'Retour'}</button><span class="grow"></span>${ro ? '' : `<button class="btn small" data-act="share" data-id="${esc(r.id)}" aria-label="Partager" title="Partager">${SHARE_ICON}</button>`}${editBtn}${ADMIN.ok && isShared(r) && !partyLens() ? `<button class="btn small ghost danger" data-act="retire" data-id="${esc(r.id)}">${UI.confirm === 'retire:' + r.id ? 'Confirmer le retrait' : 'Retirer'}</button>` : ''}${mine ? `<button class="btn small ghost danger" data-act="del" data-id="${esc(r.id)}">${del ? 'Confirmer' : 'Supprimer'}</button>` : ''}</div></div>
+  <div class="sheet-bar"><div class="sheet-bar-in"><button class="btn ghost back-c" data-act="back" aria-label="${back ? 'Retour à la collection' : 'Retour'}">‹ <span>${back ? 'Collection' : 'Retour'}</span></button><span class="grow"></span><button class="btn small primary" data-act="prepare" data-v="r" data-id="${esc(r.id)}" title="La recette en grand, étape par étape, écran allumé">Préparer</button>${ro ? '' : `<button class="btn small" data-act="share" data-id="${esc(r.id)}" aria-label="Partager" title="Partager">${SHARE_ICON}</button>`}${editBtn}${ADMIN.ok && isShared(r) && !partyLens() ? `<button class="btn small ghost danger" data-act="retire" data-id="${esc(r.id)}">${UI.confirm === 'retire:' + r.id ? 'Confirmer le retrait' : 'Retirer'}</button>` : ''}${mine ? `<button class="btn small ghost danger" data-act="del" data-id="${esc(r.id)}">${del ? 'Confirmer' : 'Supprimer'}</button>` : ''}</div></div>
   <div class="sheet-body"><article class="inner wide detail" style="--c:${okColor(r.color)}">
     <div class="d-left cols dz">
       <div class="d-hero dhero o1">${visual(r)}</div>${creditHTML(r)}
@@ -1981,6 +1984,7 @@ function openDetail(id, keep, back) {
     <div class="d-full o11">
       ${vars.length ? `<section class="sec"><div class="shead"><h2>Variantes</h2><span class="count">${vars.length}</span></div><p class="hint">Recettes dérivées de celle-ci : un autre alcool, un ingrédient en moins ou en plus. Utile pour trouver une alternative.</p><div class="rgrid">${vars.map(v => v.parent === r.id ? rcardHTML(v, ownedSet()) : `<div class="subvar">${rcardHTML(v, ownedSet())}<span class="subvar-of">Variante de ${esc((parentOf(v) || {}).name || '')}</span></div>`).join('')}</div></section>` : ''}
       ${ro ? '' : `<div class="row-btns"><button class="btn" data-act="new-variant" data-id="${esc(r.id)}">Créer une variante</button></div>`}
+      ${nearHTML(r)}
     </div>
   </article></div>`;
   showSheet(); const nta = $('#my-note'); if (nta) autosize(nta); sh.scrollTop = st;
@@ -2672,6 +2676,7 @@ document.addEventListener('click', async e => {
   if (!['del', 'del-list', 'import', 'reset', 'coll-del', 'prep-del', 'shop-clear', 'retire', 'acc-logout', 'party-rm', 'party-end', 'party-new-code', 'party-leave', 'party-launch-open', 'party-forget'].includes(a)) UI.confirm = null;
   if (a.startsWith('acc-') && await accAction(a, b)) return;
   if (a.startsWith('party-') && await partyAct(a, b)) return;
+  if (a.startsWith('make-') && makeAct(a, b)) return;
   switch (a) {
     case 'view': navView(b.dataset.v); break;
     case 'new': openForm(null); break;
@@ -2710,7 +2715,7 @@ document.addEventListener('click', async e => {
     case 'rate-clear': commitRate(id, 0); break;
     case 'tog-list': { const l = S.lists.find(x => x.id === b.dataset.list); if (!l) break; l.items = l.items.includes(id) ? l.items.filter(x => x !== id) : [...l.items, id]; save(); openDetail(id, true); break; }
     case 'note-vis': { flushNote(); const cur = S.notes[id] || { text: '', at: Date.now() }; S.notes[id] = Object.assign({}, cur, { pub: b.dataset.v === '1' }); save(); openDetail(id, true); break; }
-    case 'unit': S.unit = b.dataset.v; save(); openDetail(sheetState.id, true); break;
+    case 'unit': S.unit = b.dataset.v; save(); if (sheetState.type === 'prep') openPrep(sheetState.id, true); else openDetail(sheetState.id, true); break;
     case 'serv': { const r = S.recipes.find(x => x.id === sheetState.id), c = servCfg(r); UI.serv[r.id] = clampServ(c, servAmt(r) + (+b.dataset.v) * c.step); openDetail(r.id, true); break; }
     case 'fit-open': case 'fit-all': { const r = S.recipes.find(x => x.id === id); if (r) openFit(r, a === 'fit-all'); break; }
     case 'fit-pick': { S.glassPick = S.glassPick || {}; const r = S.recipes.find(x => x.id === id), v = b.dataset.v;
@@ -2765,6 +2770,7 @@ document.addEventListener('click', async e => {
     case 'ing-info': openIngInfo(id); break;
     case 'own-tog': S.owned = S.owned.includes(id) ? S.owned.filter(x => x !== id) : [...S.owned, id]; save(); openIngInfo(id, true); break;
     case 'open-prep': openPrep(id); break;
+    case 'prepare': openMake(b.dataset.v, id); break;
     case 'prep-new': openPrepForm(null); break;
     case 'prep-edit': openPrepForm(id); break;
     case 'prep-save': savePrep(); break;

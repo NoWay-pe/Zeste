@@ -900,7 +900,7 @@ async function partyAct(a, b) {
     case 'party-pour': openPourPick(id); return true;
     case 'party-pour-tog': { const P = PT.pour, g = +id; if (P.sel.has(g)) P.sel.delete(g); else P.sel.add(g); renderPourPick(); return true; }
     case 'party-pour-n': PT.pour.n = Math.max(Math.max(1, PT.pour.sel.size), Math.min(30, PT.pour.n + (+b.dataset.v))); renderPourPick(); return true;
-    case 'party-pour-ok': { const P = PT.pour; closePick(); if (await partyHostCall('party_pour', { p_recipe: P.id, p_name: P.name, p_n: P.n, p_guests: [...P.sel] })) toast(`${P.name} : servi`); return true; }
+    case 'party-pour-ok': { const P = PT.pour; closePick(); if (await partyHostCall('party_pour', { p_recipe: P.id, p_name: P.name, p_n: P.n, p_guests: [...P.sel] })) { toast(`${P.name} : servi`); if (P.after === 'make' && makeOpen()) closeSheet(); } return true; }
     case 'party-preview':
       try { await partyProfile(); } catch (e) { toast(pNetMsg(e)); return true; }
       PT.preview = true; lensApply(); closeSheetRaw(); UI.view = 'home'; render(); window.scrollTo(0, 0); replaceNav(); return true;
