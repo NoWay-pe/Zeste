@@ -884,7 +884,7 @@ async function partyAct(a, b) {
     case 'party-share-save': await partySaveShare(b); return true;
     case 'party-qr': openPartyQR(); return true;
     case 'party-copy': try { await navigator.clipboard.writeText(partyLink(PT.host.token)); toast('Lien copié'); } catch (e) { toast('Copie refusée par le navigateur'); } return true;
-    case 'party-share': navigator.share({ title: 'Zeste party', text: `Party chez ${PT.host.name} : code ${pCode(PT.host.code)}`, url: partyLink(PT.host.token) }).catch(() => { }); return true;
+    case 'party-share': navigator.share({ title: 'Zeste party', text: `${PT.host.title ? `${PT.host.title}, chez ${PT.host.name}` : `Party chez ${PT.host.name}`} : code ${pCode(PT.host.code)}`, url: partyLink(PT.host.token) }).catch(() => { }); return true;
     case 'party-set': { const k = b.dataset.k, v = b.dataset.v === '1'; if (PT.host[k] === v) return true; await partyHostCall('party_set', { p: { [k]: v } }); if (k === 'wishes' && PT.prof) partySavePrivacy({ ...PT.prof.privacy, wishes: v }).catch(() => { }); return true; }
     case 'party-extend': await partyHostCall('party_set', { p: { ends: Math.min(PT.host.ends + (+b.dataset.v) * 3600, PT.host.start + 7 * 86400) } }); return true;
     case 'party-new-code': if (UI.confirm !== 'party-new-code') { UI.confirm = 'party-new-code'; openParty(true); return true; } UI.confirm = null; if (await partyHostCall('party_set', { p: { new_code: true } })) toast('Nouveau code'); return true;
