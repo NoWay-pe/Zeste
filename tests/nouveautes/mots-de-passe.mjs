@@ -1,4 +1,4 @@
-// Mots de passe : 10 caractères au moins et refus des plus courants pour un nouveau mot de passe (inscription, mot de passe oublié,
+// Mots de passe : 12 caractères au moins et refus des plus courants pour un nouveau mot de passe (inscription, mot de passe oublié,
 // changement) ; la connexion d'un compte existant accepte toujours un mot de passe plus court. Supabase Auth est imité ici.
 import http from 'node:http'; import fs from 'node:fs'; import path from 'node:path'; import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
@@ -23,12 +23,12 @@ await p.goto('http://localhost:54353/'); await p.waitForFunction(() => document.
 
 // ---------- règle ----------
 const r = await p.evaluate(() => [
-  ['court1234', 'a@b.fr'], ['motdepasse', 'a@b.fr'], ['Soleil2024!', 'a@b.fr'], ['azerty123456', 'a@b.fr'], ['1234567890', 'a@b.fr'], ['aaaaaaaaaaaa', 'a@b.fr'],
-  ['121212121212', 'a@b.fr'], ['P@ssw0rd2024', 'a@b.fr'], ['M0j1t0-2025', 'a@b.fr'], ['Mot de passe!', 'a@b.fr'], ['Zeste-Cocktail', 'a@b.fr'], ['Jean.dupont1990', 'jean.dupont@gmail.com'],
+  ['onze-carac!', 'a@b.fr'], ['motdepasse!!', 'a@b.fr'], ['Soleil2024!!', 'a@b.fr'], ['azerty123456', 'a@b.fr'], ['123456789012', 'a@b.fr'], ['aaaaaaaaaaaa', 'a@b.fr'],
+  ['121212121212', 'a@b.fr'], ['P@ssw0rd2024', 'a@b.fr'], ['M0j1t0-20252', 'a@b.fr'], ['Mot de passe!', 'a@b.fr'], ['Zeste-Cocktail', 'a@b.fr'], ['Jean.dupont1990', 'jean.dupont@gmail.com'],
   ['citron vert et menthe', 'a@b.fr'], ['Margaux-Lune-42', 'a@b.fr'], ['Tr0mbone-Violet', 'a@b.fr'], ['Élégance Douce 7', 'a@b.fr'],
 ].map(([pw, em]) => [pw, pwProblem(pw, em)]));
 const bad = r.slice(0, 12), good = r.slice(12);
-ok(/au moins 10 caractères/.test(bad[0][1]), 'moins de 10 caractères : refusé');
+ok(/au moins 12 caractères/.test(bad[0][1]), 'moins de 12 caractères : refusé');
 bad.slice(1, 11).forEach(([pw, m]) => ok(/plus courants/.test(m), `courant refusé : ${pw}`));
 ok(/adresse e-mail/.test(bad[11][1]), 'reprend l\'adresse e-mail : refusé');
 good.forEach(([pw, m]) => ok(m === '', `accepté : ${pw} (${m})`));
@@ -37,12 +37,12 @@ ok(await p.evaluate(() => PW_COMMON.size) > 250, 'liste des mots de passe couran
 
 // ---------- inscription ----------
 await p.evaluate(() => navView('data')); await p.waitForSelector('#acc-pass');
-ok(/Pour créer un compte : 10 caractères au moins/.test(await p.$eval('#acc-panel', e => e.textContent)), 'formulaire : règle annoncée');
-await p.fill('#acc-email', 'nouveau@exemple.fr'); await p.fill('#acc-pass', 'soleil2024');
+ok(/Pour créer un compte : 12 caractères au moins/.test(await p.$eval('#acc-panel', e => e.textContent)), 'formulaire : règle annoncée');
+await p.fill('#acc-email', 'nouveau@exemple.fr'); await p.fill('#acc-pass', 'soleil2024!!');
 await p.click('[data-act="acc-signup"]'); await p.waitForTimeout(150);
 ok(/plus courants/.test(await p.$eval('#acc-err', e => e.textContent)) && !auth.length, 'inscription avec un mot de passe courant : refusée, rien envoyé');
 await p.fill('#acc-pass', 'court'); await p.click('[data-act="acc-signup"]'); await p.waitForTimeout(150);
-ok(/au moins 10/.test(await p.$eval('#acc-err', e => e.textContent)) && !auth.length, 'inscription trop courte : refusée, rien envoyé');
+ok(/au moins 12/.test(await p.$eval('#acc-err', e => e.textContent)) && !auth.length, 'inscription trop courte : refusée, rien envoyé');
 await p.$eval('#acc-panel', e => e.scrollIntoView({ block: 'start' })); await p.screenshot({ path: OUT + '/inscription.png' });
 await p.fill('#acc-pass', 'citron vert et menthe'); await p.click('[data-act="acc-signup"]'); await p.waitForTimeout(400);
 ok(auth.length === 1 && auth[0].path === '/auth/v1/signup' && auth[0].body.password === 'citron vert et menthe', 'bon mot de passe : inscription envoyée');
@@ -58,14 +58,14 @@ ok(/Saisir le mot de passe/.test(await p.$eval('#acc-err', e => e.textContent)) 
 
 // ---------- mot de passe oublié ----------
 await p.evaluate(() => { ACC.email = 'ancien@exemple.fr'; ACC.mode = 'reset'; render(); }); await p.waitForSelector('#acc-newpass');
-ok(/10 caractères au moins/.test(await p.$eval('#acc-panel', e => e.textContent)), 'nouveau mot de passe : règle affichée');
+ok(/12 caractères au moins/.test(await p.$eval('#acc-panel', e => e.textContent)), 'nouveau mot de passe : règle affichée');
 auth.length = 0;
 await p.fill('#acc-code', '123456'); await p.fill('#acc-newpass', 'ancien@exemple'); await p.click('[data-act="acc-reset"]'); await p.waitForTimeout(150);
 ok(/adresse e-mail/.test(await p.$eval('#acc-err', e => e.textContent)) && !auth.length, 'mot de passe oublié : reprendre l\'adresse est refusé');
-await p.fill('#acc-newpass', 'azertyuiop'); await p.click('[data-act="acc-reset"]'); await p.waitForTimeout(150);
+await p.fill('#acc-newpass', 'azertyuiop12'); await p.click('[data-act="acc-reset"]'); await p.waitForTimeout(150);
 ok(/plus courants/.test(await p.$eval('#acc-err', e => e.textContent)) && !auth.length, 'mot de passe oublié : courant refusé');
 await p.$eval('#acc-panel', e => e.scrollIntoView({ block: 'start' })); await p.screenshot({ path: OUT + '/nouveau.png' });
-ok(await p.evaluate(() => authMsg('Password should be at least 10 characters.')) === 'Mot de passe trop court ou trop simple (au moins 10 caractères).', 'refus du serveur traduit avec 10 caractères');
+ok(await p.evaluate(() => authMsg('Password should be at least 12 characters.')) === 'Mot de passe trop court ou trop simple (au moins 12 caractères).', 'refus du serveur traduit avec 12 caractères');
 ok(!errs.length, 'aucune erreur JS ' + errs.join(' | '));
 console.log(`\nMots de passe : ${pass} vérifications OK, ${fail} échecs. Captures : ${OUT}`);
 await b.close(); web.close(); process.exit(fail ? 1 : 0);

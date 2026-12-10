@@ -20,12 +20,12 @@
 const ACC_EMAIL_CODE = false;
 
 /* ---------- mots de passe ----------
-   Nouveau mot de passe (inscription, mot de passe oublié, changement) : 10 caractères au moins, et pas un des mots de passe les plus
+   Nouveau mot de passe (inscription, mot de passe oublié, changement) : 12 caractères au moins, et pas un des mots de passe les plus
    courants. Supabase gratuit ne vérifie pas les mots de passe fuités : cette liste (mots de passe parmi les plus répandus, en français
    et en anglais, et mots évidents pour Zeste) refuse le plus gros, même suivis ou précédés de chiffres ou de signes (« soleil2024! »).
    Les comptes existants ne sont pas forcés : la connexion accepte toujours un mot de passe plus court.
-   Le minimum de 10 se règle aussi dans Supabase (Authentication › Providers › Email › Minimum password length), qui refuse alors côté serveur. */
-const PW_MIN = 10;
+   Le minimum de 12 se règle aussi dans Supabase (Authentication › Providers › Email › Minimum password length), qui refuse alors côté serveur. */
+const PW_MIN = 12;
 const PW_COMMON = new Set(('password motdepasse azerty azertyuiop qwerty qwertyuiop qwertz abcdef abcdefgh abcdefghij abc iloveyou jetaime '
   + 'jetaime0 soleil bonjour salut coucou chouchou doudou loulou nounours bisous amour monamour moncoeur tresor princesse prince marseille paris '
   + 'lyon toulouse bordeaux lille nantes nice france football foot psg olympique om allezlom batman superman spiderman pokemon pikachu naruto '

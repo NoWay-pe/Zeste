@@ -113,9 +113,9 @@ Supabase › Authentication › URL Configuration : Site URL `https://zeste-cock
 - Comptes (`compte.js`, Données › Compte) : facultatifs. Connexion par e-mail et mot de passe (Supabase Auth), comme le mode admin.
   L'adresse est confirmée à l'inscription, et un mot de passe oublié se change avec un code reçu par e-mail : dans les deux cas l'e-mail
   contient un code à saisir dans l'appli et un lien. Le code compte, car sur iPhone l'appli installée ne partage pas ses données avec Safari, où s'ouvre le lien.
-  Nouveau mot de passe (inscription, oubli, changement) : 10 caractères au moins, ni un des mots de passe les plus courants (`PW_COMMON`,
+  Nouveau mot de passe (inscription, oubli, changement) : 12 caractères au moins (même en minuscules seules, plus de 50 bits d'entropie, niveau de la CNIL avec la limite d'essais de Supabase), ni un des mots de passe les plus courants (`PW_COMMON`,
   même suivi de chiffres ou écrit « P@ssw0rd »), ni l'adresse e-mail (`pwProblem` dans `compte.js`). La connexion accepte toujours
-  les anciens mots de passe plus courts. Côté serveur : Authentication › Providers › Email › Minimum password length = 10.
+  les anciens mots de passe plus courts. Côté serveur : Authentication › Providers › Email › Minimum password length = 12.
   Limite d'e-mails (Authentication › Rate Limits) : 100 par heure au lancement (Brevo gratuit : 300 par jour, partagés avec les avertissements
   des comptes inactifs). Test : `tests/nouveautes/mots-de-passe.mjs`.
   Prévu en option (`ACC_EMAIL_CODE` dans `compte.js`) : connexion sans mot de passe, par un code reçu par e-mail.
