@@ -44,7 +44,8 @@ dans `tests/party/e2e.mjs`.
   supprimée, « Retirer » d'un geste avec « Annuler », entrées plus anciennes), rien dans une party, section « carnet » et fusion.
 - Mon année Zeste : ouverte du 1er au 31 janvier pour l'année écoulée, dès 10 entrées ; faits choisis (une recette sur un seul fait,
   rien de ce que montre le bandeau, aucune quantité d'alcool), bandeau de l'accueil et « Plus tard », fenêtre de partage, images
-  claire et sombre, fermée en février.
+  claire et sombre, fermée en février. Variété : retrouvailles, Dry January, réveillon, comparaison avec l'année d'avant,
+  noms des couleurs, au moins 12 faits possibles sur un carnet varié.
 
 ```sh
 PLAYWRIGHT=/chemin/vers/node_modules/playwright node tests/nouveautes/carnet.mjs
@@ -52,3 +53,10 @@ PLAYWRIGHT=/chemin/vers/node_modules/playwright node tests/nouveautes/carnet.mjs
 
 Le carnet chez un invité de party, le verre « Servi » qui n'y entre pas, la synchronisation de la section « carnet » et le cas
 d'une base où `carnet.sql` n'a pas encore été lancé sont vérifiés dans `tests/party/e2e.mjs`.
+
+`credits.mjs` : crédit sous la photo d'une recette (auteur lié à la source, nom de la licence lié à son texte : CC BY, BY-SA,
+BY-ND, BY-NC…, CC0, Unsplash ; rien pour une licence inconnue) et page « Mentions et confidentialité » sans liste en double.
+
+```sh
+PLAYWRIGHT=/chemin/vers/node_modules/playwright node tests/nouveautes/credits.mjs
+```

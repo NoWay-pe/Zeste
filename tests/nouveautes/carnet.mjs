@@ -158,7 +158,7 @@ const f = await j.evaluate(() => yearCompute(2026, S));
 ok(f && f.kind === 'year' && f.year === 2026 && f.glasses === 43 && f.kinds === 9 && f.curve.length === 12 && f.curve[6] === 11, 'calcul : 43 verres, 9 recettes, courbe sur 12 mois (juillet : 11) ' + JSON.stringify([f.glasses, f.kinds, f.curve]));
 console.log('   faits :', f.named.map(x => `[${x.k}] ${x.big} ${x.t}`).join(' | '), '· bandeau :', f.cells.map(c => c.join(' ')).join(' / '));
 ok(f.named.some(x => x.k === 'star' && /Negroni/.test(x.t) && x.big === '9×'), 'cocktail de l\'année : Negroni, 9 fois');
-ok(f.named.some(x => x.k === 'disc' && /Last Word/i.test(x.t)) && !f.named.some(x => x.k === 'loyal'), 'découverte de l\'année (Last Word, 5 ★) ; une recette sur un seul fait (pas de « fidèle » pour le Negroni)');
+ok(f.cand.includes('disc') && f.cand.includes('loyal') && !f.named.some(x => x.k === 'loyal'), 'découverte de l\'année possible ; une recette sur un seul fait (pas de « fidèle » pour le Negroni, déjà cocktail de l\'année)');
 ok(f.named.length >= 4 && f.named.length <= 5 && same2(f.named, f.anon), '4 ou 5 faits, les mêmes avec ou sans prénoms');
 function same2(a, b) { return JSON.stringify(a) === JSON.stringify(b); }
 ok(!f.named.some(x => /\bL\b|cL|alcool pur|record|exploit/.test(x.t)), 'aucune quantité d\'alcool, aucun mot de record');
@@ -184,6 +184,28 @@ for (const dark of [false, true]) {
   fs.writeFileSync(path.join(OUT, `44-fiche-annee-${dark ? 'sombre' : 'claire'}.png`), Buffer.from(b64, 'base64'));
 }
 await j.click('[data-act="share-close"]');
+// Variété : deux autres carnets, pour faire apparaître les autres faits (retrouvailles, Dry January, réveillon, comparaison, rotation…).
+const SEED_B = () => {
+  const keep = S.carnet; let i = 0; S.carnet = {};
+  const add = (r, y, mo, d, n) => { S.carnet['b' + String(i++).padStart(3, '0')] = { r, t: new Date(y, mo, d, 20, 30).getTime(), n: n || 1, nm: (S.recipes.find(x => x.id === r) || {}).name || r }; };
+  // 2025 : 12 entrées, peu de recettes, rien de sans alcool.
+  [['negroni', 1], ['negroni', 2], ['negroni', 3], ['negroni', 4], ['manhattan', 5], ['manhattan', 6], ['negroni', 7], ['negroni', 8], ['daiquiri', 5], ['negroni', 9], ['manhattan', 10], ['negroni', 11]].forEach(([r, mo]) => add(r, 2025, mo, 10));
+  // 2026 : janvier sans alcool, beaucoup de recettes, retour du daiquiri après 8 mois, réveillon.
+  ['shirley-temple', 'citronnade-maison', 'agua-jamaica'].forEach((r, k) => add(r, 2026, 0, 5 + k * 7));
+  ['mojito', 'margarita', 'last-word', 'gin-tonic', 'french-75', 'mai-tai', 'paloma', 'bramble', 'caipirinha', 'aviation'].forEach((r, k) => add(r, 2026, 1 + (k % 10), 12));
+  ['mojito', 'margarita', 'gin-tonic', 'paloma', 'mojito', 'shirley-temple', 'citronnade-maison', 'mojito'].forEach((r, k) => add(r, 2026, 3 + k, 20));
+  add('daiquiri', 2026, 1, 25); add('negroni', 2026, 11, 31);
+  const f = yearCompute(2026, S), f5 = yearCompute(2025, S); S.carnet = keep;
+  return { f, f5 };
+};
+const fB = await j.evaluate(SEED_B);
+console.log('   année B :', fB.f.named.map(x => `[${x.k}] ${x.t}`).join(' | '));
+console.log('   faits possibles B :', fB.f.cand.join(', '));
+for (const k of ['reunion', 'dry', 'last', 'more', 'naup']) ok(fB.f.cand.includes(k), `fait possible : ${k}`);
+ok(fB.f.cand.length >= 12, 'carnet varié : au moins 12 faits possibles (' + fB.f.cand.length + ')');
+ok(fB.f5 && fB.f5.year === 2025 && !fB.f5.cand.includes('more'), 'fiche 2025 : sans comparaison (pas d\'année 2024)');
+ok(await j.evaluate(() => { const set = new Set(); for (let y = 2030; y < 2060; y++) set.add(fHash('y' + y + 'star') % 3); return set.size === 3; }), 'tournures : elles changent d\'une année à l\'autre');
+ok(await j.evaluate(() => ['#B4C477', '#8E1E3A', '#F2F0EA', '#E8A33C', '#7A4A1E', '#2E6FBF', '#7B3FA0', '#E58FB0'].map(hueName).join() === 'vert,rouge,clair,orange,ambré,bleu,violet,rose'), 'couleur de l\'année : noms des teintes');
 // Peu d'entrées : message en janvier.
 await j.evaluate(() => { Object.keys(S.carnet).filter(k => k > 'y005' && k < 'y900').forEach(k => delete S.carnet[k]); renderLists($('#view')); });
 ok(/il faut au moins 10 entrées dans l'année \(6 pour 2026\)/.test(await j.textContent('.carnet')), 'janvier, 6 entrées : « il faut au moins 10 entrées » et pas de fiche');

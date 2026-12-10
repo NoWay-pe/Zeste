@@ -1,7 +1,7 @@
 /* Zeste : logique de l'application. Les données de départ sont dans data.js. */
 'use strict';
 
-const APP_VERSION = '0.65.0';
+const APP_VERSION = '0.65.1';
 const KEY = 'zeste-v1';
 const UNITS = [['ml', 'mL'], ['cl', 'cL'], ['oz', 'oz (→ mL)'], ['cup', 'cup (→ mL)'], 'g', ['', 'sans unité'], 'trait', 'goutte', 'c. de bar', 'c. à café', 'c. à soupe', 'pièce', 'feuille', 'brin', 'quartier', 'tranche', 'pincée', 'à compléter'];
 const UNIT_LBL = { ml: 'mL', cl: 'cL', oz: 'oz' }; // unités affichées (SI : litre en L majuscule)
@@ -1514,10 +1514,9 @@ function photoReviewPanel() {
 
 /* ---------- à propos et crédits ---------- */
 function renderAbout(m) {
-  const cred = RECIPES.filter(r => okPhoto(r.photo) && r.photoCredit && r.photoCredit.by).sort((a, b) => a.name.localeCompare(b.name, 'fr'));
-  const photos = cred.length ? `<section class="panel"><h2>Photos</h2>
-    ${PUBLIC_RELEASE ? '<p class="hint">Les photos sans mention ont été réalisées pour Zeste.</p>' : '<p class="hint">Version de développement : certaines photos n\'ont pas encore de licence validée.</p>'}
-    <ul class="pstat">${cred.map(r => `<li><b>${esc(r.name)}</b> · ${creditWho(r.photoCredit)}${r.photoCredit.lic ? ' · ' + esc(r.photoCredit.lic) : ''}</li>`).join('')}</ul></section>` : '';
+  const photos = `<section class="panel"><h2>Photos</h2>
+    <p>Les photos sous licence libre sont créditées sous chaque image, sur la fiche de la recette (auteur, source et licence).</p>
+    ${PUBLIC_RELEASE ? '<p class="hint">Les photos sans mention ont été réalisées pour Zeste.</p>' : '<p class="hint">Version de développement : certaines photos n\'ont pas encore de licence validée.</p>'}</section>`;
   m.innerHTML = `<h1 class="view">Mentions et confidentialité</h1>
   <div class="about">
   <p class="legal-big">L'abus d'alcool est dangereux pour la santé. À consommer avec modération.</p>
@@ -1645,9 +1644,18 @@ function rateHTML(id, rt) {
 const sourceURL = r => /^https?:\/\//i.test(r.url || '') ? r.url : '';
 /* Crédit d'une photo sous licence libre ; le lien n'est affiché que s'il commence par http(s). */
 const creditWho = c => /^https?:\/\//.test(c.url || '') ? `<a href="${esc(c.url)}" target="_blank" rel="noopener noreferrer">${esc(c.by)}</a>` : esc(c.by);
+/* Lien vers le texte de la licence, quand elle est reconnue (CC BY, BY-SA, BY-ND, BY-NC…, CC0, Unsplash). */
+function licURL(lic) {
+  const t = String(lic || '').trim(), m = /^CC (BY(?:-NC)?(?:-SA|-ND)?) (\d\.\d)$/i.exec(t);
+  if (m) return `https://creativecommons.org/licenses/${m[1].toLowerCase()}/${m[2]}/deed.fr`;
+  if (/^CC0( 1\.0)?$/i.test(t)) return 'https://creativecommons.org/publicdomain/zero/1.0/deed.fr';
+  if (/^licence unsplash$/i.test(t)) return 'https://unsplash.com/license';
+  return '';
+}
+const licHTML = lic => { const u = licURL(lic); return u ? `<a href="${u}" target="_blank" rel="noopener noreferrer license">${esc(lic)}</a>` : esc(lic); };
 function creditHTML(r) {
   const c = r.photoCredit; if (!c || !c.by || !okPhoto(r.photo)) return photoFlagHTML(r);
-  return `<p class="photo-credit">Photo : ${creditWho(c)}${c.lic ? ' · ' + esc(c.lic) : ''}</p>` + photoFlagHTML(r);
+  return `<p class="photo-credit">Photo : ${creditWho(c)}${c.lic ? ' · ' + licHTML(c.lic) : ''}</p>` + photoFlagHTML(r);
 }
 /* En développement seulement : rappelle le statut de licence d'une photo du dossier photos/ (PHOTO_STATUS dans data.js). */
 function photoFlagHTML(r) {

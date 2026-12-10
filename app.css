@@ -1025,3 +1025,5 @@ input[type=date]::-webkit-date-and-time-value{text-align:left}
 .lrow.gone .lthumb{background:var(--surface-2)}
 .note-banner.year{border-color:var(--accent);border-style:solid}
 .note-banner.year b{color:var(--accent)}
+
+/* Mentions : crédits des photos repliés (chaque photo est aussi créditée sur sa fiche). */
