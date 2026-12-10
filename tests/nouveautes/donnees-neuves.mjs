@@ -1,17 +1,15 @@
 // Zeste 1.0 (PR B) : appareil neuf vide, ancien jeu d'essai retiré à la mise à jour, « Tout effacer »,
-// photos à vérifier mises à l'abri dans l'espace privé « photos-revue » et montrées en mode admin seulement.
+// photos à vérifier (retirées du site à la 1.0) lues dans l'espace privé « photos-revue » et montrées en mode admin seulement.
 // Supabase est imité par des routes Playwright : is_admin, liste / dépôt / lecture de l'espace privé ; le reste est coupé.
 import http from 'node:http'; import fs from 'node:fs'; import path from 'node:path'; import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
 const { chromium } = require(process.env.PLAYWRIGHT || 'playwright');
 const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), '../..'), OUT = process.env.OUT || '/tmp/zeste-donnees-neuves'; fs.mkdirSync(OUT, { recursive: true });
 const T = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.woff2': 'font/woff2', '.png': 'image/png', '.json': 'application/json', '.webmanifest': 'application/manifest+json' };
-let RELEASE = false; // data.js servi avec PUBLIC_RELEASE = true quand on imite la version 1.0
 const web = http.createServer((q, s) => {
   const u = decodeURIComponent(new URL(q.url, 'http://x').pathname), f = path.join(ROOT, u === '/' ? 'index.html' : u);
   if (!f.startsWith(ROOT) || !fs.existsSync(f) || fs.statSync(f).isDirectory()) { s.writeHead(404); s.end(); return; }
   s.writeHead(200, { 'Content-Type': T[path.extname(f)] || 'application/octet-stream', 'Cache-Control': 'no-store' });
-  if (u === '/data.js' && RELEASE) { s.end(fs.readFileSync(f, 'utf8').replace('const PUBLIC_RELEASE = false;', 'const PUBLIC_RELEASE = true;')); return; }
   fs.createReadStream(f).pipe(s);
 }).listen(54351);
 const APP = 'http://localhost:54351/';
@@ -55,6 +53,7 @@ async function page(name, { account = false } = {}) {
   }
   return p;
 }
+const fs_exists = f => fs.existsSync(path.join(ROOT, f));
 const ready = p => p.waitForFunction(() => document.querySelector('#view') && document.querySelector('#view').children.length > 0);
 // Écrit un état complet dans IndexedDB, puis recharge : la page lit ce qu'un appareil aurait gardé d'une version précédente.
 async function stored(p, build) {
@@ -134,66 +133,20 @@ function oldExample(d) {
   await p.context().close();
 }
 
-// ---------- 4. Mise à l'abri des photos à vérifier (avant la 1.0) ----------
-{
-  const p = await page('admin', { account: true });
-  await p.waitForFunction(() => ADMIN.ok === true);
-  const ids = await p.evaluate(() => reviewIds());
-  const want = await p.evaluate(() => Object.keys(PHOTOS).filter(id => photoState(id) !== 'ok' && BUILTIN.has(id)).length);
-  ok(ids.length > 0 && ids.length === want, `photos à vérifier repérées (${ids.length} sur ${want})`);
-  ok(await p.evaluate(() => REVIEW.size) === 0, 'avant la 1.0, rien n\'est lu dans l\'espace privé');
-  await p.evaluate(() => navView('data')); await p.waitForSelector('#shelter-st');
-  await p.waitForFunction(() => /sur \d+ à l'abri/.test(document.querySelector('#shelter-st').textContent));
-  ok(new RegExp(`^0 sur ${ids.length} à l'abri\\.$`).test(await p.textContent('#shelter-st')), `état initial (${await p.textContent('#shelter-st')})`);
-  await p.locator('#shelter-st').scrollIntoViewIfNeeded(); await p.screenshot({ path: OUT + '/abri-avant.png' });
-  // Une photo déjà à l'abri n'est pas recopiée.
-  const first = await p.evaluate(id => reviewName(id), ids[0]); STORE.set(first, { type: 'image/jpeg', body: fs.readFileSync(path.join(ROOT, await p.evaluate(id => PHOTOS[id], ids[0]))) });
-  await p.click('[data-act="photos-shelter"]');
-  await p.waitForFunction(n => /à l'abri\.$/.test(document.querySelector('#shelter-st')?.textContent || '') && document.querySelector('#shelter-st').textContent.startsWith(`Les ${n} `), ids.length, { timeout: 60000 });
-  ok(HITS.put === ids.length - 1, `photos copiées une seule fois (${HITS.put} envois pour ${ids.length - 1} manquantes)`);
-  ok(STORE.size === ids.length && ids.every(id => STORE.has(id + '.jpg') || STORE.has(id + '.webp') || STORE.has(id + '.png') || STORE.has(id + '.jpeg')), 'chaque photo à vérifier est dans l\'espace privé');
-  const sample = await p.evaluate(id => [reviewName(id), PHOTOS[id]], ids[1]);
-  ok(Buffer.compare(STORE.get(sample[0]).body, fs.readFileSync(path.join(ROOT, sample[1]))) === 0, 'contenu copié à l\'identique');
-  ok(/image\//.test(STORE.get(sample[0]).type), `type d'image transmis (${STORE.get(sample[0]).type})`);
-  ok(/Les \d+ photos sont à l'abri\./.test(await p.textContent('#shelter-st')), 'état final');
-  await p.locator('#shelter-st').scrollIntoViewIfNeeded(); await p.screenshot({ path: OUT + '/abri-apres.png' });
-  const put = HITS.put; await p.click('[data-act="photos-shelter"]'); await wait(800);
-  ok(HITS.put === put && /déjà à l'abri/.test(await p.textContent('.toast')), 'second clic : rien à copier');
-  ok(!p.errors.length, 'pas d\'erreur JS (mise à l\'abri) ' + p.errors.join(' | '));
-  await p.context().close();
-}
-// Espace privé pas encore créé (SQL non lancé) : message clair, rien d'envoyé.
-{
-  BUCKET = false; const before = HITS.put;
-  const p = await page('sans-espace', { account: true });
-  await p.waitForFunction(() => ADMIN.ok === true);
-  await p.evaluate(() => navView('data')); await p.waitForSelector('#shelter-st');
-  await p.waitForFunction(() => /photos-revue\.sql/.test(document.querySelector('#shelter-st').textContent));
-  ok(true, 'espace absent : « lancer d\'abord supabase/photos-revue.sql »');
-  await p.click('[data-act="photos-shelter"]'); await wait(800);
-  ok(HITS.put === before && /Copie impossible/.test(await p.textContent('.toast')), 'clic sans espace : erreur affichée, rien d\'envoyé');
-  ok(await p.evaluate(() => !document.querySelector('[data-act="photos-shelter"]').disabled), 'bouton de nouveau utilisable après l\'erreur');
-  ok(!p.errors.length, 'pas d\'erreur JS (espace absent) ' + p.errors.join(' | '));
-  await p.context().close(); BUCKET = true;
-}
-// Compte ordinaire : ni panneau de mise à l'abri ni requête vers l'espace privé.
-{
-  ADMIN = false; const before = HITS.list;
-  const p = await page('ordinaire', { account: true });
-  await p.waitForFunction(() => ADMIN.checked === true);
-  await p.evaluate(() => navView('data')); await wait(400);
-  ok(!(await p.locator('[data-act="photos-shelter"]').count()) && HITS.list === before, 'compte ordinaire : pas de mise à l\'abri, aucune lecture de l\'espace privé');
-  await p.context().close(); ADMIN = true;
-}
-
 // ---------- 5. Version 1.0 (PUBLIC_RELEASE) : photos à vérifier visibles en mode admin seulement ----------
-RELEASE = true;
+// L'espace privé contient déjà les photos à vérifier (copiées avant la 1.0) ; leurs fichiers ne sont plus sur le site.
+const JPEG = Buffer.from('/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRofHh0aHBwgJC4nICIsIxwcKDcpLDAxNDQ0Hyc5PTgyPC4zNDL/wAALCAABAAEBAREA/8QAFAABAAAAAAAAAAAAAAAAAAAACf/EABQQAQAAAAAAAAAAAAAAAAAAAAD/2gAIAQEAAD8AKp//2Q==', 'base64');
 {
+  const l0 = HITS.list, g0 = HITS.get;
   const p = await page('public');
+  const names = await p.evaluate(() => reviewIds().map(id => [reviewName(id), PHOTOS[id]]));
+  ok(names.length === 25, `25 photos à vérifier connues du catalogue (${names.length})`);
+  ok(names.every(([, f]) => !fs_exists(f)), 'leurs fichiers ne sont plus dans le dépôt');
+  names.forEach(([n]) => STORE.set(n, { type: 'image/jpeg', body: JPEG }));
   const id = await p.evaluate(() => reviewIds()[0]);
   const r = await p.evaluate(id => { const x = S.recipes.find(y => y.id === id); return { photo: x.photo, html: visual(x) }; }, id);
   ok(!r.photo && !/<img/.test(r.html), `sans compte : photo à vérifier retirée, verre dessiné à la place (${id})`);
-  ok(HITS.list === HITS.list && !(await p.locator('[data-act="photos-shelter"]').count()), 'sans compte : rien vers l\'espace privé');
+  ok(HITS.list === l0 && HITS.get === g0 && !(await p.locator('[data-act="photos-shelter"]').count()), 'sans compte : rien vers l\'espace privé');
   await p.context().close();
 }
 {
