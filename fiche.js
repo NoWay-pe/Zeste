@@ -462,7 +462,12 @@ function ficheClean(f) {
   };
 }
 /* Journal reçu à la fin de la party (chez l'hôte) : fiche calculée une fois, puis ouverte d'elle-même la première fois. */
-async function partyFicheReady() {
+/* Un seul appel à la fois : le journal peut arriver par deux chemins presque en même temps (écran rouvert, interrogation). */
+function partyFicheReady() {
+  if (!PT.ficheBusy) PT.ficheBusy = ficheReadyOnce().finally(() => { PT.ficheBusy = null; });
+  return PT.ficheBusy;
+}
+async function ficheReadyOnce() {
   const R = PT.recap; if (!R || R.st !== 'ok' || R.live) return;
   if (!PT.fiche || PT.fiche.id !== R.id) {
     const kept = realS().lists.find(l => l.fiche && l.fiche.id === R.id);

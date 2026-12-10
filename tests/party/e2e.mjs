@@ -293,6 +293,16 @@ await g1.evaluate(() => closeSheetRaw());
 // ---------- fin : la fiche de la soirée s'ouvre chez l'hôte ----------
 await host.evaluate(() => { closeSheetRaw(); openParty(); });
 await host.waitForSelector('[data-act="party-end"]');
+// Connexion perdue : avertissement dans l'écran de l'hôte, qui disparaît au retour de la connexion.
+{
+  const cut = r => r.abort('internetdisconnected');
+  await host.context().route(SBURL + '/**', cut);
+  await host.evaluate(async () => { await partyPoll(); });
+  ok(/Connexion perdue/.test(await host.textContent('#sheet')), 'hôte hors ligne : « Connexion perdue » avec l\'heure de la liste');
+  await host.context().unroute(SBURL + '/**', cut);
+  await host.evaluate(async () => { await partyPoll(); });
+  ok(!/Connexion perdue/.test(await host.textContent('#sheet')), 'connexion retrouvée : avertissement retiré');
+}
 await host.click('[data-act="party-end"]'); await host.click('[data-act="party-end"]');
 await host.waitForSelector('#share:not([hidden]) #share-prev img', { timeout: 10000 });
 await shot(host, '15a-hote-fiche-auto');
@@ -368,9 +378,13 @@ await shot(host, '24b-hote-dans-les-courses');
 ok(/Dans les courses/.test(await host.textContent('.pw')), 'hôte : « Dans les courses » à la place du bouton');
 await host.click('.pw [data-act="party-serve"]');
 await host.waitForFunction(() => PT.host.list.some(w => w.s));
-await host.click('[data-act="party-end"]'); await host.click('[data-act="party-end"]');
-await host.waitForSelector('#share:not([hidden])');
+// Fin à l'heure prévue (sans toucher « Terminer ») : l'écran de fin et la fiche arrivent avec l'interrogation suivante.
+psql(`update zeste_party.parties set ends_at = now() - interval '1 minute' where host_id = '${HOST}'`);
+await host.evaluate(async () => { await partyPoll(); });
+await host.waitForSelector('#share:not([hidden])', { timeout: 8000 }).catch(() => { });
+ok(await host.evaluate(() => PT.host && PT.host.st === 'ended' && !!PT.recap && !$('#share').hidden), 'fin à l\'heure prévue : journal chargé, fiche ouverte');
 await host.$eval('[data-act="share-close"]', b => b.click()); // le toast peut recouvrir le bouton
+ok(!/Chargement/.test(await host.textContent('#sheet')), 'fin à l\'heure prévue : écran de fin complet');
 await host.click('[data-act="party-launch-open"]');
 ok(await host.evaluate(() => UI.confirm === 'party-launch-open'), 'fiche pas gardée : confirmation avant une nouvelle party');
 

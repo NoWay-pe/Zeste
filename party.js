@@ -244,11 +244,13 @@ async function partyPoll() {
       const g = PT.g, j = await partyRpc('party_poll', { p_secret: g.secret, p_v: g.v == null ? null : g.v, p_pv: g.pv || null });
       guestApply(j);
     }
+    const back = PT.fails > 0;
     PT.fails = 0; PT.lastPoll = Date.now();
+    if (back) { partyBanner(); partySheetRefresh(); } // connexion retrouvée
   } catch (e) {
     PT.fails++;
     if (/non connecté|session expirée/.test(e.message)) { PT.host = null; partyRefresh(); }
-    else if (PT.fails === 1) partyBanner();
+    else if (PT.fails === 1) { partyBanner(); if (hostLive()) partySheetRefresh(); }
   } finally { PT.busy = false; partyPlan(); }
 }
 document.addEventListener('visibilitychange', () => {
@@ -274,6 +276,18 @@ function hostApply(j) {
   PT.seenPend = new Set(pend.map(w => w.id));
   if (!was || !PT.host || was.st !== PT.host.st) partyStore();
   partyRefresh();
+  // Party finie (bouton, heure de fin, ou autre appareil de l'hôte) : journal et fiche de la soirée, sans attendre de rouvrir l'écran.
+  if (PT.host && PT.host.st === 'ended' && !PT.recap && ACC.s) partyLoadRecap();
+}
+async function partyLoadRecap() {
+  if (PT.recapBusy) return PT.recapBusy;
+  PT.recapBusy = (async () => {
+    try { const R = await partyRpc('party_recap', {}, true); if (PT.host && PT.host.st === 'ended' && R.id === PT.host.id) { PT.recap = R; PT.loadErr = ''; } }
+    catch (e) { PT.loadErr = pNetMsg(e); }
+  })();
+  await PT.recapBusy; PT.recapBusy = null;
+  partyRefresh();
+  if (PT.recap) partyFicheReady();
 }
 function guestApply(j) {
   const g = PT.g; if (!g) return;
@@ -320,6 +334,8 @@ function partyRefresh(full) {
     if (blk) blk.outerHTML = html || '<div id="party-blk" hidden></div>';
   }
 }
+/* Fenêtre de la party redessinée, sauf saisie en cours (formulaire, prénom). */
+function partySheetRefresh() { if (!sheetState || sheetState.type !== 'party') return; const a = document.activeElement; if (!(a && a.matches('#sheet input, #sheet select, #sheet textarea'))) openParty(true); }
 function partyBadge() {
   const n = hostLive() ? PT.host.list.filter(w => !w.s).length : 0, on = hostLive() || guestLive() || PT.preview;
   document.querySelectorAll('.party-badge').forEach(b => { b.textContent = n; b.hidden = !n; });
@@ -582,7 +598,7 @@ async function partyFirstLoad() {
   try {
     await partyProfile();
     if (!PT.host || hostLive()) { hostApply(await partyRpc('party_host_poll', {}, true)); PT.fullAt = Date.now(); }
-    if (PT.host && PT.host.st === 'ended' && !PT.recap) PT.recap = await partyRpc('party_recap', {}, true);
+    if (PT.host && PT.host.st === 'ended' && !PT.recap) await partyLoadRecap();
   } catch (e) { PT.loadErr = pNetMsg(e); }
   if (sheetState && sheetState.type === 'party' && canon([PT.prof, PT.host && PT.host.v, PT.recap && PT.recap.id]) !== before) openParty(true);
   if (PT.host && PT.host.st === 'ended' && PT.recap) partyFicheReady();
@@ -617,7 +633,7 @@ function joinHTML() {
   const J = PT.join, p = J.peek, sh = pShared(p.parts);
   return `<p class="eyebrow">Zeste party${p.title ? ` · chez ${esc(p.name)}` : ''}</p>${pH1(pTitle(p))}
     <p>${sh ? `Partagé par l'hôte : ${esc(sh)}.` : "L'hôte ne partage rien pour l'instant."} Fin prévue ${esc(pWhen(p.ends))}.</p>
-    <section class="panel"><label class="field" for="pj-name"><span>Prénom ou surnom</span><input type="text" id="pj-name" maxlength="20" autocomplete="given-name" value="${esc(J.name)}" autofocus></label>
+    <section class="panel pj-panel"><label class="field" for="pj-name"><span>Prénom ou surnom</span><input type="text" id="pj-name" maxlength="20" autocomplete="given-name" value="${esc(J.name)}" autofocus></label>
       <p class="hint">Visible par l'hôte et les autres invités. Le prénom peut apparaître sur la fiche de la soirée partagée par l'hôte.</p>
       <p class="err" id="pf-err" hidden></p>
       <div class="row-btns"><button class="btn primary" data-act="party-join">Rejoindre</button><button class="btn" data-act="party-join-cancel">Annuler</button></div>
@@ -685,7 +701,7 @@ function hostHTML() {
         <div class="row-btns">${navigator.share ? '<button class="btn small" data-act="party-share">Partager le lien</button>' : ''}<button class="btn small" data-act="party-copy">Copier le lien</button><button class="btn small" data-act="party-qr">Plein écran</button></div>`
         : `<p class="party-closed"><b>Arrivées fermées.</b> Le code et le lien ne marchent plus ; les invités déjà là restent.</p><div class="row-btns"><button class="btn small primary" data-act="party-set" data-k="open" data-v="1">Rouvrir les arrivées</button></div>`}
       </section>
-      <section class="panel"><div class="shead"><h2>Envies</h2>${pend.length ? `<span class="count">${pend.length}</span>` : ''}</div>${wishes}${servedHTML}</section>
+      <section class="panel"><div class="shead"><h2>Envies</h2>${pend.length ? `<span class="count">${pend.length}</span>` : ''}</div>${PT.fails ? `<p class="hint warn">Connexion perdue${PT.lastPoll ? ` : liste à jour à ${esc(pHM(new Date(PT.lastPoll)))}` : ''}. Nouvel essai tout seul.</p>` : ''}${wishes}${servedHTML}</section>
       <section class="panel"><div class="shead"><h2>Invités</h2><span class="count">${here.length}</span></div>${guests}</section>
       <section class="panel"><h2>Réglages</h2>
         <div class="pset"><span>Arrivées</span><div class="seg mini">${[['1', 'Ouvertes'], ['0', 'Fermées']].map(([v, l]) => `<button data-act="party-set" data-k="open" data-v="${v}" class="${(h.open ? '1' : '0') === v ? 'on' : ''}" aria-pressed="${(h.open ? '1' : '0') === v}">${l}</button>`).join('')}</div></div>
@@ -873,7 +889,7 @@ async function partyAct(a, b) {
     case 'party-extend': await partyHostCall('party_set', { p: { ends: Math.min(PT.host.ends + (+b.dataset.v) * 3600, PT.host.start + 7 * 86400) } }); return true;
     case 'party-new-code': if (UI.confirm !== 'party-new-code') { UI.confirm = 'party-new-code'; openParty(true); return true; } UI.confirm = null; if (await partyHostCall('party_set', { p: { new_code: true } })) toast('Nouveau code'); return true;
     case 'party-rm': if (UI.confirm !== 'party-rm:' + id) { UI.confirm = 'party-rm:' + id; openParty(true); return true; } UI.confirm = null; await partyHostCall('party_remove_guest', { p_guest: +id }); return true;
-    case 'party-end': if (UI.confirm !== 'party-end') { UI.confirm = 'party-end'; openParty(true); return true; } UI.confirm = null; if (await partyHostCall('party_end', {})) { PT.recap = await partyRpc('party_recap', {}, true).catch(() => null); partyRefresh(); toast('Party terminée'); partyFicheReady(); } return true;
+    case 'party-end': if (UI.confirm !== 'party-end') { UI.confirm = 'party-end'; openParty(true); return true; } UI.confirm = null; if (await partyHostCall('party_end', {})) toast('Party terminée'); return true;
     case 'party-fiche': if (PT.fiche) openFiche(PT.fiche); return true;
     case 'party-shop': { const d = realS(), r = d.recipes.find(x => x.id === id); if (!r) return true; partyExitLens(); shopSet(r, servAmt(r)); save(); toast('Ajouté à la liste de courses'); openParty(true); return true; }
     case 'party-keep-recipe': partyKeepRecipe(id); return true;
