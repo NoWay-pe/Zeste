@@ -1050,7 +1050,17 @@ document.addEventListener('visibilitychange', tickClock);
 const SPIRITS = ['Gin', 'Rhum & cachaça', 'Whisky', 'Tequila & mezcal', 'Vodka', 'Brandy & cognac'];
 const SPIRIT_LABEL = { 'Gin': 'Gin', 'Rhum & cachaça': 'Rhum', 'Whisky': 'Whisky', 'Tequila & mezcal': 'Tequila', 'Vodka': 'Vodka', 'Brandy & cognac': 'Cognac' };
 function daySeed(s) { let h = 2166136261; for (const ch of s) { h ^= ch.charCodeAt(0); h = Math.imul(h, 16777619); } return h >>> 0; }
-function shuffled(arr, seed) { const a = [...arr]; let x = seed || 1; for (let i = a.length - 1; i > 0; i--) { x = (Math.imul(x, 1103515245) + 12345) >>> 0; const j = x % (i + 1); [a[i], a[j]] = [a[j], a[i]]; } return a; }
+/* Accueil : une recette avec une photo affichée a plus de chances de passer devant (tirage pondéré et graine du jour :
+   l'ordre ne bouge pas d'un affichage à l'autre dans la journée). w = poids d'une recette avec photo, 1 pour les autres.
+   Une recette sans photo garde sa chance : avec 3 recettes sur 10 en photo, w = 2 en met un peu moins de la moitié dans les premières
+   cartes, et w = 10 donne une photo au cocktail du moment environ 8 fois sur 10 (tests/nouveautes/accueil-photos.mjs). */
+const HOME_PIC = { row: 2, feat: 10 };
+const hasPic = r => !!(okPhoto(r.photo) || reviewSrc(r));
+function picShuffled(arr, seed, w) {
+  let x = (seed ^ 0x9e3779b9) >>> 0 || 1;
+  return arr.map(r => { x = (Math.imul(x, 1103515245) + 12345) >>> 0; const u = ((x >>> 8) + 1) / 16777218; return { r, k: Math.pow(u, 1 / (hasPic(r) ? w : 1)) }; })
+    .sort((a, b) => b.k - a.k).map(o => o.r);
+}
 /* Heure décimale (11 h 30 = 11.5) : le créneau du midi commence à la demie. */
 const hourOf = d => d.getHours() + d.getMinutes() / 60;
 function moment(h) {
@@ -1072,12 +1082,14 @@ function renderHome(m) {
   const an = new Map(S.recipes.map(r => [r.id, analyze(r, own)]));
   const ok = r => !an.get(r.id).miss.length;
   const pool = S.recipes.filter(M.pick);
-  const picks = [...shuffled(pool.filter(ok), seed), ...shuffled(pool.filter(r => !ok(r)), seed)];
+  /* Cocktail du moment : d'abord un réalisable, et parmi eux une photo pèse beaucoup (HOME_PIC.feat) ; rangées : un peu (HOME_PIC.row). */
+  const tier = list => { const f = picShuffled(list, seed + 7, HOME_PIC.feat)[0]; return f ? [f, ...picShuffled(list.filter(r => r !== f), seed, HOME_PIC.row)] : []; };
+  const okPool = pool.filter(ok), picks = okPool.length ? [...tier(okPool), ...picShuffled(pool.filter(r => !ok(r)), seed, HOME_PIC.row)] : tier(pool);
   const feat = picks[0];
   const late = (h < 6) && !UI.lateOk;
-  const ready = shuffled(S.recipes.filter(ok), seed).sort((a, b) => (S.ratings[b.id] || 0) - (S.ratings[a.id] || 0));
-  const naList = shuffled(S.recipes.filter(isNA), seed);
-  const near = shuffled(S.recipes.filter(r => an.get(r.id).miss.length === 1), seed);
+  const ready = picShuffled(S.recipes.filter(ok), seed, HOME_PIC.row).sort((a, b) => (S.ratings[b.id] || 0) - (S.ratings[a.id] || 0));
+  const naList = picShuffled(S.recipes.filter(isNA), seed, HOME_PIC.row);
+  const near = picShuffled(S.recipes.filter(r => an.get(r.id).miss.length === 1), seed, HOME_PIC.row);
   const bc = findColl('grandes-quantites'), batch = bc ? collRecipes(bc) : [];
   const seen = Object.entries(S.views || {}).sort((a, b) => b[1].t - a[1].t).map(([id]) => S.recipes.find(r => r.id === id)).filter(Boolean);
   const top = S.recipes.filter(r => S.ratings[r.id]).sort((a, b) => S.ratings[b.id] - S.ratings[a.id] || a.name.localeCompare(b.name, 'fr'));
