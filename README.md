@@ -233,6 +233,7 @@ La page **Mentions légales** (Données › À propos, ou lien en bas de chaque 
 - `community_recipes` : lisible par tous (y compris sans compte) sauf masquée ; l'auteur et la modération voient aussi les masquées.
   `author_name` suit le nom affiché (déclencheur) ; à la suppression du compte, la recette reste avec `author` et `author_name` vides
   (« Création d'un ancien membre ») et les demandes partent.
+- Vue `creators` (identifiant, nom affiché) : comptes qui ont au moins une recette publiée visible, pour la future page de profil (`#/barman/<id>`, réservée).
 - Nommer un modérateur (SQL Editor) : `insert into public.moderators (user_id) select id from auth.users where email = '…';`
 - Ménage (pg_cron, chaque nuit à 4 h 23 UTC) : signalements et demandes traitées de plus d'un an.
 - Tests : `tests/party/communaute.test.mjs` (lancé par `run.sh`).

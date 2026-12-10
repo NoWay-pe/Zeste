@@ -106,6 +106,13 @@ revoke all on function public.community_orphan() from public, anon, authenticate
 drop trigger if exists community_orphan on public.community_recipes;
 create trigger community_orphan before update of author on public.community_recipes for each row execute function public.community_orphan();
 
+-- Créateurs : comptes qui ont au moins une recette publiée visible, avec leur nom affiché (future page « barman », #/barman/<id>).
+-- Vue « security invoker » : elle applique les règles de community_recipes de celui qui la lit, sans droit de plus.
+create or replace view public.creators with (security_invoker = true) as
+  select distinct author as id, author_name as name from public.community_recipes where author is not null and author_name is not null;
+revoke all on public.creators from public, anon, authenticated;
+grant select on public.creators to anon, authenticated;
+
 -- 4. Demandes (publier, modifier, retirer) : lues par leur auteur et par la modération --------------------------------------
 create table if not exists public.community_requests (
   id bigint generated always as identity primary key,
