@@ -288,6 +288,8 @@ La page **Mentions légales** (Données › À propos, ou lien en bas de chaque 
   Les admins ne sont jamais avertis ni effacés.
 - Clés à ranger une fois dans le Vault (SQL Editor) : `select vault.create_secret('<clé API Brevo>', 'zeste_brevo');` et
   `select vault.create_secret('<clé secrète Supabase sb_secret_…>', 'zeste_service');`. Sans clé Brevo, rien n'est envoyé ni effacé.
+- Clé Brevo : une clé inutilisée 90 jours expire chez Brevo ; `run()` la lit une fois par semaine (statistiques, rien n'est envoyé),
+  et `status()` donne la dernière réponse (`cle_brevo` : 200 = bonne, 401 = expirée). Clé créée avec accès restreint : « Emails transactionnels » = Tous.
 - Essai du branchement Brevo : `select zeste_compte.test_mail('<adresse>');` envoie l'avertissement à cette adresse, sans rien noter ni effacer
   (réponse : `select status_code, content from net._http_response where id = <numéro>;`, 201 = accepté).
 - État sans rien envoyer : `select zeste_compte.status();` (clés rangées, comptes inactifs depuis 23 mois, avertis, envois à refaire).

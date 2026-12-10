@@ -89,6 +89,18 @@ st = run(T0 + 5 * D);
 ok(st.back >= 1 && sql(`select count(*) from zeste_compte.inactive where user_id = '${BACK}'`) === '0', 'compte rouvert après l\'avertissement : retiré de la liste');
 ok(row(REFUS) === 'false:false' || row(REFUS) === 'null:false', 'réponse perdue (12 h) : envoi à refaire');
 
+const keyGets = () => sql(`select count(*) from net.calls where method = 'GET' and url like 'https://api.brevo.com/v3/smtp/statistics/%'`);
+eq(keyGets(), '1', 'clé Brevo : une lecture la première nuit (garde la clé active)');
+sql(`insert into net._http_response (id, status_code) select request_id, 200 from zeste_compte.key_check where name = 'zeste_brevo'`);
+run(T0 + 5 * D + H);
+eq(JSON.parse(sql(`select zeste_compte.status()`)).cle_brevo.reponse, 200, 'état : la clé répond (200)');
+eq(keyGets(), '1', 'pas de nouvelle lecture avant 7 jours');
+run(T0 + 8 * D);
+eq(keyGets(), '2', 'nouvelle lecture la semaine suivante');
+sql(`insert into net._http_response (id, status_code) select request_id, 401 from zeste_compte.key_check where name = 'zeste_brevo'`);
+run(T0 + 8 * D + H);
+eq(JSON.parse(sql(`select zeste_compte.status()`)).cle_brevo.reponse, 401, 'état : clé expirée signalée (401)');
+
 console.log('4. Effacement');
 st = run(T0 + 29 * D);
 ok(exists(LEA) && exists(AUTEUR), '29 jours : rien d\'effacé');

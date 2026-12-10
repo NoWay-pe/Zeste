@@ -7,6 +7,7 @@
 -- La clé Brevo envoie l'e-mail d'avertissement ; la clé secrète efface les photos du compte par l'API Storage (un fichier ne
 -- s'efface pas par SQL : il resterait dans l'espace de stockage). Sans clé Brevo, aucun compte n'est averti, donc aucun n'est effacé.
 -- Puis essayer l'envoi sur sa propre adresse : select zeste_compte.test_mail('<adresse>'); (voir plus bas).
+-- La clé Brevo est lue une fois par semaine pour rester active (une clé inutilisée 90 jours expire) ; status() dit si elle répond.
 -- Pour changer une clé : select vault.update_secret((select id from vault.secrets where name = 'zeste_brevo'), '<nouvelle clé>');
 --
 -- Déroulé, chaque nuit (pg_cron, 2 h 41 et 3 h 41 UTC ; le second passage lit les réponses de Brevo, gardées 6 h par pg_net) :
@@ -38,6 +39,18 @@ create table if not exists zeste_compte.inactive (
 );
 alter table zeste_compte.inactive enable row level security;
 revoke all on zeste_compte.inactive from public, anon, authenticated;
+
+-- Clé Brevo : une clé qui ne sert pas pendant 90 jours expire. Une lecture par semaine (statistiques des e-mails
+-- transactionnels, sans rien envoyer) la garde active et dit si elle répond encore (status : 200 = bonne, 401 = expirée ou fausse).
+create table if not exists zeste_compte.key_check (
+  name text primary key,
+  request_id bigint,
+  asked_at timestamptz,
+  status int,            -- code HTTP de la dernière réponse lue (0 : pas de réponse)
+  checked_at timestamptz
+);
+alter table zeste_compte.key_check enable row level security;
+revoke all on zeste_compte.key_check from public, anon, authenticated;
 
 -- Dernière activité d'un compte.
 create or replace function zeste_compte.last_seen(p_user uuid) returns timestamptz
@@ -109,6 +122,16 @@ begin
     from net._http_response r where r.id = i.request_id and i.sent is null';
   get diagnostics n = row_count; st := st || jsonb_build_object('checked', n);
   update zeste_compte.inactive set sent = false where sent is null and warned_at < p_now - interval '12 hours';
+
+  -- Clé Brevo : réponse de la lecture de la semaine, puis nouvelle lecture tous les 7 jours.
+  execute 'update zeste_compte.key_check k set status = coalesce(r.status_code, 0), checked_at = $1
+    from net._http_response r where r.id = k.request_id and k.checked_at is distinct from $1 and (k.checked_at is null or k.checked_at < k.asked_at)' using p_now;
+  if brevo is not null and brevo <> '' and not exists (select 1 from zeste_compte.key_check where name = 'zeste_brevo' and asked_at > p_now - interval '7 days') then
+    execute 'select net.http_get(url := $1, headers := $2, timeout_milliseconds := 10000)' into rid
+      using 'https://api.brevo.com/v3/smtp/statistics/aggregatedReport', jsonb_build_object('api-key', brevo, 'accept', 'application/json');
+    insert into zeste_compte.key_check (name, request_id, asked_at) values ('zeste_brevo', rid, p_now)
+      on conflict (name) do update set request_id = excluded.request_id, asked_at = excluded.asked_at;
+  end if;
 
   -- 2. Comptes revenus depuis l'avertissement.
   delete from zeste_compte.inactive i where zeste_compte.last_seen(i.user_id) > i.warned_at;
@@ -209,7 +232,8 @@ begin
     'pg_net', to_regproc('net.http_post') is not null,
     'inactifs_23_mois', (select count(*) from auth.users u where zeste_compte.last_seen(u.id) < now() - interval '23 months'),
     'avertis', (select count(*) from zeste_compte.inactive where sent),
-    'envois_a_refaire', (select count(*) from zeste_compte.inactive where sent = false));
+    'envois_a_refaire', (select count(*) from zeste_compte.inactive where sent = false),
+    'cle_brevo', (select jsonb_build_object('reponse', status, 'le', checked_at) from zeste_compte.key_check where name = 'zeste_brevo'));
 end $$;
 
 revoke all on all functions in schema zeste_compte from public, anon, authenticated;

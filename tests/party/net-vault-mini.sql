@@ -7,5 +7,7 @@ create or replace function net.http_post(url text, body jsonb default '{}', para
 returns bigint language sql as $$ insert into net.calls (method, url, body, headers) values ('POST', url, body, headers) returning id $$;
 create or replace function net.http_delete(url text, params jsonb default '{}', headers jsonb default '{}', timeout_milliseconds int default 2000)
 returns bigint language sql as $$ insert into net.calls (method, url, headers) values ('DELETE', url, headers) returning id $$;
+create or replace function net.http_get(url text, params jsonb default '{}', headers jsonb default '{}', timeout_milliseconds int default 2000)
+returns bigint language sql as $$ insert into net.calls (method, url, headers) values ('GET', url, headers) returning id $$;
 create schema if not exists vault;
 create table if not exists vault.decrypted_secrets (name text primary key, decrypted_secret text);
