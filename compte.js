@@ -459,7 +459,7 @@ function accPanel() {
     const st = ACC.busy ? 'Synchronisation…' : ACC.err ? `Dernière synchronisation : ${accAgo(ACC.meta && ACC.meta.lastAt)} (${esc(ACC.err)})` : `Synchronisé ${accAgo(ACC.meta && ACC.meta.lastAt)}`;
     return `${head}
       <p>Connecté : <b>${esc(ACC.s.email)}</b>${ADMIN.ok ? ' · <b>admin</b>' : ''}</p>
-      ${cmNameHTML()}
+      ${cmNameHTML()}${trSettingHTML()}
       <p class="hint">Le bar, les listes, les notes, les créations et les courses sont enregistrés dans le compte et sur cet appareil : ils se retrouvent sur chaque appareil connecté au compte, et l'appli marche toujours hors ligne.</p>
       <p class="hint${ACC.err ? ' warn' : ''}" id="acc-st">${st}</p>
       <div class="row-btns"><button type="button" class="btn small" data-act="acc-sync"${ACC.busy ? ' disabled' : ''}>Synchroniser</button><button type="button" class="btn small" data-act="acc-logout">${UI.confirm === 'acc-logout' ? 'Confirmer la déconnexion' : 'Se déconnecter'}</button></div>

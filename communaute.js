@@ -16,7 +16,7 @@
    Interrogations sobres : au démarrage, à la connexion, puis au retour dans l'appli après 10 minutes (comme le catalogue). */
 'use strict';
 
-const CM = { rows: [], stamp: '', name: null, mod: false, mine: [], own: {}, queue: [], reports: [], mrecs: {}, loadedAt: 0, checkedAt: 0, busy: null };
+const CM = { rows: [], stamp: '', name: null, trends: null, mod: false, mine: [], own: {}, queue: [], reports: [], mrecs: {}, loadedAt: 0, checkedAt: 0, busy: null };
 const CM_DIR = '/storage/v1/object/public/photos/communaute/';
 const CM_ID = /^cm-[a-z0-9]{10}$/;
 const CM_UUID = /^[0-9a-f-]{36}$/;
@@ -178,13 +178,15 @@ async function cmModLoad() {
 }
 /* Après connexion, au démarrage, et au retour dans l'appli après 10 minutes. */
 function cmCheck(force) {
-  if (!cmLogged()) { Object.assign(CM, { name: null, mod: false, mine: [], own: {}, queue: [], reports: [], mrecs: {}, loadedAt: 0 }); cmBadge(); return Promise.resolve(); }
+  if (!cmLogged()) { Object.assign(CM, { name: null, trends: null, mod: false, mine: [], own: {}, queue: [], reports: [], mrecs: {}, loadedAt: 0 }); cmBadge(); return Promise.resolve(); }
   if (CM.busy) return CM.busy;
   if (!force && Date.now() - CM.checkedAt < 60e3) return Promise.resolve();
   CM.busy = (async () => {
     try {
-      const [prof, mod] = await Promise.all([accFetch('rest/v1/profiles?select=public_name').then(r => r.json()), cmRpc('is_moderator')]);
-      CM.name = (prof[0] && prof[0].public_name) || ''; CM.mod = mod === true;
+      // select=* : une base sans tendances.sql n'a pas encore la colonne trends (tendances.js).
+      const [prof, mod] = await Promise.all([accFetch('rest/v1/profiles?select=*').then(r => r.json()), cmRpc('is_moderator')]);
+      const pr = prof[0] || {};
+      CM.name = pr.public_name || ''; CM.trends = 'trends' in pr ? pr.trends !== false : null; CM.mod = mod === true;
       await cmMineLoad();
       if (CM.mod) await cmModLoad(); else { CM.queue = []; CM.reports = []; CM.mrecs = {}; }
       CM.loadedAt = Date.now();

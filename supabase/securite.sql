@@ -27,7 +27,7 @@ grant select on public.profiles to authenticated;
 do $$
 declare c text;
 begin
-  foreach c in array array['display_name', 'privacy', 'public_name', 'updated_at'] loop
+  foreach c in array array['display_name', 'privacy', 'public_name', 'trends', 'updated_at'] loop
     if exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'profiles' and column_name = c) then
       execute format('grant update (%I) on public.profiles to authenticated', c);
     end if;

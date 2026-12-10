@@ -1,7 +1,7 @@
 /* Zeste : logique de l'application. Les données de départ sont dans data.js. */
 'use strict';
 
-const APP_VERSION = '0.69.0';
+const APP_VERSION = '0.70.0';
 const KEY = 'zeste-v1';
 const UNITS = [['ml', 'mL'], ['cl', 'cL'], ['oz', 'oz (→ mL)'], ['cup', 'cup (→ mL)'], 'g', ['', 'sans unité'], 'trait', 'goutte', 'c. de bar', 'c. à café', 'c. à soupe', 'pièce', 'feuille', 'brin', 'quartier', 'tranche', 'pincée', 'à compléter'];
 const UNIT_LBL = { ml: 'mL', cl: 'cL', oz: 'oz' }; // unités affichées (SI : litre en L majuscule)
@@ -339,7 +339,7 @@ function applyCatalog(c) {
 /* Au démarrage, avant de charger les données de l'appareil : dernier catalogue reçu. */
 async function loadCachedCatalog() {
   try { IDB.db = IDB.db || await idbOpen(); const c = await idbGet('catalog'); if (validCatalog(c)) applyCatalog(c); } catch (e) { }
-  await cmLoadCached();
+  await cmLoadCached(); await trLoadCached();
 }
 /* En arrière-plan : si le catalogue en ligne a changé, il est téléchargé, gardé et appliqué
    (les recettes modifiées par l'utilisateur et ses créations ne sont pas touchées, comme pour une nouvelle version de data.js). */
@@ -350,7 +350,8 @@ function refreshCatalog(manual) {
     try {
       if (!navigator.onLine) throw new Error('offline');
       // Recettes publiées par les membres (communaute.js) : vérifiées en même temps, même si le catalogue ne répond pas.
-      const [stamp, cm] = await Promise.all([remoteStamp().catch(() => null), cmRefresh().catch(() => false)]);
+      // Tendances (tendances.js) : de simples totaux, qui ne demandent qu'un nouvel affichage de l'accueil.
+      const [stamp, cm, tr] = await Promise.all([remoteStamp().catch(() => null), cmRefresh().catch(() => false), trRefresh().catch(() => false)]);
       catCheckedAt = Date.now();
       if (stamp === null) failed = true;
       else if (stamp !== CAT_STAMP) {
@@ -364,6 +365,7 @@ function refreshCatalog(manual) {
         } catch (e) { failed = true; }
       }
       if (!cat && !cm) {
+        if (tr && !sheetState && UI.view === 'home') render();
         if (manual) toast(failed ? 'Catalogue en ligne injoignable : le catalogue actuel est conservé' : 'Le catalogue est à jour');
         return;
       }
@@ -1098,6 +1100,7 @@ function renderHome(m) {
   ${freshHomeHTML(an)}
   ${hrow(`Aussi pour ${M.key === 'apero' ? 'l’apéro' : M.key === 'matin' ? 'ce matin' : M.key === 'midi' ? 'ce midi' : M.key === 'aprem' ? 'cet après-midi' : M.key === 'soiree' ? 'ce soir' : 'la fin de soirée'}`, picks.slice(1, 13).map(r => hcard(r, ok(r) ? 'Réalisable' : 'Manque ' + an.get(r.id).miss.length)))}
   ${hrow('Réalisables avec le bar', ready.slice(0, 14).map(r => hcard(r, S.ratings[r.id] ? fmtRating(S.ratings[r.id]) + ' ★' : r.method)), `<button class="btn small ghost" data-act="go-cat" data-v="ok">Tout voir</button>`)}
+  ${trHomeHTML()}
   ${hrow('Pour vous', forYou().map(o => hcard(o.r, nearFrom(o.from.name))))}
   ${hrow('À un ingrédient près', near.slice(0, 14).map(r => hcard(r, 'Manque : ' + ingName(an.get(r.id).miss[0]))), `<button class="btn small ghost" data-act="go-cat" data-v="one">Tout voir</button>`)}
   ${hrow('Sans alcool', naList.slice(0, 14).map(r => hcard(r, r.source || r.author || r.method)), `<button class="btn small ghost" data-act="go-na">Tout voir</button>`)}
@@ -1110,7 +1113,7 @@ function renderHome(m) {
   </section>
   ${hrow('Collections', allColls().map(c => { const it = collRecipes(c); return `<button class="hcard coll-mini" data-act="open-coll" data-id="${esc(c.id)}"><span class="mosaic">${it.slice(0, 4).map(r => `<span style="--c:${okColor(r.color)}">${visual(r)}</span>`).join('')}</span><span class="hname">${esc(c.name)}</span><span class="hsub">${esc(c.curator || '')}</span></button>`; }), `<button class="btn small ghost" data-act="go-colls">Tout voir</button>`)}
   ${hrow('Mieux notés', top.slice(0, 14).map(r => hcard(r, fmtRating(S.ratings[r.id]) + ' ★')))}
-  <p class="pro-note">Bientôt, avec le site communautaire : les recettes les plus consultées, les plus ajoutées et les mieux notées par l’ensemble des utilisateurs.</p>`;
+  ${trShown() ? '' : '<p class="pro-note">Bientôt : les recettes les plus aimées et les plus préparées par l’ensemble des utilisateurs, dès qu’elles seront assez nombreuses pour que personne ne soit reconnaissable.</p>'}`;
 }
 
 /* ---------- mon bar ---------- */
@@ -1658,9 +1661,12 @@ function renderPrivacy(m) {
     <p>La fiche de la soirée est calculée sur l'appareil de l'hôte et n'est envoyée nulle part par Zeste : l'hôte la partage lui-même s'il le souhaite. Elle est sans prénoms par défaut.</p>`)}
   ${sec('publications', 'Publications pour tous', `<p>Une création proposée à tous est signée du nom affiché choisi dans le compte (jamais de l'adresse e-mail) ; une fois validée par la modération, la recette, sa photo et ce nom sont visibles par tous les utilisateurs de Zeste, même sans compte. La modération voit les demandes (avec la date de la certification et le motif d'un retrait) et les signalements, sans connaître l'adresse e-mail de personne. L'auteur d'une recette ne sait pas qui l'a signalée.</p>
     <p>À la suppression du compte, les recettes publiées restent dans le catalogue, sans le nom : « Création d'un ancien membre ». Les demandes en attente partent avec le compte. Détails dans les <button class="linkish" data-act="view" data-v="terms">Conditions d'utilisation</button>.</p>`)}
+  ${sec('tendances', 'Tendances', `<p>Les rangées « Les plus aimés » et « Préparés en ce moment » de l'accueil sont calculées une fois par nuit, dans la base, à partir des étoiles et du carnet des comptes : seules les recettes du catalogue comptent (jamais les créations perso), et une recette n'apparaît qu'à partir de 5 comptes. Seuls des totaux sont publiés (nombre de comptes, moyenne des étoiles) : personne ne voit qui a noté ou préparé quoi. Sans compte, rien n'est compté.</p>
+    <p>Chaque compte peut s'y opposer à tout moment, dans Données › Compte : la case « Compter les étoiles et le carnet de ce compte dans les tendances » se décoche, et le calcul de la nuit suivante ne le compte plus.</p>`)}
   ${sec('', 'Pourquoi, et sur quelle base', `<ul class="plain">
     <li><b>Compte, synchronisation, party, e-mails de sécurité, publications</b> : pour fournir le service demandé (exécution du contrat).</li>
     <li><b>Modération et signalements</b> : pour garder un catalogue sûr et répondre aux obligations d'un hébergeur de contenus (intérêt légitime, obligation légale).</li>
+    <li><b>Tendances de l'accueil</b> : pour faire découvrir les recettes appréciées, à partir de totaux anonymes, avec opposition possible à tout moment (intérêt légitime).</li>
     <li><b>Limite des essais de code, journaux techniques</b> : pour protéger le service contre les abus (intérêt légitime).</li></ul>`)}
   ${sec('', 'Prestataires', `<ul class="plain">
     <li><b>Supabase</b> : base de données, comptes et photos, serveurs en Irlande (Union européenne).</li>
@@ -1671,6 +1677,7 @@ function renderPrivacy(m) {
   ${sec('', 'Durées', `<ul class="plain">
     <li>Données du compte : jusqu'à la suppression du compte.</li>
     <li>Journal d'une party : 48 h après la fin. Code de party erroné : 1 h.</li>
+    <li>Tendances : remplacées chaque nuit ; seules les préparations du carnet des 30 derniers jours comptent pour « Préparés en ce moment ».</li>
     <li>Recette publiée : tant qu'elle n'est pas retirée (le nom part avec le compte). Demandes traitées et signalements : 1 an.</li>
     <li>E-mails reçus à ${ZESTE_CONTACT} : le temps de traiter la demande.</li></ul>`)}
   ${sec('droits', 'Droits', `<p>Chacun peut accéder à ses données, les corriger, les effacer, les récupérer, s'opposer à un traitement ou en demander la limitation. La plupart se font directement dans l'appli : tout est visible et modifiable, Données › Sauvegarder donne une copie complète (fichier .json), et le compte se supprime en libre-service.</p>
@@ -2849,6 +2856,7 @@ document.addEventListener('click', async e => {
   if (a.startsWith('make-') && makeAct(a, b)) return;
   if (a.startsWith('intro-') && introAct(a, b)) return;
   if (a.startsWith('cm-') && await cmAct(a, b)) return;
+  if (a.startsWith('tr-') && await trAct(a, b)) return;
   switch (a) {
     case 'view': navView(b.dataset.v); break;
     case 'new': openForm(null); break;
