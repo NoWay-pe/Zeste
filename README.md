@@ -29,7 +29,7 @@ Zeste est une application web installable (PWA). Elle fonctionne hors ligne et g
 | `supabase/photos-revue.sql` | Espace privé `photos-revue` : photos du catalogue dont la licence n'est pas validée, lisibles par les admins seuls (après `catalogue.sql`) |
 | `scripts/sauvegarde-catalogue.sh` | Copie du catalogue en ligne (et des photos rangées dans la base), lancée chaque lundi par `.github/workflows/sauvegarde-catalogue.yml` sur la branche `sauvegardes` |
 | `tests/party/` | Tests de `catalogue.sql`, `securite.sql`, `party.sql` sur un Postgres local avec PostgREST, et de la party en situation dans des navigateurs (`e2e.sh`) |
-| `tests/nouveautes/` | Recettes proches et mode préparation (`e2e.mjs`), anti-gaspi et liste de courses chiffrée (`gaspi-glace.mjs`), carnet et Mon année Zeste (`carnet.mjs`), appareil neuf et photos à l'abri (`donnees-neuves.mjs`), en situation dans des navigateurs |
+| `tests/nouveautes/` | Recettes proches et mode préparation (`e2e.mjs`), anti-gaspi et liste de courses chiffrée (`gaspi-glace.mjs`), carnet et Mon année Zeste (`carnet.mjs`), appareil neuf et photos à l'abri (`donnees-neuves.mjs`), pages légales (`pages-legales.mjs`), en situation dans des navigateurs |
 | `tests/qr/` | Test de `qr.js` : chaque QR code est relu par un décodeur indépendant (jsQR) |
 | `data.js` | Données de départ : ingrédients, recettes, collections |
 | `infos.js` | Fiches des ingrédients (origine, conservation, rôle en cocktail) ; recettes maison de départ dans `data.js` (`PREPS`) |
@@ -195,4 +195,16 @@ Pour la mise en ligne publique (1.0) :
 
 Avant l'étape 3, mettre ces photos à l'abri : lancer `supabase/photos-revue.sql`, puis, en mode admin, Données › Photos avant la 1.0 › « Copier les photos dans l'espace privé » (une photo déjà copiée ne l'est pas deux fois). Une fois `PUBLIC_RELEASE` à `true`, le mode admin les lit dans cet espace avec le jeton du compte et les affiche, gardées en mémoire le temps de la session (adresses `blob:`, jamais enregistrées), avec la mention « Photo à vérifier, visible en mode admin seulement ». Un compte ordinaire ne les demande jamais.
 
-La page **Crédits et mentions** (Données › Crédits et mentions, ou lien en bas de chaque écran) reprend les crédits des photos affichées, les polices et la mention « L'abus d'alcool est dangereux pour la santé. À consommer avec modération. ».
+La page **Mentions légales** (Données › À propos, ou lien en bas de chaque écran) donne l'éditeur (`EDITOR` dans `app.js`) et l'hébergeur, les sources des recettes, les crédits des photos, les durées de conservation, les polices et la mention « L'abus d'alcool est dangereux pour la santé. À consommer avec modération. ».
+
+## Confidentialité et RGPD
+
+- Page **Confidentialité** (`renderPrivacy` dans `app.js`, lien en bas de chaque écran et sous le formulaire de compte) : les informations
+  de l'article 13 du RGPD (responsable, données sans et avec compte, party, bases légales, prestataires et lieux, durées, droits, CNIL).
+  Elle décrit ce que fait l'appli : à mettre à jour avec chaque nouveau traitement, comme `docs/rgpd/registre.md`.
+- `docs/rgpd/registre.md` : registre des traitements (modèle CNIL) ; `docs/rgpd/fuite.md` : conduite à tenir en cas de fuite de données.
+- « Signaler un problème » (Données › À propos, Mentions légales) : un e-mail pré-rempli vers `ZESTE_CONTACT` (`gaspi.js`) avec la version,
+  le mode (installée ou navigateur), la taille d'écran et le navigateur. Aucun outil de suivi d'erreurs : ce serait un traceur tiers.
+- Aperçu des liens : balises Open Graph dans `index.html`, image `icons/og.png` (1200 × 630).
+- Fenêtre « Installer » (Android, ordinateur) : captures `icons/captures/` déclarées dans `screenshots` du manifeste, refaites par
+  `scripts/captures-manifeste.mjs` (version publique imitée, photos sans crédit à afficher seulement : faites pour Zeste ou licence Unsplash).

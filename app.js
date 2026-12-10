@@ -1,7 +1,7 @@
 /* Zeste : logique de l'application. Les données de départ sont dans data.js. */
 'use strict';
 
-const APP_VERSION = '0.66.0';
+const APP_VERSION = '0.67.0';
 const KEY = 'zeste-v1';
 const UNITS = [['ml', 'mL'], ['cl', 'cL'], ['oz', 'oz (→ mL)'], ['cup', 'cup (→ mL)'], 'g', ['', 'sans unité'], 'trait', 'goutte', 'c. de bar', 'c. à café', 'c. à soupe', 'pièce', 'feuille', 'brin', 'quartier', 'tranche', 'pincée', 'à compléter'];
 const UNIT_LBL = { ml: 'mL', cl: 'cL', oz: 'oz' }; // unités affichées (SI : litre en L majuscule)
@@ -846,11 +846,12 @@ function lockScroll() { document.body.classList.add('locked'); }
 function unlockScroll() { if (!sheetState && $('#crop').hidden && $('#pick').hidden && $('#share').hidden) document.body.classList.remove('locked'); }
 
 /* ---------- vues ---------- */
-/* Mention de santé publique et accès aux crédits, en bas de chaque écran. */
-const legalHTML = () => `<p class="legal">L'abus d'alcool est dangereux pour la santé. À consommer avec modération. <button type="button" class="btn link small" data-act="view" data-v="about">Mentions et confidentialité</button></p>`;
+/* Mention de santé publique, Mentions légales et Confidentialité, en bas de chaque écran. */
+const LEGAL_VIEWS = ['about', 'privacy'];
+const legalHTML = () => `<p class="legal">L'abus d'alcool est dangereux pour la santé. À consommer avec modération.<br><button type="button" class="btn link small" data-act="view" data-v="about">Mentions légales</button> · <button type="button" class="btn link small" data-act="view" data-v="privacy">Confidentialité</button></p>`;
 function render() {
-  if (['data', 'about', 'shop'].includes(UI.view)) partyExitLens(); // données de l'appareil seulement
-  const cur = UI.view === 'about' ? 'data' : UI.view;
+  if (['data', 'shop', ...LEGAL_VIEWS].includes(UI.view)) partyExitLens(); // données de l'appareil seulement
+  const cur = LEGAL_VIEWS.includes(UI.view) ? 'data' : UI.view;
   document.querySelectorAll('[data-act="view"][data-v]').forEach(b => { const on = b.dataset.v === cur; b.classList.toggle('on', on); if (on) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
   const m = $('#view');
   // Les rangées horizontales de l'accueil gardent leur position de défilement d'un affichage à l'autre.
@@ -861,9 +862,10 @@ function render() {
   else if (UI.view === 'lists') renderLists(m);
   else if (UI.view === 'shop') renderShop(m);
   else if (UI.view === 'about') renderAbout(m);
+  else if (UI.view === 'privacy') renderPrivacy(m);
   else renderData(m);
-  if (UI.view !== 'about') m.insertAdjacentHTML('beforeend', legalHTML());
-  { const pb = partyBannerHTML(); if (pb && !['data', 'about', 'shop'].includes(UI.view)) m.insertAdjacentHTML('afterbegin', pb); }
+  if (!LEGAL_VIEWS.includes(UI.view)) m.insertAdjacentHTML('beforeend', legalHTML());
+  { const pb = partyBannerHTML(); if (pb && !['data', 'shop', ...LEGAL_VIEWS].includes(UI.view)) m.insertAdjacentHTML('afterbegin', pb); }
   updateShopBadge(); partyBadge();
 }
 
@@ -1528,7 +1530,8 @@ function renderData(m) {
   <section class="panel"><h2>Appli</h2>${installBlock()}<p class="hint">Version ${APP_VERSION} · ${S.recipes.length} recettes, ${Object.keys(S.ings).length} ingrédients</p><p class="hint">Catalogue : ${CAT_STAMP ? `en ligne, reçu le ${new Date(CAT_AT).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' })}` : 'copie intégrée à l\'appli'}.</p><div class="row-btns"><button type="button" class="btn small" data-act="cat-refresh">Vérifier les nouveautés</button></div></section>
   <section class="panel"><h2>Ma verrerie</h2><p class="hint">${(S.glasses || []).length ? `${S.glasses.length} ${plural(S.glasses.length, 'verre')} : les recettes s'ajustent à leur contenance.` : "Indiquer la contenance de ses verres pour que les recettes s'ajustent et les remplissent."}</p><div class="row-btns"><button class="btn small" data-act="go-glasses">${(S.glasses || []).length ? 'Gérer Ma verrerie' : 'Ajouter mes verres'}</button></div></section>
   ${adminPanel()}
-  <section class="panel"><h2>À propos</h2><p class="hint">Sources des recettes, crédits des photos, polices, mentions et confidentialité.</p><div class="row-btns"><button class="btn small" data-act="view" data-v="about">Mentions et confidentialité</button></div></section>
+  <section class="panel"><h2>À propos</h2><p class="hint">Éditeur, sources des recettes, crédits des photos, polices ; données enregistrées et droits.</p><div class="row-btns"><button class="btn small" data-act="view" data-v="about">Mentions légales</button><button class="btn small" data-act="view" data-v="privacy">Confidentialité</button></div>
+    ${reportHTML()}</section>
   ${photoReviewPanel()}
   <section class="panel"><h2>Sauvegarder</h2>
     <p class="hint">Un fichier de sauvegarde permet de ne rien perdre, ou de passer sur un autre appareil. Les photos sont incluses.</p>
@@ -1581,13 +1584,29 @@ function photoReviewPanel() {
 }
 
 /* ---------- à propos et crédits ---------- */
+/* « Signaler un problème » : un e-mail pré-rempli vers l'adresse de contact, avec la version et l'appareil (rien d'autre, et la personne
+   le relit avant de l'envoyer). Aucun outil de suivi d'erreurs : ce serait un traceur tiers. */
+function reportURL() {
+  const tail = `Zeste ${APP_VERSION} · ${isStandalone() ? 'appli installée' : 'navigateur'} · écran ${innerWidth} × ${innerHeight}\n${navigator.userAgent}`;
+  const body = `Le problème (écran, ce qui était attendu, ce qui s'est passé) :\n\n\n\n—\nInformations techniques, à garder pour aider à comprendre :\n${tail}`;
+  return `mailto:${ZESTE_CONTACT}?subject=${encodeURIComponent('Zeste : signaler un problème')}&body=${encodeURIComponent(body)}`;
+}
+const reportHTML = () => `<p class="hint">Un bug, une recette fausse, une photo à créditer ? <a href="${esc(reportURL())}" data-report>Signaler un problème</a> par e-mail à ${esc(ZESTE_CONTACT)}.</p>`;
+/* Éditeur et hébergeur (loi pour la confiance dans l'économie numérique), sources, crédits, santé. */
+const EDITOR = 'Noé PERRIER';
 function renderAbout(m) {
   const photos = `<section class="panel"><h2>Photos</h2>
     <p>Les photos sous licence libre sont créditées sous chaque image, sur la fiche de la recette (auteur, source et licence).</p>
     ${PUBLIC_RELEASE ? '<p class="hint">Les photos sans mention ont été réalisées pour Zeste.</p>' : '<p class="hint">Version de développement : certaines photos n\'ont pas encore de licence validée.</p>'}</section>`;
-  m.innerHTML = `<h1 class="view">Mentions et confidentialité</h1>
+  m.innerHTML = `<h1 class="view">Mentions légales</h1>
   <div class="about">
   <p class="legal-big">L'abus d'alcool est dangereux pour la santé. À consommer avec modération.</p>
+  <section class="panel" id="editeur"><h2>Éditeur</h2>
+    <p>Zeste est édité par ${EDITOR}, à titre personnel et non professionnel, qui en est aussi le directeur de la publication. Contact : <a href="mailto:${ZESTE_CONTACT}">${ZESTE_CONTACT}</a>.</p>
+    <p>Zeste est gratuit, sans publicité, et ne vend pas d'alcool. Il s'adresse aux personnes majeures.</p></section>
+  <section class="panel"><h2>Hébergement</h2>
+    <p>Site : GitHub Pages, de GitHub, Inc., 88 Colin P. Kelly Jr. Street, San Francisco, CA 94107, États-Unis.</p>
+    <p>Base de données, comptes et photos : Supabase, Inc., serveurs en Irlande (Union européenne). Détails dans <button class="linkish" data-act="view" data-v="privacy">Confidentialité</button>.</p></section>
   <section class="panel"><h2>Recettes</h2>
     <p>La source de chaque recette (auteur, bar, ouvrage) figure en haut de sa fiche, avec un lien quand il existe. Les recettes classiques appartiennent à la tradition des bars.</p>
     <p class="hint">Les marques citées appartiennent à leurs propriétaires. Zeste n'est lié à aucune d'elles.</p>
@@ -1595,18 +1614,42 @@ function renderAbout(m) {
   ${photos}
   ${keepAboutHTML()}
   <section class="panel"><h2>Polices</h2><p>Big Shoulders Display, Figtree et IBM Plex Mono, sous licence SIL Open Font License.</p></section>
-  <section class="panel" id="confidentialite"><h2>Confidentialité</h2>
-    <p>Zeste n'affiche aucune publicité et n'utilise ni traceur ni mesure d'audience. Rien n'est chargé chez un tiers : les polices viennent de Zeste, les photos de sa base.</p>
-    <h3 class="lbl">Sans compte</h3>
-    <p>Les données (bar, listes, avis, créations, photos) restent sur l'appareil. Seul le catalogue de recettes est téléchargé depuis la base en ligne de Zeste (Supabase).</p>
-    <h3 class="lbl">Avec un compte</h3>
-    <p>L'adresse e-mail sert à la connexion, à la confirmation de l'adresse et au mot de passe oublié ; ces e-mails partent par Brevo. Les données perso sont enregistrées dans la base de Zeste, lisibles par le compte seul. Les photos des créations sont rangées à une adresse longue et non publiée, que connaissent seulement ceux à qui la recette est montrée (invités d'une party compris).</p>
-    <p>Le compte se supprime depuis Données › Compte › Supprimer le compte, après confirmation par un code envoyé par e-mail : tout ce qui est enregistré en ligne est alors effacé (données, photos, party en cours). Les données de l'appareil restent, sans compte.</p>
-    <h3 class="lbl">Zeste party</h3>
-    <p>L'hôte choisit ce que voient ses invités : bar, créations, listes, étoiles, avis publics. Les avis privés, la liste de courses et l'adresse e-mail ne sont jamais partagés. Les invités n'ont pas besoin de compte : seuls leur prénom et leurs envies sont envoyés à l'hôte. Un code de party erroné garde l'adresse IP une heure, pour limiter les essais. Tout le journal de la party est effacé du serveur 48 h après la fin, ou tout de suite à la demande de l'hôte.</p>
-    <p>La fiche de la soirée est calculée sur l'appareil de l'hôte et n'est envoyée nulle part par Zeste : l'hôte la partage lui-même s'il le souhaite. Elle est sans prénoms par défaut.</p></section>
   <section class="panel"><h2>Appli</h2><p class="hint">Zeste, version ${APP_VERSION}.</p>
-    <div class="row-btns"><button class="btn small" data-act="view" data-v="data">← Données</button></div></section>
+    ${reportHTML()}
+    <div class="row-btns"><button class="btn small" data-act="view" data-v="data">← Données</button><button class="btn small" data-act="view" data-v="privacy">Confidentialité</button></div></section>
+  </div>`;
+}
+/* Confidentialité : les informations de l'article 13 du RGPD, dans l'ordre où on les cherche. */
+function renderPrivacy(m) {
+  const sec = (id, t, body) => `<section class="panel"${id ? ` id="${id}"` : ''}><h2>${t}</h2>${body}</section>`;
+  m.innerHTML = `<h1 class="view">Confidentialité</h1>
+  <div class="about" id="confidentialite">
+  ${sec('', 'En bref', `<p>Zeste n'affiche aucune publicité et n'utilise ni traceur ni mesure d'audience. Rien n'est chargé chez un tiers : les polices viennent de Zeste, les photos de sa base. Sans cookie de suivi, aucun bandeau de consentement n'est nécessaire.</p>
+    <p>Le compte est facultatif : sans lui, l'appli fonctionne entièrement sur l'appareil.</p>`)}
+  ${sec('', 'Responsable', `<p>${EDITOR}, éditeur de Zeste. Pour toute question ou demande : <a href="mailto:${ZESTE_CONTACT}">${ZESTE_CONTACT}</a>.</p>`)}
+  ${sec('', 'Sans compte', `<p>Les données (bar, listes, étoiles, avis, créations, photos, verrerie, carnet) restent sur l'appareil, dans le stockage du navigateur. Seul le catalogue de recettes est téléchargé depuis la base en ligne de Zeste.</p>
+    <p>Comme pour tout site, l'hébergeur du site et celui de la base reçoivent l'adresse IP et le type de navigateur pour répondre, et les gardent un temps dans leurs journaux techniques. Zeste ne s'en sert pas.</p>`)}
+  ${sec('', 'Avec un compte', `<p>L'adresse e-mail sert à la connexion, à la confirmation de l'adresse, au mot de passe oublié et au code de suppression du compte ; ces e-mails partent par Brevo. Le mot de passe n'est jamais enregistré en clair.</p>
+    <p>Les données perso (bar, listes, étoiles, avis, créations, préparations maison, collections, liste de courses, réglages, verrerie, carnet) sont enregistrées dans la base de Zeste, lisibles par le compte seul. Les photos des créations sont rangées à une adresse longue et non publiée, que connaissent seulement ceux à qui la recette est montrée (invités d'une party compris).</p>
+    <p>Le compte se supprime depuis Données › Compte › Supprimer le compte, après confirmation par un code envoyé par e-mail : tout ce qui est enregistré en ligne est alors effacé (données, photos, party en cours). Les données de l'appareil restent, sans compte.</p>`)}
+  ${sec('', 'Zeste party', `<p>L'hôte choisit ce que voient ses invités : bar, créations, listes, étoiles, avis publics. Les avis privés, la liste de courses et l'adresse e-mail ne sont jamais partagés. Les invités n'ont pas besoin de compte : seuls leur prénom et leurs envies sont envoyés à l'hôte. Un code de party erroné garde l'adresse IP une heure, pour limiter les essais. Tout le journal de la party est effacé du serveur 48 h après la fin, ou tout de suite à la demande de l'hôte.</p>
+    <p>La fiche de la soirée est calculée sur l'appareil de l'hôte et n'est envoyée nulle part par Zeste : l'hôte la partage lui-même s'il le souhaite. Elle est sans prénoms par défaut.</p>`)}
+  ${sec('', 'Pourquoi, et sur quelle base', `<ul class="plain">
+    <li><b>Compte, synchronisation, party, e-mails de sécurité</b> : pour fournir le service demandé (exécution du contrat).</li>
+    <li><b>Limite des essais de code, journaux techniques</b> : pour protéger le service contre les abus (intérêt légitime).</li></ul>`)}
+  ${sec('', 'Prestataires', `<ul class="plain">
+    <li><b>Supabase</b> : base de données, comptes et photos, serveurs en Irlande (Union européenne).</li>
+    <li><b>Brevo</b> (France) : envoi des e-mails du compte.</li>
+    <li><b>GitHub</b> (États-Unis) : hébergement du site (GitHub Pages).</li>
+    <li><b>OVH</b> (France) : nom de domaine et boîte ${ZESTE_CONTACT}.</li></ul>
+    <p class="hint">Supabase et GitHub sont des sociétés américaines : un accès depuis les États-Unis reste possible, encadré par les clauses contractuelles types de la Commission européenne ou le cadre de protection des données UE–États-Unis. Aucune donnée n'est vendue ni cédée.</p>`)}
+  ${sec('', 'Durées', `<ul class="plain">
+    <li>Données du compte : jusqu'à la suppression du compte.</li>
+    <li>Journal d'une party : 48 h après la fin. Code de party erroné : 1 h.</li>
+    <li>E-mails reçus à ${ZESTE_CONTACT} : le temps de traiter la demande.</li></ul>`)}
+  ${sec('droits', 'Droits', `<p>Chacun peut accéder à ses données, les corriger, les effacer, les récupérer, s'opposer à un traitement ou en demander la limitation. La plupart se font directement dans l'appli : tout est visible et modifiable, Données › Sauvegarder donne une copie complète (fichier .json), et le compte se supprime en libre-service.</p>
+    <p>Pour le reste, écrire à <a href="mailto:${ZESTE_CONTACT}">${ZESTE_CONTACT}</a> ; la réponse arrive sous un mois. En cas de désaccord, une réclamation peut être adressée à la CNIL (<a href="https://www.cnil.fr/fr/plaintes" target="_blank" rel="noopener">cnil.fr/fr/plaintes</a>).</p>`)}
+  <section class="panel"><div class="row-btns"><button class="btn small" data-act="view" data-v="data">← Données</button><button class="btn small" data-act="view" data-v="about">Mentions légales</button></div></section>
   </div>`;
 }
 

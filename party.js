@@ -361,7 +361,7 @@ function partyBannerHTML() {
 function partyBanner() {
   const el = document.getElementById('party-bar'), html = partyBannerHTML();
   if (el) { if (html) el.outerHTML = html; else el.remove(); }
-  else if (html && !sheetState && !['data', 'about', 'shop'].includes(UI.view)) $('#view').insertAdjacentHTML('afterbegin', html);
+  else if (html && !sheetState && !['data', 'shop', ...LEGAL_VIEWS].includes(UI.view)) $('#view').insertAdjacentHTML('afterbegin', html);
 }
 
 /* ---------- démarrage ---------- */
@@ -510,7 +510,7 @@ function partyLeaveSheet(then) {
 /* « Se connecter » : écran Données, panneau Compte. */
 function partyGoLogin() { ACC.then = Date.now(); partyLeaveSheet(() => { navView('data'); requestAnimationFrame(() => { const p = $('#acc-panel'); if (p) p.scrollIntoView({ block: 'start' }); }); }); }
 /* « Voir chez … » : Données, À propos et Courses montrent toujours les données de l'appareil ; depuis ces écrans, retour à l'accueil. */
-function partyShowHost() { partyLeaveSheet(() => { if (['data', 'about', 'shop'].includes(UI.view)) navView('home'); partySetLens(true); }); }
+function partyShowHost() { partyLeaveSheet(() => { if (['data', 'shop', ...LEGAL_VIEWS].includes(UI.view)) navView('home'); partySetLens(true); }); }
 function partyErr(m) { const e = $('#pf-err'); if (e) { e.textContent = m; e.hidden = !m; if (m) e.scrollIntoView({ block: 'center', behavior: 'smooth' }); } else if (m) toast(m); }
 async function partyLaunch(b) {
   const f = partyReadForm();
