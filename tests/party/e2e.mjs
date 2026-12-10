@@ -206,6 +206,17 @@ await shot(host, '10-hote-pour-qui');
 await host.click('[data-act="party-pour-ok"]');
 await host.waitForFunction(() => PT.host.list.filter(w => w.s && w.r === 'daiquiri').reduce((a, w) => a + w.k, 0) === 3);
 ok(true, 'Servi depuis la fiche : 3 daiquiris');
+// Mode préparation chez l'hôte : « Servi » sans repasser par la liste, puis retour à la fiche.
+await host.click('[data-act="prepare"]');
+await host.waitForSelector('.make [data-act="make-serve"]');
+ok(await host.evaluate(() => sheetState.type === 'make' && !!document.querySelector('.make [data-act="make-done"]')), 'mode préparation chez l\'hôte : « Servi » et « Terminé »');
+await shot(host, '10b-hote-mode-preparation');
+await host.click('[data-act="make-serve"]');
+await host.waitForSelector('[data-act="party-pour-ok"]');
+await host.click('[data-act="party-pour-ok"]');
+await host.waitForFunction(() => PT.host.list.filter(w => w.s && w.r === 'daiquiri').reduce((a, w) => a + w.k, 0) === 4);
+await host.waitForFunction(() => sheetState && sheetState.type === 'detail' && sheetState.id === 'daiquiri');
+ok(true, 'Servi depuis le mode préparation : 4 daiquiris, retour à la fiche');
 await host.click('[data-act="back"]');
 
 // ---------- l'invité voit les envies servies ----------
@@ -214,6 +225,10 @@ await g1.evaluate(() => { closeSheetRaw(); openParty(); });
 await g1.waitForSelector('.party-page');
 await shot(g1, '11-invite-envies');
 ok(await g1.evaluate(() => PT.g.list.some(w => w.m && w.s)), 'Léa voit son envie servie');
+await g1.evaluate(() => { closeSheetRaw(); openDetail('daiquiri'); });
+await g1.click('[data-act="prepare"]'); await g1.waitForSelector('.make');
+ok(await g1.evaluate(() => !document.querySelector('[data-act="make-serve"]')), 'invité : mode préparation sans « Servi »');
+await g1.evaluate(() => closeSheetRaw());
 
 // ---------- la vitrine suit les changements de l'hôte ----------
 await host.evaluate(() => { S.owned.push('rhum-ambre'); save(); });
@@ -318,7 +333,7 @@ await host.click('[data-act="party-end"]'); await host.click('[data-act="party-e
 await host.waitForSelector('#share:not([hidden]) #share-prev img', { timeout: 10000 });
 await shot(host, '15a-hote-fiche-auto');
 const F = await host.evaluate(() => FICHE.f);
-ok(F && F.glasses === 4 && F.anon.length >= 1, `fiche calculée : ${F && F.glasses} verres, ${F && F.anon.length} faits sans prénoms`);
+ok(F && F.glasses === 5 && F.anon.length >= 1, `fiche calculée : ${F && F.glasses} verres, ${F && F.anon.length} faits sans prénoms`);
 ok(F && !JSON.stringify(F.anon).includes('Léa'), 'version sans prénoms : aucun prénom d\'invité');
 await host.click('[data-act="fiche-named"][data-v="1"]');
 await host.waitForSelector('#share-prev img');
