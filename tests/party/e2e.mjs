@@ -109,6 +109,15 @@ ok(parts.notes && parts.notes['r-perso1'] === 'Mon préféré, public.', 'avis p
 ok(psql(`select display_name from public.profiles where id = '${HOST}'`) === 'Noé', 'prénom enregistré dans le profil');
 const qrOk = await host.evaluate(() => !!document.querySelector('.party-qr svg path'));
 ok(qrOk, 'QR code affiché');
+// « Plein écran » : fond blanc sur tout l'écran, QR aussi large que possible ; la fenêtre de partage redevient normale à la fermeture.
+await host.click('[data-act="party-qr"]'); await host.waitForSelector('#share.qr-full:not([hidden])');
+{
+  const q = await host.evaluate(() => { const sh = document.querySelector('#share'), r = sh.querySelector('.party-qr').getBoundingClientRect(), b = sh.querySelector('.share-in').getBoundingClientRect(); return { bg: getComputedStyle(sh.querySelector('.share-in')).backgroundColor, w: r.width, vw: innerWidth, full: b.width >= innerWidth - 1 && b.height >= innerHeight - 1 }; });
+  ok(q.bg === 'rgb(255, 255, 255)' && q.full && q.w >= q.vw * .8, `QR plein écran : fond blanc, ${Math.round(q.w)} px sur ${q.vw}`);
+  await shot(host, '03b-hote-qr-plein-ecran');
+  await host.$eval('[data-act="share-close"]', b => b.click());
+  ok(await host.evaluate(() => document.querySelector('#share').hidden && !document.querySelector('#share').classList.contains('qr-full')), 'QR plein écran fermé');
+}
 
 // ---------- invité 1 : lien ----------
 const g1 = await ctx('Léa', '10.0.0.2', MOBILE);

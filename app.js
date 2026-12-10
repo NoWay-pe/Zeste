@@ -2187,7 +2187,7 @@ async function openShare(id) {
     $('#share-prev').innerHTML = '<span class="hint">La fiche n\'a pas pu être préparée.</span>';
   }
 }
-function closeShare() { const p = $('#share'); if (SHARE.url) URL.revokeObjectURL(SHARE.url); SHARE.id = null; SHARE.file = null; SHARE.url = ''; if (p.hidden) return; p.hidden = true; p.querySelector('.share-in').innerHTML = ''; unlockScroll(); }
+function closeShare() { const p = $('#share'); if (SHARE.url) URL.revokeObjectURL(SHARE.url); SHARE.id = null; SHARE.file = null; SHARE.url = ''; if (p.hidden) return; p.hidden = true; p.classList.remove('qr-full'); p.querySelector('.share-in').innerHTML = ''; unlockScroll(); }
 function saveShareImg() { const a = document.createElement('a'); a.href = SHARE.url; a.download = SHARE.file.name; document.body.appendChild(a); a.click(); a.remove(); toast('Fiche téléchargée'); }
 function shareImg() {
   const f = SHARE.file; if (!f) return;

@@ -765,8 +765,9 @@ function guestEndedHTML() {
 function openPartyQR() {
   const h = PT.host; if (!hostLive() || !h.token) return;
   const p = $('#share');
-  p.querySelector('.share-in').innerHTML = `<p class="pick-t" id="share-t">${esc(pTitle(h))}</p><div class="party-qr big">${qrSVG(partyLink(h.token), "QR code d'invitation")}</div><p class="party-code mono big">${esc(pCode(h.code))}</p><div class="row-btns"><button class="btn" data-act="share-close">Fermer</button></div>`;
-  p.hidden = false; lockScroll(); partyWake(true);
+  // Plein écran blanc, quel que soit le thème : le QR se lit mieux, même dans une pièce sombre.
+  p.querySelector('.share-in').innerHTML = `<p class="pick-t" id="share-t">${esc(pTitle(h))}</p><div class="party-qr big">${qrSVG(partyLink(h.token), "QR code d'invitation")}</div><p class="party-code mono big">${esc(pCode(h.code))}</p><p class="qr-hint">Scanner avec l'appareil photo, ou saisir le code dans Zeste&nbsp;: Party › Rejoindre une&nbsp;party.</p><div class="row-btns"><button class="btn" data-act="share-close">Fermer</button></div>`;
+  p.classList.add('qr-full'); p.hidden = false; lockScroll(); partyWake(true);
 }
 /* Écran allumé tant que le code ou les envies sont affichés (Wake Lock, si le navigateur le permet). */
 async function partyWake(on) {
