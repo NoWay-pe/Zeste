@@ -508,7 +508,7 @@ function partyLeaveSheet(then) {
   else { if (sheetState) closeSheetRaw(); then(); }
 }
 /* « Se connecter » : écran Données, panneau Compte. */
-function partyGoLogin() { partyLeaveSheet(() => { navView('data'); requestAnimationFrame(() => { const p = $('#acc-panel'); if (p) p.scrollIntoView({ block: 'start' }); }); }); }
+function partyGoLogin() { ACC.then = Date.now(); partyLeaveSheet(() => { navView('data'); requestAnimationFrame(() => { const p = $('#acc-panel'); if (p) p.scrollIntoView({ block: 'start' }); }); }); }
 /* « Voir chez … » : Données, À propos et Courses montrent toujours les données de l'appareil ; depuis ces écrans, retour à l'accueil. */
 function partyShowHost() { partyLeaveSheet(() => { if (['data', 'about', 'shop'].includes(UI.view)) navView('home'); partySetLens(true); }); }
 function partyErr(m) { const e = $('#pf-err'); if (e) { e.textContent = m; e.hidden = !m; if (m) e.scrollIntoView({ block: 'center', behavior: 'smooth' }); } else if (m) toast(m); }
