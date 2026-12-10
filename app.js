@@ -1,7 +1,7 @@
 /* Zeste : logique de l'application. Les données de départ sont dans data.js. */
 'use strict';
 
-const APP_VERSION = '0.70.2';
+const APP_VERSION = '1.0.0';
 const KEY = 'zeste-v1';
 const UNITS = [['ml', 'mL'], ['cl', 'cL'], ['oz', 'oz (→ mL)'], ['cup', 'cup (→ mL)'], 'g', ['', 'sans unité'], 'trait', 'goutte', 'c. de bar', 'c. à café', 'c. à soupe', 'pièce', 'feuille', 'brin', 'quartier', 'tranche', 'pincée', 'à compléter'];
 const UNIT_LBL = { ml: 'mL', cl: 'cL', oz: 'oz' }; // unités affichées (SI : litre en L majuscule)
@@ -420,8 +420,8 @@ async function adminCheck() {
 }
 /* ---------- photos à revoir (licence non validée) ----------
    Elles sont copiées dans l'espace privé « photos-revue » de la base (supabase/photos-revue.sql), lisible par les admins seuls :
-   avant la 1.0, un bouton du panneau « Photos avant la 1.0 » (Données) les y copie depuis le dossier photos/ du site. À la 1.0,
-   leurs fichiers quittent le site public, et le mode admin les affiche depuis cet espace, avec la mention « à vérifier ».
+   elles y ont été copiées avant la 1.0 (décembre 2026), puis leurs fichiers ont quitté le site public. Le mode admin les affiche
+   depuis cet espace, avec la mention « à vérifier ».
    Les images sont lues avec le jeton du compte et gardées en mémoire le temps de la session (adresses blob:), jamais enregistrées. */
 const REVIEW = new Map(); // id de recette → adresse blob: de la photo privée
 const reviewSrc = r => (PUBLIC_RELEASE && ADMIN.ok && r && r.src === 'builtin' && REVIEW.get(r.id)) || '';
@@ -430,16 +430,6 @@ const reviewName = id => id + PHOTOS[id].slice(PHOTOS[id].lastIndexOf('.'));
 async function reviewHave() {
   const res = await sbAuthed('storage/v1/object/list/photos-revue', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ prefix: '', limit: 1000 }) });
   return new Set((await res.json()).map(o => o.name));
-}
-async function shelterPhotos() {
-  const have = await reviewHave(), todo = reviewIds().filter(id => !have.has(reviewName(id))); let n = 0;
-  for (const id of todo) {
-    const res = await fetch(PHOTOS[id], { cache: 'no-store' }); if (!res.ok) throw new Error(`${PHOTOS[id]} introuvable`);
-    const blob = await res.blob();
-    await sbAuthed(`storage/v1/object/photos-revue/${reviewName(id)}`, { method: 'POST', headers: { 'Content-Type': blob.type || 'image/jpeg', 'x-upsert': 'true' }, body: blob });
-    n++; const st = $('#shelter-st'); if (st) st.textContent = `Copie en cours : ${n} sur ${todo.length}…`;
-  }
-  return n;
 }
 async function loadReviewPhotos() {
   if (!PUBLIC_RELEASE || !ADMIN.ok || REVIEW.size) return;
@@ -1587,22 +1577,13 @@ function renderData(m) {
     <div class="row-btns"><button class="btn small danger" data-act="reset">${UI.confirm === 'reset' ? 'Confirmer : tout effacer' : 'Tout effacer'}</button></div>
   </section>
   </div>`;
-  shelterStatus(); cmSeen();
+  cmSeen();
   const el = $('#st-size');
   if (navigator.storage && navigator.storage.estimate) navigator.storage.estimate().then(e => { if (el) el.textContent = `Espace utilisé : ${fr((e.usage || 0) / 1048576)} Mo.`; }).catch(() => { if (el) el.textContent = ''; });
   else if (el) el.textContent = '';
 }
 
 /* Suivi des licences de photos, visible seulement pendant le développement (voir PHOTO_STATUS dans data.js). */
-/* Texte d'état de la mise à l'abri : combien des photos à revoir sont déjà dans l'espace privé. */
-function shelterStatus() {
-  if (!$('#shelter-st')) return;
-  const ids = reviewIds();
-  reviewHave().then(have => {
-    const n = ids.filter(id => have.has(reviewName(id))).length, st = $('#shelter-st'); if (!st) return;
-    UI.shelter = n === ids.length ? `Les ${n} photos sont à l'abri.` : `${n} sur ${ids.length} à l'abri.`; st.textContent = UI.shelter;
-  }).catch(e => { const st = $('#shelter-st'); if (st) st.textContent = /not found|introuvable/i.test(e.message) ? "Espace privé absent : lancer d'abord supabase/photos-revue.sql." : 'État inconnu (hors ligne ?).'; });
-}
 function photoReviewPanel() {
   if (PUBLIC_RELEASE) return '';
   const g = { ok: [], test: [], unverified: [] };
@@ -1613,10 +1594,6 @@ function photoReviewPanel() {
     <p class="hint">${n} validée${n > 1 ? 's' : ''}, ${g.test.length} pour les essais seulement, ${g.unverified.length} à vérifier. Seules les photos validées seront dans la version publique : les autres reviendront à l'illustration du verre.</p>
     ${g.test.length ? `<h3 class="lbl">Pour les essais seulement</h3><ul class="pstat">${g.test.map(line).join('')}</ul>` : ''}
     ${g.unverified.length ? `<h3 class="lbl">À vérifier</h3><ul class="pstat">${g.unverified.map(line).join('')}</ul>` : ''}
-    ${ADMIN.ok && reviewIds().length ? `<h3 class="lbl">Mise à l'abri</h3>
-    <p class="hint">À la 1.0, ces photos quittent le site public. Copiées avant dans l'espace privé de la base, elles restent visibles en mode admin, le temps de les remplacer.</p>
-    <p class="hint" id="shelter-st">${UI.shelter || 'Vérification de l\'espace privé…'}</p>
-    <div class="row-btns"><button class="btn small" data-act="photos-shelter">Copier les photos dans l'espace privé</button></div>` : ''}
   </section>`;
 }
 
@@ -2905,12 +2882,6 @@ document.addEventListener('click', async e => {
     case 'go-colls': UI.listTab = 'coll'; navView('lists'); break;
     case 'by-tag': UI.f = F_DEFAULT(); UI.f.tag = b.dataset.v; UI.filtersOpen = true; UI.q = ''; UI.avail = 'all'; closeSheetRaw(); { const fromHome = !history.state || history.state.view === 'home'; UI.view = 'catalogue'; render(); if (fromHome) replaceNav(); else replaceNav(); } break;
     case 'go-bar': navView('bar'); break;
-    case 'photos-shelter': {
-      b.disabled = true;
-      shelterPhotos().then(n => { b.disabled = false; UI.shelter = ''; toast(n ? `${n} ${plural(n, 'photo')} ${n > 1 ? 'copiées' : 'copiée'} dans l'espace privé` : 'Toutes les photos sont déjà à l\'abri'); shelterStatus(); })
-        .catch(e => { toast('Copie impossible : ' + e.message); b.disabled = false; });
-      break;
-    }
     case 'rate-clear': commitRate(id, 0); break;
     case 'tog-list': { const l = S.lists.find(x => x.id === b.dataset.list); if (!l) break; l.items = l.items.includes(id) ? l.items.filter(x => x !== id) : [...l.items, id]; save(); openDetail(id, true); break; }
     case 'note-vis': { flushNote(); const cur = S.notes[id] || { text: '', at: Date.now() }; S.notes[id] = Object.assign({}, cur, { pub: b.dataset.v === '1' }); save(); openDetail(id, true); break; }

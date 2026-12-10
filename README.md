@@ -48,7 +48,8 @@ Zeste est une application web installable (PWA). Elle fonctionne hors ligne et g
 
 1. Modifier les fichiers.
 2. Dans `sw.js`, changer `VERSION` (par exemple `zeste-0.15.1`), et `APP_VERSION` dans `app.js`.
-   Numérotation : versions 0.x pendant le développement ; la 1.0 sera la première mise en ligne publique.
+   Numérotation : versions 0.x pendant le développement ; la 1.0.0 est la première mise en ligne publique (décembre 2026). Ensuite :
+   1.0.x pour une correction, 1.x.0 pour une nouveauté.
    Si les recettes ou ingrédients de départ changent, augmenter `DATA_VERSION` dans `data.js` : les appareils récupèrent alors les nouveautés sans toucher aux recettes modifiées par l'utilisateur.
 3. Pousser sur la branche `main`. GitHub Pages met le site à jour en une minute environ.
 
@@ -204,7 +205,9 @@ Pour la mise en ligne publique (1.0) :
 2. Passer `PUBLIC_RELEASE` à `true` et augmenter `DATA_VERSION` dans `data.js`. Seules les photos `'ok'` sont alors affichées ; les autres reviennent à l'illustration du verre, y compris sur les appareils qui ont déjà l'appli.
 3. Retirer du dépôt les fichiers des photos non validées (`photos/…`) : le filtre les masque dans l'appli, mais tant que les fichiers sont publiés sur GitHub Pages, quelqu'un peut les télécharger à leur adresse. Garder leurs lignes dans `PHOTOS` : elles disent au mode admin quelles photos lire dans l'espace privé.
 
-Avant l'étape 3, mettre ces photos à l'abri : lancer `supabase/photos-revue.sql`, puis, en mode admin, Données › Photos avant la 1.0 › « Copier les photos dans l'espace privé » (une photo déjà copiée ne l'est pas deux fois). Une fois `PUBLIC_RELEASE` à `true`, le mode admin les lit dans cet espace avec le jeton du compte et les affiche, gardées en mémoire le temps de la session (adresses `blob:`, jamais enregistrées), avec la mention « Photo à vérifier, visible en mode admin seulement ». Un compte ordinaire ne les demande jamais.
+Fait pour la 1.0.0 : 73 photos validées (statuts recopiés du catalogue en ligne, qui fait foi), 25 photos non validées retirées du dépôt et gardées dans l'espace privé `photos-revue`. Elles restent dans l'historique git du dépôt public, mais ne sont plus servies par le site.
+
+Avant l'étape 3, les photos ont été mises à l'abri dans l'espace privé (`supabase/photos-revue.sql`, puis un bouton du mode admin, retiré à la 1.0). Une fois `PUBLIC_RELEASE` à `true`, le mode admin les lit dans cet espace avec le jeton du compte et les affiche, gardées en mémoire le temps de la session (adresses `blob:`, jamais enregistrées), avec la mention « Photo à vérifier, visible en mode admin seulement ». Un compte ordinaire ne les demande jamais.
 
 La page **Mentions légales** (Données › À propos, ou lien en bas de chaque écran) donne l'éditeur (`EDITOR` dans `app.js`) et l'hébergeur, les sources des recettes, les crédits des photos, les durées de conservation, les polices et la mention « L'abus d'alcool est dangereux pour la santé. À consommer avec modération. ».
 

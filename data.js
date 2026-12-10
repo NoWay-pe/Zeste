@@ -2,7 +2,7 @@
    Les étapes sont rédigées pour Zeste. */
 'use strict';
 
-const DATA_VERSION = 33;
+const DATA_VERSION = 34;
 
 /* Familles du bar, dans l'ordre d'affichage. Les sous-familles s'affichent en volets dépliables. */
 const FAMILIES = [
@@ -2121,7 +2121,7 @@ RECIPES.forEach(r => { if (PHOTO_CREDITS[r.id]) r.photoCredit = PHOTO_CREDITS[r.
 
 /* Version publique. false pendant le développement (0.x) ; à passer à true pour la 1.0, avec une hausse de DATA_VERSION.
    Quand c'est true, seules les photos dont le statut est 'ok' sont affichées : les autres reviennent à l'illustration du verre. */
-const PUBLIC_RELEASE = false;
+const PUBLIC_RELEASE = true;
 
 /* Statut de licence des photos du dossier photos/, par id de recette :
    'ok'   : utilisable publiquement. Photo faite pour Zeste (sans crédit), ou photo sous licence libre dont les conditions
@@ -2140,7 +2140,6 @@ const PHOTO_STATUS = {
   'amaretto-sour': 'ok',
   'americano': 'ok',
   'angel-face': 'ok',
-  'spritz': 'ok',
   'apfelschorle': 'ok',
   'arnold-palmer': 'ok',
   'aviation': 'ok',
@@ -2165,9 +2164,8 @@ const PHOTO_STATUS = {
   'cafe-de-olla': 'ok',
   'cafe-frappe': 'ok',
   'caipirinha': 'ok',
-  'campari-spritz': 'ok',
   'campari-orange': 'ok',
-  'dalgona': 'ok',
+  'campari-spritz': 'ok',
   'canchanchara': 'ok',
   'casino': 'ok',
   'champagne-cocktail': 'ok',
@@ -2183,9 +2181,7 @@ const PHOTO_STATUS = {
   'cosmopolitan': 'ok',
   'cuba-libre': 'ok',
   'daiquiri': 'ok',
-  'strawberry-daiquiri': 'ok',
-  'roots-and-rituals': 'ok',
-  'frozen-daiquiri': 'ok',
+  'dalgona': 'ok',
   'dark-n-stormy': 'ok',
   'egg-cream': 'ok',
   'eggnog': 'ok',
@@ -2193,15 +2189,20 @@ const PHOTO_STATUS = {
   'el-presidente': 'ok',
   'enzoni': 'ok',
   'espresso-martini': 'ok',
-  'espresso-martini-morgenthaler': 'ok',
   'espresso-martini-erickson': 'ok',
+  'espresso-martini-morgenthaler': 'ok',
   'espresso-tonic': 'ok',
-  'pineapple-espresso-tonic': 'ok',
   'fernandito': 'ok',
   'french-75': 'ok',
-  'strawberry-french-75': 'ok',
   'french-connection': 'ok',
-  'french-martini': 'ok'
+  'french-martini': 'ok',
+  'frozen-daiquiri': 'ok',
+  'margarita': 'ok',
+  'pineapple-espresso-tonic': 'ok',
+  'roots-and-rituals': 'ok',
+  'spritz': 'ok',
+  'strawberry-daiquiri': 'ok',
+  'strawberry-french-75': 'ok'
 };
 const photoState = id => PHOTO_STATUS[id] === 'ok' ? 'ok' : PHOTO_STATUS[id] === 'test' ? 'test' : 'unverified';
 if (PUBLIC_RELEASE) RECIPES.forEach(r => { if (r.photo && photoState(r.id) !== 'ok') { r.photo = ''; delete r.photoCredit; } });
