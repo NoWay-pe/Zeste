@@ -28,7 +28,7 @@ const p = await page(MOBILE);
 for (const v of ['home', 'catalogue', 'bar', 'lists', 'shop', 'data']) {
   await p.evaluate(v => navView(v), v); await wait(120);
   const l = await p.evaluate(() => [...document.querySelectorAll('#view .legal [data-act="view"]')].map(x => x.dataset.v + ':' + x.textContent));
-  ok(l.join('|') === 'about:Mentions légales|privacy:Confidentialité', `bas de « ${v} » : Mentions légales et Confidentialité (${l.join('|')})`);
+  ok(l.join('|') === "about:Mentions légales|privacy:Confidentialité|terms:Conditions d'utilisation", `bas de « ${v} » : Mentions légales, Confidentialité et Conditions d'utilisation (${l.join('|')})`);
 }
 await p.evaluate(() => navView('home')); await p.locator('#view .legal').scrollIntoViewIfNeeded(); await p.screenshot({ path: OUT + '/bas-accueil.png' });
 await p.click('#view .legal [data-v="about"]'); await wait(200);

@@ -1,5 +1,6 @@
 #!/bin/sh
-# Zeste party en situation (navigateurs) : même base que run.sh, puis tests/party/e2e.mjs (Zeste party) et compte.e2e.mjs (suppression du compte).
+# Zeste en situation (navigateurs) : même base que run.sh, puis tests/party/e2e.mjs (Zeste party), compte.e2e.mjs (suppression du compte)
+# et communaute.e2e.mjs (publications pour tous et modération).
 # Variables en plus de run.sh : PLAYWRIGHT (module playwright), CHROME (navigateur), OUT (captures), WEB_PORT.
 set -e
 cd "$(dirname "$0")/../.."
@@ -30,3 +31,4 @@ trap 'kill $PID 2>/dev/null; rm -f "$CONF"' EXIT
 for i in 1 2 3 4 5 6 7 8 9 10; do curl -s "localhost:$API_PORT/" >/dev/null 2>&1 && break; sleep 0.5; done
 API="http://localhost:$API_PORT" PSQL="psql -h $PGHOST -p $PGPORT -U postgres -d zt" node tests/party/e2e.mjs
 API="http://localhost:$API_PORT" PSQL="psql -h $PGHOST -p $PGPORT -U postgres -d zt" node tests/party/compte.e2e.mjs
+API="http://localhost:$API_PORT" PSQL="psql -h $PGHOST -p $PGPORT -U postgres -d zt" node tests/party/communaute.e2e.mjs

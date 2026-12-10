@@ -39,7 +39,7 @@ async function ctx(name, ip, opt) {
     try {
       const res = await fetch(API + u.pathname.slice(8) + u.search, { method: r.method(), headers: h, body: ['GET', 'HEAD'].includes(r.method()) ? undefined : r.postDataBuffer() });
       const body = Buffer.from(await res.arrayBuffer());
-      await route.fulfill({ status: res.status, headers: { 'content-type': res.headers.get('content-type') || 'application/json', 'access-control-allow-origin': '*' }, body });
+      await route.fulfill({ status: res.status, headers: { 'content-type': res.headers.get('content-type') || 'application/json', 'access-control-allow-origin': '*', ...(res.headers.get('content-range') ? { 'content-range': res.headers.get('content-range') } : {}) }, body });
     } catch (e) { await route.abort(); }
   });
   const p = await c.newPage(); p.label = name; p.errors = [];
@@ -302,7 +302,7 @@ ok(await host2.evaluate(() => PT.host.code) === H.code, 'second appareil de l\'h
 // ---------- la Léa garde ses données ----------
 await g1.evaluate(() => { closeSheetRaw(); partySetLens(false); });
 const g1After = await realState(g1);
-const strip = s => { const d = JSON.parse(s); delete d.views; return JSON.stringify(d); };
+const strip = s => { const d = JSON.parse(s); delete d.views; delete d.catStamp; return JSON.stringify(d); }; // vues et version du catalogue reçu : pas des données de l'invité
 ok(strip(g1Before) === strip(g1After), 'données de l\'invité inchangées par la party');
 ok(!g1After.includes('h:'), 'aucun identifiant de l\'hôte dans les données de l\'invité');
 await g1.evaluate(() => partySetLens(true));
