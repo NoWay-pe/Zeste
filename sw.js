@@ -1,6 +1,6 @@
 /* Zeste : fonctionnement hors ligne.
    Changer VERSION à chaque mise en ligne : les appareils proposent alors la mise à jour. */
-const VERSION = 'zeste-0.63.0';
+const VERSION = 'zeste-0.63.1';
 const ASSETS = [
   './', 'index.html', 'app.css', 'app.js', 'compte.js', 'qr.js', 'party.js', 'fiche.js', 'proches.js', 'prepa.js', 'data.js', 'infos.js', 'manifest.webmanifest',
   'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable-192.png', 'icons/icon-maskable-512.png', 'icons/apple-touch-icon.png', 'icons/favicon-32.png',
