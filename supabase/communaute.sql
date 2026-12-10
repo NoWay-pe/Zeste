@@ -126,10 +126,12 @@ create table if not exists public.community_requests (
   consent_at timestamptz,     -- certification et licence accordée à Zeste (publier, modifier)
   code text check (code in ('photo', 'incomplete', 'doublon', 'inapproprie', 'correction', 'droits', 'personnel', 'autre')),
   answer text check (char_length(answer) <= 1000), -- réponse de la modération
+  author_name text,           -- nom affiché au moment de la demande (pour la modération, qui ne lit pas les profils)
   created_at timestamptz not null default now(),
   decided_at timestamptz,
   decided_by uuid references auth.users on delete set null
 );
+alter table public.community_requests add column if not exists author_name text;
 create index if not exists community_requests_author_idx on public.community_requests (author);
 create index if not exists community_requests_pending_idx on public.community_requests (created_at) where state = 'pending';
 create index if not exists community_requests_recipe_idx on public.community_requests (recipe_id);
@@ -194,13 +196,15 @@ begin
   else
     raise exception 'recette introuvable';
   end if;
-  update public.community_requests set data = p_data, consent_at = now(), created_at = now()
+  update public.community_requests set data = p_data, consent_at = now(), created_at = now(),
+      author_name = (select public_name from public.profiles where id = uid)
     where author = uid and recipe_id = rid and state = 'pending' and kind in ('publish', 'update') returning id into req;
   if req is null then
     if (select count(*) from public.community_requests where author = uid and state = 'pending') >= 5 then
       raise exception 'trop de demandes en attente';
     end if;
-    insert into public.community_requests (author, recipe_id, kind, data, consent_at) values (uid, rid, k, p_data, now()) returning id into req;
+    insert into public.community_requests (author, recipe_id, kind, data, consent_at, author_name)
+      values (uid, rid, k, p_data, now(), (select public_name from public.profiles where id = uid)) returning id into req;
   end if;
   return jsonb_build_object('id', req, 'recipe', rid, 'kind', k);
 end $$;
@@ -226,7 +230,8 @@ begin
   if exists (select 1 from public.community_requests where recipe_id = p_recipe and kind = 'remove' and state = 'pending') then
     raise exception 'demande déjà en cours';
   end if;
-  insert into public.community_requests (author, recipe_id, kind, note) values (uid, p_recipe, 'remove', btrim(p_note)) returning id into req;
+  insert into public.community_requests (author, recipe_id, kind, note, author_name)
+    values (uid, p_recipe, 'remove', btrim(p_note), (select public_name from public.profiles where id = uid)) returning id into req;
   return req;
 end $$;
 

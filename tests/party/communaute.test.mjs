@@ -84,6 +84,7 @@ eq((await rpc('community_cancel', { p_id: extra[0] }, ta)).json, true, 'l\'auteu
 for (const id of extra.slice(1)) await rpc('community_cancel', { p_id: id }, ta);
 
 console.log('4. Décision de la modération');
+eq((await api(`community_requests?id=eq.${REQ}&select=author_name`, { as: tm })).json, [{ author_name: sql(`select public_name from public.profiles where id = '${A}'`) }], 'la modération voit le nom affiché de l\'auteur dans la demande');
 ok(/réservé à la modération/.test(err(await rpc('community_decide', { p_id: REQ, p_decision: 'accept' }, tb))), 'un compte ordinaire ne valide pas');
 ok(/réservé à la modération/.test(err(await rpc('community_decide', { p_id: REQ, p_decision: 'accept' }, ta))), 'l\'auteur ne valide pas sa propre recette');
 ok(/motif requis/.test(err(await rpc('community_decide', { p_id: REQ, p_decision: 'refuse' }, tm))), 'refus sans motif : refusé');
