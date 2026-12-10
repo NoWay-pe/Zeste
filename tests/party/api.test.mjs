@@ -289,6 +289,25 @@ console.log('13. Compte supprimé');
   eq(+sql(`select count(*) from zeste_party.parties`) + +sql(`select count(*) from zeste_party.guests`), 0, 'party et invités effacés avec le compte');
 }
 
+console.log('13 bis. Nom de la party');
+{
+  const p6 = (await host('party_start', { p_name: 'Noé', p_ends: in6h(), p_event: null, p_wishes: true, p_fmt: 1, p_parts: parts, p_snap: null, p_title: "  Soirée   d'Halloween\u202e  " }, JA)).json;
+  eq(p6.title, "Soirée d'Halloween", 'nom nettoyé (espaces, caractère de sens d\'écriture)');
+  eq(p6.name, 'Noé', 'prénom de l\'hôte gardé à part');
+  eq((await call('party_peek', { p_token: p6.token }, { ip: freshIp() })).json.title, "Soirée d'Halloween", 'nom vu avant de rejoindre');
+  const g = await join2(p6, 'Léa');
+  const poll = async () => (await call('party_poll', { p_secret: g.secret }, { ip: freshIp() })).json;
+  eq((await poll()).title, "Soirée d'Halloween", 'nom vu par l\'invité');
+  eq((await host('party_set', { p: { title: 'x'.repeat(60) } }, JA)).json.title, 'x'.repeat(40), 'nom coupé à 40 caractères');
+  eq((await host('party_set', { p: { title: null } }, JA)).json.title, null, 'nom retiré');
+  eq((await poll()).title, null, 'invité : nom retiré');
+  eq((await host('party_set', { p: { wishes: false } }, JA)).json.title, null, 'autre réglage : nom inchangé');
+  eq((await host('party_recap', {}, JA)).json.title, null, 'journal : nom');
+  const old = await host('party_start', { p_name: 'Noé', p_ends: in6h(), p_event: null, p_wishes: true, p_fmt: 1, p_parts: parts, p_snap: null }, JA);
+  eq(old.json.st, 'running', 'appel sans p_title (appli plus ancienne) accepté');
+  await host('party_end', {}, JA); await host('party_forget', {}, JA);
+}
+
 console.log('14. Tailles des réponses');
 {
   const p5 = (await host('party_start', { p_name: 'Noé', p_ends: in6h(), p_event: null, p_wishes: true, p_fmt: 1, p_parts: parts, p_snap: null }, JA)).json;

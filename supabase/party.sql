@@ -43,6 +43,8 @@ create table if not exists zeste_party.parties (
   ended_at timestamptz,
   purge_at timestamptz                    -- effacement complet (fin + 48 h)
 );
+-- Nom de la party, facultatif (40 caractères ; sans nom, l'appli affiche « Chez <prénom> »). Ajouté après la première version.
+alter table zeste_party.parties add column if not exists title text;
 create index if not exists parties_ends_idx on zeste_party.parties (ends_at) where ended_at is null;
 create index if not exists parties_purge_idx on zeste_party.parties (purge_at) where purge_at is not null;
 
@@ -239,7 +241,7 @@ $$;
 create or replace function zeste_party.host_view(p zeste_party.parties) returns jsonb
 language sql stable set search_path = '' as $$
   select jsonb_build_object(
-    'st', 'ok', 'v', p.v, 'id', p.id, 'code', p.code, 'token', p.token, 'name', p.host_name, 'open', p.open, 'wishes', p.wishes,
+    'st', 'ok', 'v', p.v, 'id', p.id, 'code', p.code, 'token', p.token, 'name', p.host_name, 'title', p.title, 'open', p.open, 'wishes', p.wishes,
     'fmt', p.fmt, 'start', zeste_party.epoch(p.started_at), 'ends', zeste_party.epoch(p.ends_at),
     'event', zeste_party.epoch(p.event_at), 'pv', p.part_v, 'now', zeste_party.epoch(now()),
     'guests', (select coalesce(jsonb_agg(jsonb_build_object('id', g.id, 'n', g.name, 'at', zeste_party.epoch(g.joined_at),
@@ -260,7 +262,7 @@ declare r jsonb := jsonb_build_object('st', 'ok', 'v', p.v);
 begin
   if p_v is distinct from p.v then
     r := r || jsonb_build_object(
-      'name', p.host_name, 'open', p.open, 'wishes', p.wishes, 'fmt', p.fmt,
+      'name', p.host_name, 'title', p.title, 'open', p.open, 'wishes', p.wishes, 'fmt', p.fmt,
       'start', zeste_party.epoch(p.started_at), 'ends', zeste_party.epoch(p.ends_at), 'event', zeste_party.epoch(p.event_at),
       'now', zeste_party.epoch(now()),
       'list', (select coalesce(jsonb_agg(jsonb_build_object('r', w.recipe, 'n', w.name, 'g', case when g.gone = 'removed' then null else g.name end,
@@ -310,12 +312,13 @@ revoke all on all functions in schema zeste_party from public;
 
 -- 3. Fonctions de l'hôte (compte connecté) -----------------------------------------------------------------------------
 
--- Lancer une party. p_ends, p_event : secondes depuis 1970. p_parts : vitrine. p_snap : état de l'hôte pour la fiche.
+-- Lancer une party. p_title : nom de la party (facultatif). p_ends, p_event : secondes depuis 1970. p_parts : vitrine. p_snap : état de l'hôte pour la fiche.
 -- Une party finie dont l'hôte n'a pas encore récupéré le journal est remplacée. st : ok (état de l'hôte), running.
-create or replace function public.party_start(p_name text, p_ends bigint, p_event bigint, p_wishes boolean, p_fmt int, p_parts jsonb, p_snap jsonb)
+drop function if exists public.party_start(text, bigint, bigint, boolean, int, jsonb, jsonb); -- version sans p_title
+create or replace function public.party_start(p_name text, p_ends bigint, p_event bigint, p_wishes boolean, p_fmt int, p_parts jsonb, p_snap jsonb, p_title text default null)
 returns jsonb language plpgsql volatile security definer set search_path = '' as $$
 declare
-  uid uuid := auth.uid(); n text := zeste_party.clean(p_name, 20);
+  uid uuid := auth.uid(); n text := zeste_party.clean(p_name, 20); t text := zeste_party.clean(p_title, 40);
   e timestamptz := to_timestamp(p_ends); ev timestamptz := to_timestamp(p_event); p zeste_party.parties;
 begin
   if uid is null then raise exception 'non connecté'; end if;
@@ -331,8 +334,8 @@ begin
     if zeste_party.live(p) then return jsonb_build_object('st', 'running'); end if;
     delete from zeste_party.parties where id = p.id;
   end if;
-  insert into zeste_party.parties (host_id, host_name, code, token, wishes, fmt, parts, part_v, snap, event_at, ends_at)
-  values (uid, n, zeste_party.code(), zeste_party.secret(), coalesce(p_wishes, true), coalesce(p_fmt, 1),
+  insert into zeste_party.parties (host_id, host_name, title, code, token, wishes, fmt, parts, part_v, snap, event_at, ends_at)
+  values (uid, n, t, zeste_party.code(), zeste_party.secret(), coalesce(p_wishes, true), coalesce(p_fmt, 1),
           coalesce(p_parts, '{}'), zeste_party.part_v(coalesce(p_parts, '{}')), p_snap, ev, e)
   returning * into p;
   update public.profiles set display_name = n, updated_at = now() where id = uid and display_name is distinct from n;
@@ -359,7 +362,7 @@ begin
   return jsonb_build_object('st', 'ok', 'pv', p.part_v);
 end $$;
 
--- Réglages : { name, open, wishes, ends, event (null pour retirer), new_code: true }. Renvoie l'état de l'hôte.
+-- Réglages : { name, title (null pour retirer), open, wishes, ends, event (null pour retirer), new_code: true }. Renvoie l'état de l'hôte.
 -- « Nouveau code » remplace le code et le lien ; les invités déjà là restent.
 create or replace function public.party_set(p jsonb)
 returns jsonb language plpgsql volatile security definer set search_path = '' as $$
@@ -374,6 +377,7 @@ begin
     r.host_name := n;
     update public.profiles set display_name = n, updated_at = now() where id = r.host_id and display_name is distinct from n;
   end if;
+  if p ? 'title' then r.title := zeste_party.clean(p ->> 'title', 40); end if;
   if p ? 'open' then r.open := coalesce((p ->> 'open')::boolean, r.open); end if;
   if p ? 'wishes' then r.wishes := coalesce((p ->> 'wishes')::boolean, r.wishes); end if;
   if p ? 'ends' then
@@ -386,7 +390,7 @@ begin
   end if;
   if r.event_at is not null and r.event_at > r.ends_at then raise exception 'date de soirée invalide'; end if;
   if coalesce((p ->> 'new_code')::boolean, false) then r.code := zeste_party.code(); r.token := zeste_party.secret(); end if;
-  update zeste_party.parties set host_name = r.host_name, open = r.open, wishes = r.wishes, ends_at = r.ends_at, event_at = r.event_at,
+  update zeste_party.parties set host_name = r.host_name, title = r.title, open = r.open, wishes = r.wishes, ends_at = r.ends_at, event_at = r.event_at,
     code = r.code, token = r.token, v = v + 1
   where id = r.id returning * into r;
   return zeste_party.host_view(r);
@@ -497,7 +501,7 @@ begin
   p := zeste_party.mine();
   if p.id is null then return jsonb_build_object('st', 'none'); end if;
   return jsonb_build_object(
-    'st', 'ok', 'id', p.id, 'name', p.host_name, 'start', zeste_party.epoch(p.started_at),
+    'st', 'ok', 'id', p.id, 'name', p.host_name, 'title', p.title, 'start', zeste_party.epoch(p.started_at),
     'end', zeste_party.epoch(coalesce(p.ended_at, now())), 'event', zeste_party.epoch(p.event_at), 'live', p.ended_at is null,
     'snap', p.snap,
     'guests', (select coalesce(jsonb_agg(jsonb_build_object('id', g.id, 'n', g.name, 'at', zeste_party.epoch(g.joined_at), 'gone', g.gone)
@@ -529,7 +533,7 @@ begin
   c := zeste_party.counts((f.party).id);
   return jsonb_build_object(
     'st', case when (f.party).open and c.here < 30 and c.total < 100 then 'ok' else 'full' end,
-    'id', (f.party).id, 'name', (f.party).host_name, 'wishes', (f.party).wishes, 'fmt', (f.party).fmt,
+    'id', (f.party).id, 'name', (f.party).host_name, 'title', (f.party).title, 'wishes', (f.party).wishes, 'fmt', (f.party).fmt,
     'parts', (select coalesce(jsonb_agg(k order by k), '[]') from jsonb_object_keys((f.party).parts) k),
     'ends', zeste_party.epoch((f.party).ends_at), 'event', zeste_party.epoch((f.party).event_at));
 end $$;
@@ -617,7 +621,7 @@ end $$;
 
 -- 5. Droits : retirés à tous, puis donnés fonction par fonction --------------------------------------------------------
 
-revoke all on function public.party_start(text, bigint, bigint, boolean, int, jsonb, jsonb) from public, anon, authenticated;
+revoke all on function public.party_start(text, bigint, bigint, boolean, int, jsonb, jsonb, text) from public, anon, authenticated;
 revoke all on function public.party_publish(jsonb, int) from public, anon, authenticated;
 revoke all on function public.party_set(jsonb) from public, anon, authenticated;
 revoke all on function public.party_host_poll(bigint) from public, anon, authenticated;
@@ -633,7 +637,7 @@ revoke all on function public.party_poll(text, bigint, jsonb) from public, anon,
 revoke all on function public.party_wish(text, text, text, boolean) from public, anon, authenticated;
 revoke all on function public.party_leave(text) from public, anon, authenticated;
 
-grant execute on function public.party_start(text, bigint, bigint, boolean, int, jsonb, jsonb) to authenticated;
+grant execute on function public.party_start(text, bigint, bigint, boolean, int, jsonb, jsonb, text) to authenticated;
 grant execute on function public.party_publish(jsonb, int) to authenticated;
 grant execute on function public.party_set(jsonb) to authenticated;
 grant execute on function public.party_host_poll(bigint) to authenticated;

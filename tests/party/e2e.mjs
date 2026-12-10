@@ -75,14 +75,28 @@ await shot(host, '01-hote-sans-party');
 await host.click('[data-act="party-launch-open"]');
 await host.waitForSelector('#pf-name');
 await host.fill('#pf-name', 'Noé');
+ok(await host.$eval('#pf-title', e => e.value === '' && e.placeholder === 'Chez Noé'), 'nom de la party : vide, « Chez Noé » par défaut');
+await host.fill('#pf-title', "Soirée d'Halloween");
+await host.click('.pf-hide summary');
 await host.selectOption('#pf-menu', 'l-carte').catch(async () => { await host.evaluate(() => { const s = document.querySelector('#pf-menu'); s.value = 'l-carte'; }); });
 await shot(host, '02-hote-formulaire');
+{
+  const f = await host.evaluate(() => {
+    const box = e => e.getBoundingClientRect(), d = document.querySelector('.pf-hide'), next = d.nextElementSibling, ev = document.querySelector('#pf-event'), nm = document.querySelector('#pf-name');
+    const cs = e => getComputedStyle(e);
+    return { gap: box(next).top - box(d).bottom, border: cs(d).borderTopStyle, evB: cs(ev).borderTopWidth + ' ' + cs(ev).borderRadius, nmB: cs(nm).borderTopWidth + ' ' + cs(nm).borderRadius, evH: box(ev).height, nmH: box(nm).height };
+  });
+  ok(f.border === 'solid' && f.gap >= 4, `bouteilles à ne pas proposer : encadré séparé des cases suivantes (écart ${f.gap} px)`);
+  ok(f.evB === f.nmB && Math.abs(f.evH - f.nmH) <= 2, `champ « Soirée prévue » au style des autres (${f.evB}, ${f.evH} px / ${f.nmB}, ${f.nmH} px)`);
+  await host.$eval('#pf-event', e => e.scrollIntoView({ block: 'center' })); await shot(host, '02b-hote-formulaire-date');
+}
 await host.evaluate(() => { document.querySelector('#pf-menu').value = 'l-carte'; });
 // Le bar sans le Campari (« bouteille à ne pas proposer »).
 await host.evaluate(() => { const x = document.querySelector('[data-phide="campari"]'); if (x) x.checked = true; });
 await host.click('[data-act="party-launch"]');
 await host.waitForSelector('.party-code');
 await shot(host, '03-hote-party-lancee');
+ok(await host.$eval('#sheet h1.view', e => e.textContent) === "Soirée d'Halloween", 'hôte : nom de la party en titre');
 const H = await host.evaluate(() => ({ code: PT.host.code, token: PT.host.token, sent: Object.keys(PT.sent) }));
 ok(/^[2-9A-HJKMNP-Z]{6}$/.test(H.code), 'code de la party : ' + H.code);
 ok(H.sent.includes('bar') && H.sent.includes('recipes') && H.sent.includes('lists') && H.sent.includes('notes'), 'vitrine publiée : ' + H.sent.join(', '));
@@ -95,20 +109,45 @@ ok(parts.notes && parts.notes['r-perso1'] === 'Mon préféré, public.', 'avis p
 ok(psql(`select display_name from public.profiles where id = '${HOST}'`) === 'Noé', 'prénom enregistré dans le profil');
 const qrOk = await host.evaluate(() => !!document.querySelector('.party-qr svg path'));
 ok(qrOk, 'QR code affiché');
+// « Plein écran » : fond blanc sur tout l'écran, QR aussi large que possible ; la fenêtre de partage redevient normale à la fermeture.
+await host.click('[data-act="party-qr"]'); await host.waitForSelector('#share.qr-full:not([hidden])');
+{
+  const q = await host.evaluate(() => { const sh = document.querySelector('#share'), r = sh.querySelector('.party-qr').getBoundingClientRect(), b = sh.querySelector('.share-in').getBoundingClientRect(); return { bg: getComputedStyle(sh.querySelector('.share-in')).backgroundColor, w: r.width, vw: innerWidth, full: b.width >= innerWidth - 1 && b.height >= innerHeight - 1 }; });
+  ok(q.bg === 'rgb(255, 255, 255)' && q.full && q.w >= q.vw * .8, `QR plein écran : fond blanc, ${Math.round(q.w)} px sur ${q.vw}`);
+  await shot(host, '03b-hote-qr-plein-ecran');
+  await host.$eval('[data-act="share-close"]', b => b.click());
+  ok(await host.evaluate(() => document.querySelector('#share').hidden && !document.querySelector('#share').classList.contains('qr-full')), 'QR plein écran fermé');
+}
 
 // ---------- invité 1 : lien ----------
 const g1 = await ctx('Léa', '10.0.0.2', MOBILE);
 await boot(g1);
 const g1Before = await realState(g1);
+// Sans compte : « Se connecter » de l'écran Party mène au panneau Compte.
+await g1.click('.topbar [data-act="party-open"]');
+await g1.waitForSelector('[data-act="party-login"]');
+await g1.click('[data-act="party-login"]');
+await g1.waitForFunction(() => UI.view === 'data' && !sheetState && document.querySelector('#acc-panel'), null, { timeout: 5000 }).catch(() => { });
+ok(await g1.evaluate(() => UI.view === 'data' && !sheetState && !!document.querySelector('#acc-email')), 'party sans compte : « Se connecter » ouvre la connexion');
 await g1.goto(APP + '#/party/' + H.token);
 await g1.waitForSelector('#pj-name');
 await shot(g1, '04-invite-arrivee');
+ok(await g1.$eval('#sheet h1.view', e => e.textContent) === "Soirée d'Halloween", 'invité : nom de la party avant de rejoindre');
 await g1.fill('#pj-name', 'Léa');
 await g1.click('[data-act="party-join"]');
 await g1.waitForSelector('.party-head');
 await shot(g1, '05-invite-accueil-chez-noe');
 ok(await g1.evaluate(() => partyLens() && S.owned.includes('gin') && !S.owned.includes('campari')), 'lentille : bar de l\'hôte, sans la bouteille masquée');
 ok(await g1.evaluate(() => S.recipes.some(r => r.id === 'h:r-perso1' && r.hostOf === 'Création de Noé')), 'création de l\'hôte visible');
+ok(await g1.$eval('.party-head .eyebrow', e => e.textContent) === "Zeste party · Soirée d'Halloween", 'accueil de l\'invité : nom de la party');
+// Depuis l'écran Données (données de l'appareil), « Voir chez Noé » de la fenêtre Party revient à l'accueil avec le bar de l'hôte.
+await g1.evaluate(() => navView('data'));
+ok(await g1.evaluate(() => !partyLens()), 'écran Données : données de l\'appareil');
+await g1.click('.topbar [data-act="party-open"]');
+await g1.waitForSelector('#sheet [data-act="party-lens"][data-v="1"]');
+await g1.click('#sheet [data-act="party-lens"][data-v="1"]');
+await g1.waitForSelector('.party-head', { timeout: 5000 }).catch(() => { });
+ok(await g1.evaluate(() => UI.view === 'home' && !sheetState && partyLens()), '« Voir chez Noé » depuis Données : accueil avec le bar de l\'hôte');
 ok(await g1.evaluate(() => location.hash === ''), 'lien retiré de l\'adresse');
 // Fiche de la création de l'hôte : lecture seule, bouton Envie.
 await g1.evaluate(() => openDetail('h:r-perso1'));
@@ -263,6 +302,16 @@ await g1.evaluate(() => closeSheetRaw());
 // ---------- fin : la fiche de la soirée s'ouvre chez l'hôte ----------
 await host.evaluate(() => { closeSheetRaw(); openParty(); });
 await host.waitForSelector('[data-act="party-end"]');
+// Connexion perdue : avertissement dans l'écran de l'hôte, qui disparaît au retour de la connexion.
+{
+  const cut = r => r.abort('internetdisconnected');
+  await host.context().route(SBURL + '/**', cut);
+  await host.evaluate(async () => { await partyPoll(); });
+  ok(/Connexion perdue/.test(await host.textContent('#sheet')), 'hôte hors ligne : « Connexion perdue » avec l\'heure de la liste');
+  await host.context().unroute(SBURL + '/**', cut);
+  await host.evaluate(async () => { await partyPoll(); });
+  ok(!/Connexion perdue/.test(await host.textContent('#sheet')), 'connexion retrouvée : avertissement retiré');
+}
 await host.click('[data-act="party-end"]'); await host.click('[data-act="party-end"]');
 await host.waitForSelector('#share:not([hidden]) #share-prev img', { timeout: 10000 });
 await shot(host, '15a-hote-fiche-auto');
@@ -281,7 +330,7 @@ await host.$eval('[data-act="share-close"]', b => b.click()); // le toast peut r
 await host.waitForSelector('.p-served');
 await shot(host, '15-hote-fin');
 await host.click('[data-act="party-keep-list"][data-who="host"]');
-ok(await host.evaluate(() => realS().lists.some(l => l.fiche && l.fiche.id === PT.recap.id && /^Soirée du .* chez Noé$/.test(l.name))), 'hôte : liste gardée avec la fiche');
+ok(await host.evaluate(() => realS().lists.some(l => l.fiche && l.fiche.id === PT.recap.id && /^Soirée d'Halloween \(\d+ \S+\)$/.test(l.name))), 'hôte : liste gardée avec la fiche');
 await host.evaluate(async () => { await partyFicheReady(); });
 ok(await host.evaluate(() => document.querySelector('#share').hidden), 'la fiche ne s\'ouvre d\'elle-même qu\'une fois');
 await poll(g1);
@@ -290,7 +339,7 @@ await g1.waitForSelector('.p-served');
 await shot(g1, '16-invite-fin');
 ok(await g1.evaluate(() => !partyLens() && PT.g.ended && Object.keys(PT.g.parts).length === 0), 'fin : lentille retirée, vitrine effacée de l\'appareil');
 await g1.click('[data-act="party-keep-list"]');
-ok(await g1.evaluate(() => realS().lists.some(l => /^Soirée du/.test(l.name) && l.items.includes('daiquiri') && !l.items.some(i => i.startsWith('h:')))), 'liste de fin créée (cocktails du catalogue servis)');
+ok(await g1.evaluate(() => realS().lists.some(l => /^Soirée d'Halloween/.test(l.name) && l.items.includes('daiquiri') && !l.items.some(i => i.startsWith('h:')))), 'liste de fin créée (cocktails du catalogue servis)');
 ok(psql(`select count(*) from zeste_party.parties where host_id = '${HOST}' and parts = '{}'::jsonb and code is null`) === '1', 'serveur : vitrine et code effacés à la fin');
 
 // ---------- fiche gardée, relue depuis Listes ----------
@@ -338,9 +387,13 @@ await shot(host, '24b-hote-dans-les-courses');
 ok(/Dans les courses/.test(await host.textContent('.pw')), 'hôte : « Dans les courses » à la place du bouton');
 await host.click('.pw [data-act="party-serve"]');
 await host.waitForFunction(() => PT.host.list.some(w => w.s));
-await host.click('[data-act="party-end"]'); await host.click('[data-act="party-end"]');
-await host.waitForSelector('#share:not([hidden])');
+// Fin à l'heure prévue (sans toucher « Terminer ») : l'écran de fin et la fiche arrivent avec l'interrogation suivante.
+psql(`update zeste_party.parties set ends_at = now() - interval '1 minute' where host_id = '${HOST}'`);
+await host.evaluate(async () => { await partyPoll(); });
+await host.waitForSelector('#share:not([hidden])', { timeout: 8000 }).catch(() => { });
+ok(await host.evaluate(() => PT.host && PT.host.st === 'ended' && !!PT.recap && !$('#share').hidden), 'fin à l\'heure prévue : journal chargé, fiche ouverte');
 await host.$eval('[data-act="share-close"]', b => b.click()); // le toast peut recouvrir le bouton
+ok(!/Chargement/.test(await host.textContent('#sheet')), 'fin à l\'heure prévue : écran de fin complet');
 await host.click('[data-act="party-launch-open"]');
 ok(await host.evaluate(() => UI.confirm === 'party-launch-open'), 'fiche pas gardée : confirmation avant une nouvelle party');
 
@@ -376,7 +429,7 @@ const demo = await host.evaluate(async () => {
   list.forEach(w => { if (!w.g) w.g = null; });
   list.push({ id: wid++, g: 3, r: pick[3], n: nm(pick[3]), k: 1, w: t0 + 240 * 60, s: null });
   const R = { st: 'ok', id: 9001, name: 'Noé', start: t0 - 900, end: t0 + 260 * 60, event: null, live: false, snap: { owned: realS().owned, ratings: {}, try: ['negroni'] }, guests, list };
-  const f1 = ficheCompute(R, realS(), []), f2 = ficheCompute({ ...R, id: 9002 }, realS(), [[...f1.named, ...f1.anon].map(x => x.k)]);
+  const f1 = ficheCompute(R, realS(), []), f2 = ficheCompute({ ...R, id: 9002, title: "Soirée d'Halloween des voisins" }, realS(), [[...f1.named, ...f1.anon].map(x => x.k)]);
   const small = ficheCompute({ ...R, id: 9003, guests: guests.slice(0, 2), list: list.filter(w => w.s && w.s < t0 + 50 * 60) }, realS(), []);
   const img = async (f, n, dk) => (await ficheDraw(f, n, dk)).toDataURL('image/png');
   return { f1, f2, small, a: await img(f1, false), b: await img(f1, true), c: await img(f2, true, true), d: await img(small, false, true) };
@@ -385,6 +438,7 @@ for (const [k, n] of [['a', '25-fiche-sans-prenoms'], ['b', '26-fiche-avec-preno
 ok(demo.f1.named.length >= 4 && demo.f1.named.length <= 6, `grande soirée : ${demo.f1.named.length} faits (${demo.f1.named.map(x => x.k).join(', ')})`);
 ok(demo.f1.curve.length >= 8, 'grande soirée : courbe par demi-heure (plus de 2 h de service)');
 ok(!demo.small.curve.length, 'petite soirée : pas de courbe');
+ok(demo.f2.title === "Soirée d'Halloween des voisins" && demo.f1.title === '', 'fiche : nom de la party gardé');
 ok(!demo.f1.anon.some(x => /Léa|Tom|Inès|Hugo|Sami|Jade/.test(x.t)), 'sans prénoms : aucun prénom');
 const themes = {}; demo.f1.named.forEach(x => { const t = { star: 'c', snow: 'c', round: 'c', house: 'c', version: 'c', tried: 'c', heart: 'c', later: 'c', creative: 'c' }[x.k] || x.k; themes[t] = (themes[t] || 0) + 1; });
 ok(Object.values(themes).every(n => n <= 2), 'au plus 2 faits du thème cocktails');

@@ -215,7 +215,7 @@ function ficheCompute(R, d, hist) {
   const nGuests = pArr(R.guests).filter(g => g.gone !== 'removed').length;
   const c1 = top[0].rcp ? okColor(top[0].rcp.color) : '#8A2F6E';
   return {
-    v: FICHE_V, id: R.id, at: Date.now(), host, start: t0, end: t1, day: ficheDay(R, t0), guests: nGuests, glasses: N, kinds: byR.size,
+    v: FICHE_V, id: R.id, at: Date.now(), host, title: pStr(R.title, 40), start: t0, end: t1, day: ficheDay(R, t0), guests: nGuests, glasses: N, kinds: byR.size,
     accent: fAccent(c1), ribbon: fRibbon(served.flatMap(w => { const r = rec.get(w.r); return Array(Math.min(w.k, 6)).fill(r ? okColor(r.color) : '#C9C2C6'); })),
     curve: pts, named: choose(true), anon: choose(false), est: facts.some(f => ['spirit', 'duel', 'citrus'].includes(f.k))
   };
@@ -272,9 +272,19 @@ async function ficheDraw(f, named, dark) {
   ctx.save(); ctx.translate(M + 6, 118); ctx.rotate(-.06);
   ctx.font = `700 25px ${FB}`; const bt = 'LA SOIRÉE EN CHIFFRES', bw = ctx.measureText(bt).width + 40;
   box(0, -36, bw, 52, 26, A); ctx.fillStyle = '#FFFFFF'; ctx.fillText(bt, 20, -1); ctx.restore();
-  const TW = cx - R - 40 - M, host = f.host.toUpperCase(), one = 'CHEZ ' + host, disp = s => `800 ${s}px ${FD}`;
+  const TW = cx - R - 40 - M, host = f.host.toUpperCase(), title = (f.title || '').toUpperCase(), one = title || 'CHEZ ' + host, disp = s => `800 ${s}px ${FD}`;
   let ty = 198, lines = [one], ts = fitSize(one, disp, TW, 168, 60);
-  if (ts < 112) { lines = ['CHEZ', host]; ts = Math.min(168, fitSize(host, disp, TW, 168, 56)); }
+  if (ts < 112 && !title) { lines = ['CHEZ', host]; ts = Math.min(168, fitSize(host, disp, TW, 168, 56)); }
+  else if (ts < 112) {
+    // Nom de la party choisi par l'hôte : sur 2 lignes (3 si besoin), coupées entre les mots, en gardant de la place pour la date.
+    const words = title.split(' ');
+    for (const k of [2, 3]) {
+      const target = title.length / k, ls = [''];
+      words.forEach(w => { const cur = ls[ls.length - 1]; if (cur && cur.length + w.length / 2 > target && ls.length < k) ls.push(w); else ls[ls.length - 1] = cur ? cur + ' ' + w : w; });
+      lines = ls; ts = Math.min(k === 2 ? 110 : 76, ...ls.map(l => fitSize(l, disp, TW, 168, 48)));
+      if (k === 3 || ts >= 76) break;
+    }
+  }
   ctx.fillStyle = C.fg; ctx.font = disp(ts);
   lines.forEach((l, i) => ctx.fillText(fitText(ctx, l, TW), M - 4, ty + ts * .8 + i * ts * .9));
   ty += ts * .8 + (lines.length - 1) * ts * .9;
@@ -423,7 +433,7 @@ async function openFiche(f) {
     if (SHARE.url) URL.revokeObjectURL(SHARE.url);
     const day = new Date((f.day || f.start) * 1000).toISOString().slice(0, 10);
     SHARE.file = new File([blob], `zeste-soiree-${day}.jpg`, { type: 'image/jpeg' }); SHARE.url = URL.createObjectURL(blob);
-    $('#share-prev').innerHTML = `<img src="${SHARE.url}" alt="La soirée en chiffres, chez ${esc(f.host)}">`;
+    $('#share-prev').innerHTML = `<img src="${SHARE.url}" alt="La soirée en chiffres, ${esc(f.title || 'chez ' + f.host)}">`;
     if (!canShareFile(SHARE.file)) btn.textContent = 'Télécharger la fiche';
     btn.disabled = false;
   } catch (e) { if (FICHE.n === n) $('#share-prev').innerHTML = '<span class="hint">La fiche n\'a pas pu être préparée.</span>'; }
@@ -445,14 +455,19 @@ function ficheClean(f) {
   const facts = l => pArr(l).slice(0, 6).map(x => ({ k: pStr(pObj(x).k, 20), big: pStr(pObj(x).big, 12), t: pStr(pObj(x).t, 200) })).filter(x => x.t);
   if (f.v !== FICHE_V || !num(f.start)) return null;
   return {
-    v: FICHE_V, id: f.id, at: num(f.at), host: pStr(f.host, 20), start: num(f.start), end: num(f.end) || num(f.start), day: num(f.day) || num(f.start),
+    v: FICHE_V, id: f.id, at: num(f.at), host: pStr(f.host, 20), title: pStr(f.title, 40), start: num(f.start), end: num(f.end) || num(f.start), day: num(f.day) || num(f.start),
     guests: Math.max(0, Math.round(num(f.guests))), glasses: Math.max(0, Math.round(num(f.glasses))), kinds: Math.max(0, Math.round(num(f.kinds))), accent: hex(f.accent) ? f.accent : '#8A2F6E',
     ribbon: pArr(f.ribbon).filter(hex).slice(0, 72), curve: pArr(f.curve).slice(0, 400).map(x => Math.max(0, num(x))),
     named: facts(f.named), anon: facts(f.anon), est: !!f.est
   };
 }
 /* Journal reçu à la fin de la party (chez l'hôte) : fiche calculée une fois, puis ouverte d'elle-même la première fois. */
-async function partyFicheReady() {
+/* Un seul appel à la fois : le journal peut arriver par deux chemins presque en même temps (écran rouvert, interrogation). */
+function partyFicheReady() {
+  if (!PT.ficheBusy) PT.ficheBusy = ficheReadyOnce().finally(() => { PT.ficheBusy = null; });
+  return PT.ficheBusy;
+}
+async function ficheReadyOnce() {
   const R = PT.recap; if (!R || R.st !== 'ok' || R.live) return;
   if (!PT.fiche || PT.fiche.id !== R.id) {
     const kept = realS().lists.find(l => l.fiche && l.fiche.id === R.id);

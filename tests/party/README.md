@@ -25,7 +25,7 @@ chacun avec sa propre adresse IP. Les appels à Supabase sont redirigés vers le
 prénom pris, prénom piégé (affiché comme du texte), envies, « Servi » (depuis la liste et depuis la fiche, avec « Pour qui ? »),
 mise à jour de la vitrine, invité retiré, aperçu invité, arrivées fermées, envies désactivées, rechargement, hors ligne, « Garder la recette »,
 fin de party avec la fiche de la soirée (ouverte une fois, avec et sans prénoms, gardée avec la liste puis rouverte depuis Listes),
-pré-soirée (date, fin le lendemain matin, rangée « À un ingrédient près », « Manque » et « Ajouter aux courses » chez l'hôte), page Confidentialité ;
+nom de la party (titre, vu avant et après l'arrivée, liste de fin à son nom), « Se connecter » sans compte, « Voir chez … » depuis l'écran Données, encadré des bouteilles et champ de date au style des autres, hôte hors ligne (« Connexion perdue »), fin à l'heure prévue (écran de fin et fiche sans rouvrir l'écran), pré-soirée (date, fin le lendemain matin, rangée « À un ingrédient près », « Manque » et « Ajouter aux courses » chez l'hôte), page Confidentialité ;
 les données de l'invité doivent rester identiques. Pour finir, deux fiches de démonstration (grande et petite soirée) sont calculées et dessinées :
 limites par thème, rotation d'une fiche à l'autre, aucun prénom dans la version publique, ruban sans la couleur d'accent. Captures d'écran dans `$OUT` (défaut `/tmp/zeste-e2e`).
 

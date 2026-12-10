@@ -1,7 +1,7 @@
 /* Zeste : logique de l'application. Les données de départ sont dans data.js. */
 'use strict';
 
-const APP_VERSION = '0.61.0';
+const APP_VERSION = '0.62.0';
 const KEY = 'zeste-v1';
 const UNITS = [['ml', 'mL'], ['cl', 'cL'], ['oz', 'oz (→ mL)'], ['cup', 'cup (→ mL)'], 'g', ['', 'sans unité'], 'trait', 'goutte', 'c. de bar', 'c. à café', 'c. à soupe', 'pièce', 'feuille', 'brin', 'quartier', 'tranche', 'pincée', 'à compléter'];
 const UNIT_LBL = { ml: 'mL', cl: 'cL', oz: 'oz' }; // unités affichées (SI : litre en L majuscule)
@@ -2187,7 +2187,7 @@ async function openShare(id) {
     $('#share-prev').innerHTML = '<span class="hint">La fiche n\'a pas pu être préparée.</span>';
   }
 }
-function closeShare() { const p = $('#share'); if (SHARE.url) URL.revokeObjectURL(SHARE.url); SHARE.id = null; SHARE.file = null; SHARE.url = ''; if (p.hidden) return; p.hidden = true; p.querySelector('.share-in').innerHTML = ''; unlockScroll(); }
+function closeShare() { const p = $('#share'); if (SHARE.url) URL.revokeObjectURL(SHARE.url); SHARE.id = null; SHARE.file = null; SHARE.url = ''; if (p.hidden) return; p.hidden = true; p.classList.remove('qr-full'); p.querySelector('.share-in').innerHTML = ''; unlockScroll(); }
 function saveShareImg() { const a = document.createElement('a'); a.href = SHARE.url; a.download = SHARE.file.name; document.body.appendChild(a); a.click(); a.remove(); toast('Fiche téléchargée'); }
 function shareImg() {
   const f = SHARE.file; if (!f) return;

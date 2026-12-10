@@ -18,7 +18,7 @@
 /* Connexion par code reçu par e-mail : demande un serveur d'e-mails branché dans Supabase (Authentication › Emails › SMTP),
    l'envoi par défaut de Supabase ne va qu'aux membres de l'équipe. Tant qu'il est à false, seule la connexion par mot de passe est proposée. */
 const ACC_EMAIL_CODE = false;
-const ACC = { mode: 'login', s: null, meta: null, busy: null, again: false, timer: null, err: '', email: '', codeSent: false, checkedAt: 0, del: null, delBusy: false };
+const ACC = { mode: 'login', s: null, meta: null, busy: null, again: false, timer: null, err: '', email: '', codeSent: false, checkedAt: 0, del: null, delBusy: false, then: 0 };
 const SB_USER_PHOTO = () => SB.url + '/storage/v1/object/public/user-photos/';
 
 /* ---------- comparaison et fusion ---------- */
@@ -231,6 +231,9 @@ async function accLoggedIn(s) {
   try { await idbSet('accountPending', null); } catch (e) { }
   await adminCheck();
   await accSync();
+  // Connexion demandée depuis l'écran Party (« Se connecter ») : retour à cet écran pour lancer la party.
+  if (ACC.then && Date.now() - ACC.then < 15 * 60e3) setTimeout(() => { if (!sheetState) openParty(); }, 0);
+  ACC.then = 0;
 }
 /* Lien de l'e-mail ouvert sur cet appareil : la session arrive dans l'adresse (#access_token=…). */
 async function accFromLink() {

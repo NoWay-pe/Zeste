@@ -146,6 +146,15 @@ await p.evaluate(async ({ t, uid }) => { await accSetSession({ access_token: t, 
 await p.waitForTimeout(300);
 ok(log.logout.length === 1 && log.logout[0] === '?scope=local', 'déconnexion : cet appareil seulement (' + log.logout.join() + ')');
 
+// « Se connecter » depuis l'écran Party : après la connexion, retour à cet écran.
+await p.evaluate(() => { closeSheetRaw(); navView('home'); }); await p.waitForTimeout(200);
+await p.click('.topbar [data-act="party-open"]'); await p.waitForSelector('[data-act="party-login"]');
+await p.click('[data-act="party-login"]');
+await p.waitForFunction(() => UI.view === 'data' && !sheetState, null, { timeout: 5000 }).catch(() => { });
+ok(await p.evaluate(() => UI.view === 'data' && !sheetState && !!document.querySelector('#acc-email')), 'Party sans compte : « Se connecter » ouvre la connexion');
+await p.evaluate(async ({ t, uid }) => { await accLoggedIn({ access_token: t, refresh_token: 'x', expires_at: Math.floor(Date.now() / 1000) + 86400, email: 'w@suppr', uid }); }, { t: jwt(W), uid: W });
+await p.waitForSelector('[data-act="party-launch-open"]', { timeout: 5000 }).catch(() => { });
+ok(await p.evaluate(() => sheetState && sheetState.type === 'party' && !!document.querySelector('[data-act="party-launch-open"]')), 'connecté : retour à l\'écran Party, prêt à lancer');
 ok(!p.errors.length, 'aucune erreur JS (' + p.errors.join(' | ') + ')');
 console.log(`${pass} vérifications OK, ${fail} échecs. Captures : ${OUT}/compte-*.png`);
 await browser.close(); web.close();

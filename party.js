@@ -244,11 +244,13 @@ async function partyPoll() {
       const g = PT.g, j = await partyRpc('party_poll', { p_secret: g.secret, p_v: g.v == null ? null : g.v, p_pv: g.pv || null });
       guestApply(j);
     }
+    const back = PT.fails > 0;
     PT.fails = 0; PT.lastPoll = Date.now();
+    if (back) { partyBanner(); partySheetRefresh(); } // connexion retrouvée
   } catch (e) {
     PT.fails++;
     if (/non connecté|session expirée/.test(e.message)) { PT.host = null; partyRefresh(); }
-    else if (PT.fails === 1) partyBanner();
+    else if (PT.fails === 1) { partyBanner(); if (hostLive()) partySheetRefresh(); }
   } finally { PT.busy = false; partyPlan(); }
 }
 document.addEventListener('visibilitychange', () => {
@@ -274,6 +276,18 @@ function hostApply(j) {
   PT.seenPend = new Set(pend.map(w => w.id));
   if (!was || !PT.host || was.st !== PT.host.st) partyStore();
   partyRefresh();
+  // Party finie (bouton, heure de fin, ou autre appareil de l'hôte) : journal et fiche de la soirée, sans attendre de rouvrir l'écran.
+  if (PT.host && PT.host.st === 'ended' && !PT.recap && ACC.s) partyLoadRecap();
+}
+async function partyLoadRecap() {
+  if (PT.recapBusy) return PT.recapBusy;
+  PT.recapBusy = (async () => {
+    try { const R = await partyRpc('party_recap', {}, true); if (PT.host && PT.host.st === 'ended' && R.id === PT.host.id) { PT.recap = R; PT.loadErr = ''; } }
+    catch (e) { PT.loadErr = pNetMsg(e); }
+  })();
+  await PT.recapBusy; PT.recapBusy = null;
+  partyRefresh();
+  if (PT.recap) partyFicheReady();
 }
 function guestApply(j) {
   const g = PT.g; if (!g) return;
@@ -281,7 +295,7 @@ function guestApply(j) {
   let parts = false;
   g.at = Date.now();
   if ('list' in j) {
-    Object.assign(g, { host: j.name, open: j.open, wishes: j.wishes, fmt: j.fmt, start: j.start, ends: j.ends, event: j.event, list: pArr(j.list), served: pArr(j.served), v: j.v });
+    Object.assign(g, { host: j.name, title: pStr(j.title, 40), open: j.open, wishes: j.wishes, fmt: j.fmt, start: j.start, ends: j.ends, event: j.event, list: pArr(j.list), served: pArr(j.served), v: j.v });
     PT.skew = j.now * 1000 - Date.now();
   }
   if (j.pv) {
@@ -320,6 +334,8 @@ function partyRefresh(full) {
     if (blk) blk.outerHTML = html || '<div id="party-blk" hidden></div>';
   }
 }
+/* Fenêtre de la party redessinée, sauf saisie en cours (formulaire, prénom). */
+function partySheetRefresh() { if (!sheetState || sheetState.type !== 'party') return; const a = document.activeElement; if (!(a && a.matches('#sheet input, #sheet select, #sheet textarea'))) openParty(true); }
 function partyBadge() {
   const n = hostLive() ? PT.host.list.filter(w => !w.s).length : 0, on = hostLive() || guestLive() || PT.preview;
   document.querySelectorAll('.party-badge').forEach(b => { b.textContent = n; b.hidden = !n; });
@@ -369,8 +385,11 @@ async function partyAfterBoot() {
 /* Lien d'invitation : #/party/<jeton>, retiré aussitôt de l'adresse (comme les liens de recette). */
 function partyLinked() {
   const m = /^#\/party\/([A-Za-z0-9_-]{22})$/.exec(location.hash); if (!m) return;
-  history.replaceState(history.state && history.state.z ? history.state : navState(), '', location.pathname + location.search);
-  if (sheetState && ['form', 'colled', 'pform'].includes(sheetState.type)) { toast("Formulaire en cours : terminer avant d'ouvrir l'invitation."); return; }
+  const fresh = !(history.state && history.state.z), busy = sheetState && ['form', 'colled', 'pform'].includes(sheetState.type);
+  // Lien ouvert dans l'appli déjà lancée : nouvelle entrée d'historique, qui devient la racine (l'accueil), comme au démarrage.
+  if (fresh && !busy && UI.view !== 'home') { UI.view = 'home'; render(); }
+  history.replaceState(fresh ? navState() : history.state, '', location.pathname + location.search);
+  if (busy) { toast("Formulaire en cours : terminer avant d'ouvrir l'invitation."); return; }
   if (hostLive() && PT.host.token === m[1]) { openParty(); return; }
   partyPeek({ p_token: m[1] });
 }
@@ -395,12 +414,13 @@ async function partyJoin() {
   try { j = await partyRpc('party_join', { p_token: J.key.p_token || null, p_code: J.key.p_code || null, p_name: name }); } catch (e) { partyErr(pNetMsg(e)); return; }
   if (j.st !== 'ok') { partyErr(P_ERR[j.st] || P_ERR.unknown); return; }
   if (PT.g && !PT.g.ended) partyRpc('party_leave', { p_secret: PT.g.secret }).catch(() => { });
-  PT.g = { secret: j.secret, id: j.id, name: j.name, host: J.peek.name, wishes: J.peek.wishes, open: true, fmt: J.peek.fmt, ends: J.peek.ends, v: null, pv: null, parts: {}, list: [], served: [], at: 0, lens: true };
+  PT.g = { secret: j.secret, id: j.id, name: j.name, host: J.peek.name, title: pStr(J.peek.title, 40), wishes: J.peek.wishes, open: true, fmt: J.peek.fmt, ends: J.peek.ends, v: null, pv: null, parts: {}, list: [], served: [], at: 0, lens: true };
   try { await idbSet('partyName', j.name); } catch (e) { }
   PT.join = null; PT.screen = 'main';
   await partyStore();
   try { const r = await partyRpc('party_poll', { p_secret: PT.g.secret }); guestApply(r); PT.lastPoll = Date.now(); } catch (e) { }
-  if (PT.g && !PT.g.ended) { lensApply(); closeSheetRaw(); UI.view = 'home'; render(); window.scrollTo(0, 0); replaceNav(); toast(`Bienvenue chez ${PT.g.host}`); }
+  // L'accueil d'abord : rendu depuis l'écran Données, la lentille serait aussitôt retirée.
+  if (PT.g && !PT.g.ended) { UI.view = 'home'; lensApply(); closeSheetRaw(); window.scrollTo(0, 0); replaceNav(); toast(`Bienvenue chez ${PT.g.host}`); }
   partyPlan();
 }
 async function partyWish(id, on) {
@@ -422,12 +442,12 @@ async function partyLeave() {
 }
 /* Liste « Soirée du … chez … » des cocktails servis, parmi ceux qui existent sur l'appareil. */
 /* Liste « Soirée du … chez … » des cocktails servis, parmi ceux qui existent sur l'appareil. Chez l'hôte, la fiche de la soirée y est gardée. */
-function partyKeepList(served, host, day, fiche) {
+function partyKeepList(served, host, day, fiche, title) {
   const d = realS(), ids = [...new Set(pArr(served).map(x => x.r))].filter(id => d.recipes.some(r => r.id === id));
   if (fiche && d.lists.some(l => l.fiche && l.fiche.id === fiche.id)) { toast('Déjà gardée dans Listes'); return; }
   if (!ids.length && !fiche) { toast('Aucun des cocktails servis ne se trouve dans le catalogue.'); return; }
   const date = new Date((day || Date.now() / 1000) * 1000).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' });
-  const name = `Soirée du ${date}` + (host ? ` chez ${host}` : '');
+  const name = title ? `${title} (${date})` : `Soirée du ${date}` + (host ? ` chez ${host}` : '');
   if (!fiche && d.lists.some(l => l.name === name && canon(l.items) === canon(ids))) { toast('Déjà gardée dans Listes'); return; }
   const l = { id: 'l-' + Date.now().toString(36), name, fixed: false, items: ids }; if (fiche) l.fiche = fiche;
   d.lists.push(l); save();
@@ -477,10 +497,20 @@ function partyReadForm() {
   const all = realS().lists.length && lists.length === realS().lists.length;
   return {
     name: (($('#pf-name') || {}).value || '').trim().replace(/\s+/g, ' '),
+    title: (($('#pf-title') || {}).value || '').trim().replace(/\s+/g, ' ').slice(0, 40),
     pv: { bar: on('pf-bar'), hide: [...sh.querySelectorAll('[data-phide]')].filter(x => x.checked).map(x => x.dataset.phide), preps: on('pf-preps'), recipes: on('pf-recipes'), glasses: on('pf-glasses'), ratings: on('pf-ratings'), notes: on('pf-notes') ? 'public' : 'none', lists: all ? true : lists, menu: ($('#pf-menu') || {}).value || '', wishes: on('pf-wishes') },
     ends: ($('#pf-ends') || {}).value || 'morning', event: pEventInput()
   };
 }
+/* Fermer la fenêtre de la party (retour dans l'historique, comme le bouton retour), puis changer d'écran. */
+function partyLeaveSheet(then) {
+  if (sheetState && history.state && history.state.z && history.state.sheet) { window.addEventListener('popstate', () => setTimeout(then, 0), { once: true }); history.back(); }
+  else { if (sheetState) closeSheetRaw(); then(); }
+}
+/* « Se connecter » : écran Données, panneau Compte. */
+function partyGoLogin() { ACC.then = Date.now(); partyLeaveSheet(() => { navView('data'); requestAnimationFrame(() => { const p = $('#acc-panel'); if (p) p.scrollIntoView({ block: 'start' }); }); }); }
+/* « Voir chez … » : Données, À propos et Courses montrent toujours les données de l'appareil ; depuis ces écrans, retour à l'accueil. */
+function partyShowHost() { partyLeaveSheet(() => { if (['data', 'about', 'shop'].includes(UI.view)) navView('home'); partySetLens(true); }); }
 function partyErr(m) { const e = $('#pf-err'); if (e) { e.textContent = m; e.hidden = !m; if (m) e.scrollIntoView({ block: 'center', behavior: 'smooth' }); } else if (m) toast(m); }
 async function partyLaunch(b) {
   const f = partyReadForm();
@@ -493,7 +523,7 @@ async function partyLaunch(b) {
     const d = realS(), parts = partyParts(d, f.pv);
     /* État de départ, pour la fiche de la soirée : bouteilles (« n'a pas passé la nuit »), étoiles (« nouveau coup de cœur »), liste À essayer. */
     const snap = { owned: (d.owned || []).slice(0, 2000), ratings: d.ratings || {}, try: ((d.lists.find(l => l.id === 'try') || {}).items || []).slice(0, 500) };
-    let j = await partyRpc('party_start', { p_name: f.name, p_ends: pEnds(f.ends, f.event), p_event: f.event || null, p_wishes: f.pv.wishes, p_fmt: PARTY_FMT, p_parts: parts, p_snap: canon(snap).length < 90000 ? snap : { owned: snap.owned.slice(0, 500) } }, true);
+    let j = await partyRpc('party_start', { p_name: f.name, p_ends: pEnds(f.ends, f.event), p_event: f.event || null, p_wishes: f.pv.wishes, p_fmt: PARTY_FMT, p_parts: parts, p_snap: canon(snap).length < 90000 ? snap : { owned: snap.owned.slice(0, 500) }, ...(f.title ? { p_title: f.title } : {}) }, true);
     if (j.st === 'running') { j = await partyRpc('party_host_poll', {}, true); toast('Une party était déjà lancée depuis un autre appareil'); }
     PT.prof.name = f.name;
     PT.sent = Object.fromEntries(Object.entries(parts).map(([k, v]) => [k, canon(v)]));
@@ -512,6 +542,7 @@ async function partySaveShare(b) {
     await partySavePrivacy(f.pv);
     const set = {}, h = PT.host;
     if (f.name !== h.name) set.name = f.name;
+    if (f.title !== (h.title || '')) set.title = f.title || null;
     if (f.pv.wishes !== h.wishes) set.wishes = f.pv.wishes;
     if ((f.event || null) !== (h.event || null) && !(f.event && h.event && Math.abs(f.event - h.event) < 60)) {
       set.event = f.event || null;
@@ -567,7 +598,7 @@ async function partyFirstLoad() {
   try {
     await partyProfile();
     if (!PT.host || hostLive()) { hostApply(await partyRpc('party_host_poll', {}, true)); PT.fullAt = Date.now(); }
-    if (PT.host && PT.host.st === 'ended' && !PT.recap) PT.recap = await partyRpc('party_recap', {}, true);
+    if (PT.host && PT.host.st === 'ended' && !PT.recap) await partyLoadRecap();
   } catch (e) { PT.loadErr = pNetMsg(e); }
   if (sheetState && sheetState.type === 'party' && canon([PT.prof, PT.host && PT.host.v, PT.recap && PT.recap.id]) !== before) openParty(true);
   if (PT.host && PT.host.st === 'ended' && PT.recap) partyFicheReady();
@@ -581,10 +612,14 @@ function partyScreenHTML() {
   if (PT.host && PT.host.st === 'ended') return hostEndedHTML();
   return noneHTML();
 }
+/* Nom affiché de la party : celui choisi par l'hôte, sinon « Chez <prénom> ». */
+const pTitle = o => (o && o.title) || 'Chez ' + ((o && o.name) || '');
+/* Titre d'écran : un nom de party long passe en plus petit, pour ne pas occuper tout l'écran. */
+const pH1 = t => `<h1 class="view${t.length > 20 ? ' long' : ''}">${esc(t)}</h1>`;
 const pIntro = '<p class="lead">Une soirée entre amis : les invités voient le bar de l\'hôte et ce qu\'il permet de faire, puis envoient leurs envies. L\'hôte les sert, et coche « Servi ».</p>';
 function noneHTML() {
   const err = PT.joinErr ? `<p class="err">${esc(PT.joinErr)}</p>` : '';
-  const host = !ACC.s ? `<p>Un compte est nécessaire pour lancer une party (les invités n'en ont pas besoin).</p><div class="row-btns"><button class="btn small" data-act="view" data-v="data">Se connecter</button></div>`
+  const host = !ACC.s ? `<p>Un compte est nécessaire pour lancer une party (les invités n'en ont pas besoin).</p><div class="row-btns"><button class="btn small" data-act="party-login">Se connecter</button></div>`
     : !PT.prof ? `<p class="hint">${esc(PT.loadErr || 'Chargement…')}</p>`
     : `<p class="hint">Code et QR code à montrer aux invités. Rien n'est partagé sans réglage : le choix se fait juste avant.</p><div class="row-btns"><button class="btn primary" data-act="party-launch-open">Lancer une party</button></div>`;
   return `<p class="eyebrow">Zeste party</p><h1 class="view">Party</h1>${pIntro}
@@ -596,9 +631,9 @@ function noneHTML() {
 }
 function joinHTML() {
   const J = PT.join, p = J.peek, sh = pShared(p.parts);
-  return `<p class="eyebrow">Zeste party</p><h1 class="view">Chez ${esc(p.name)}</h1>
+  return `<p class="eyebrow">Zeste party${p.title ? ` · chez ${esc(p.name)}` : ''}</p>${pH1(pTitle(p))}
     <p>${sh ? `Partagé par l'hôte : ${esc(sh)}.` : "L'hôte ne partage rien pour l'instant."} Fin prévue ${esc(pWhen(p.ends))}.</p>
-    <section class="panel"><label class="field" for="pj-name"><span>Prénom ou surnom</span><input type="text" id="pj-name" maxlength="20" autocomplete="given-name" value="${esc(J.name)}" autofocus></label>
+    <section class="panel pj-panel"><label class="field" for="pj-name"><span>Prénom ou surnom</span><input type="text" id="pj-name" maxlength="20" autocomplete="given-name" value="${esc(J.name)}" autofocus></label>
       <p class="hint">Visible par l'hôte et les autres invités. Le prénom peut apparaître sur la fiche de la soirée partagée par l'hôte.</p>
       <p class="err" id="pf-err" hidden></p>
       <div class="row-btns"><button class="btn primary" data-act="party-join">Rejoindre</button><button class="btn" data-act="party-join-cancel">Annuler</button></div>
@@ -612,7 +647,9 @@ function formHTML(edit) {
   const nOwn = d.recipes.filter(r => r.src !== 'builtin').length, nPub = Object.values(d.notes || {}).filter(n => n && n.pub && String(n.text || '').trim()).length;
   return `<p class="eyebrow">Zeste party</p><h1 class="view">${edit ? 'Ce qui est partagé' : 'Lancer une party'}</h1>
     <section class="panel"><label class="field" for="pf-name"><span>Prénom ou surnom</span><input type="text" id="pf-name" maxlength="20" autocomplete="given-name" value="${esc(edit ? PT.host.name : PT.prof.name)}"></label>
-      <p class="hint">Montré aux invités : « Chez ${esc(PT.prof.name || 'Noé')} ».</p></section>
+      <p class="hint">Montré aux invités sur leurs envies et sur les créations partagées.</p>
+      <label class="field" for="pf-title"><span>Nom de la party <small>facultatif</small></span><input type="text" id="pf-title" maxlength="40" autocomplete="off" value="${esc(edit ? PT.host.title || '' : '')}" placeholder="Chez ${esc(PT.prof.name || 'Noé')}"></label>
+      <p class="hint">Par exemple « Soirée d'Halloween ». Sans nom, la party s'appelle « Chez ${esc(PT.prof.name || 'Noé')} ».</p></section>
     <section class="panel"><h2>Montré aux invités</h2>
       ${ck('pf-bar', pv.bar, 'Le bar', `${(d.owned || []).length} ingrédients : les invités voient ce qui est réalisable.`)}
       ${owned.length ? `<details class="pf-hide"><summary>Bouteilles à ne pas proposer${hide.size ? ` (${hide.size})` : ''}</summary><p class="hint">Gardées dans le bar, mais comptées comme absentes chez les invités (bouteille rare, presque vide…).</p><div class="chk-grid">${owned.map(([id, n]) => `<label class="chk"><input type="checkbox" data-phide="${esc(id)}"${hide.has(id) ? ' checked' : ''}><span>${esc(n)}</span></label>`).join('')}</div></details>` : ''}
@@ -647,14 +684,14 @@ function hostHTML() {
   const pre = pPre(h.event);
   const wishes = !groups.length ? `<p class="hint">${h.wishes ? 'Aucune envie en attente. Elles arrivent ici, avec le prénom de chaque invité.' : 'Envies désactivées : les invités voient le bar, sans pouvoir envoyer d\'envie.'}</p>`
     : groups.map(g => { const k = g.items.reduce((a, w) => a + w.k, 0), who = g.items.filter(w => w.g);
-      return `<div class="pw">${rname(g.r, g.n)}<span class="count">× ${k}</span><span class="pw-who">${who.length > 1 ? who.map(w => `<button class="chip" data-act="party-serve" data-ids="${w.id}" title="Servi pour ${esc(gName(w.g))}">${esc(gName(w.g))}</button>`).join('') : esc(who.map(w => gName(w.g)).join(', '))}</span><button class="btn small primary" data-act="party-serve" data-ids="${g.items.map(w => w.id).join(',')}">${who.length > 1 ? 'Tout servir' : 'Servi'}</button>${lack(g.r)}</div>`; }).join('') + (groups.some(g => g.items.filter(w => w.g).length > 1) ? '<p class="hint">Toucher un prénom pour servir une seule personne.</p>' : '');
+      return `<div class="pw">${rname(g.r, g.n)}<span class="count">× ${k}</span><span class="pw-who${who.length > 1 ? ' many' : ''}">${who.length > 1 ? who.map(w => `<button class="chip" data-act="party-serve" data-ids="${w.id}" title="Servi pour ${esc(gName(w.g))}">${esc(gName(w.g))}</button>`).join('') : esc(who.map(w => gName(w.g)).join(', '))}</span><button class="btn small primary" data-act="party-serve" data-ids="${g.items.map(w => w.id).join(',')}">${who.length > 1 ? 'Tout servir' : 'Servi'}</button>${lack(g.r)}</div>`; }).join('') + (groups.some(g => g.items.filter(w => w.g).length > 1) ? '<p class="hint">Toucher un prénom pour servir une seule personne.</p>' : '');
   const servedHTML = served.length ? `<details class="pw-served"><summary>Servis récemment (${served.length})</summary>${served.map(w => `<div class="pw done">${rname(w.r, w.n)}<span class="pw-who">${esc([w.g ? gName(w.g) : w.k > 1 ? `${w.k} verres` : '', pWhen(w.s)].filter(Boolean).join(' · '))}</span><button class="btn small ghost" data-act="party-unserve" data-ids="${w.id}">Annuler</button></div>`).join('')}</details>` : '';
   const here = h.guests.filter(g => !g.gone);
   const guests = h.guests.length ? h.guests.map(g => `<div class="pg${g.gone ? ' gone' : ''}"><span class="pg-n">${esc(g.n)}</span><span class="hint">${g.gone ? (g.gone === 'removed' ? 'Accès retiré' : 'A quitté la party') : `Depuis ${esc(pHM(new Date(g.at * 1000)))} · actif ${esc(pAgo(g.seen))}`}</span>${g.gone ? '' : `<button class="btn small ghost danger" data-act="party-rm" data-id="${g.id}">${UI.confirm === 'party-rm:' + g.id ? 'Confirmer' : 'Retirer'}</button>`}</div>`).join('')
     : '<p class="hint">Personne pour le moment. Les invités apparaissent ici dès leur arrivée.</p>';
   const url = h.token ? partyLink(h.token) : '';
   const maxEnd = h.start + 7 * 86400;
-  return `<p class="eyebrow">Zeste party · ${pre ? `soirée ${esc(pWhen(h.event))}` : `fin ${esc(pWhen(h.ends))}`}</p><h1 class="view">Chez ${esc(h.name)}</h1>
+  return `<p class="eyebrow">Zeste party · ${pre ? `soirée ${esc(pWhen(h.event))}` : `fin ${esc(pWhen(h.ends))}`}</p>${pH1(pTitle(h))}
     ${pre ? `<p class="party-pre">Pré-soirée : les invités préparent leurs envies, y compris les cocktails à un ingrédient près.</p>` : ''}
     <div class="party-grid">
       <section class="panel party-hero">
@@ -664,7 +701,7 @@ function hostHTML() {
         <div class="row-btns">${navigator.share ? '<button class="btn small" data-act="party-share">Partager le lien</button>' : ''}<button class="btn small" data-act="party-copy">Copier le lien</button><button class="btn small" data-act="party-qr">Plein écran</button></div>`
         : `<p class="party-closed"><b>Arrivées fermées.</b> Le code et le lien ne marchent plus ; les invités déjà là restent.</p><div class="row-btns"><button class="btn small primary" data-act="party-set" data-k="open" data-v="1">Rouvrir les arrivées</button></div>`}
       </section>
-      <section class="panel"><div class="shead"><h2>Envies</h2>${pend.length ? `<span class="count">${pend.length}</span>` : ''}</div>${wishes}${servedHTML}</section>
+      <section class="panel"><div class="shead"><h2>Envies</h2>${pend.length ? `<span class="count">${pend.length}</span>` : ''}</div>${PT.fails ? `<p class="hint warn">Connexion perdue${PT.lastPoll ? ` : liste à jour à ${esc(pHM(new Date(PT.lastPoll)))}` : ''}. Nouvel essai tout seul.</p>` : ''}${wishes}${servedHTML}</section>
       <section class="panel"><div class="shead"><h2>Invités</h2><span class="count">${here.length}</span></div>${guests}</section>
       <section class="panel"><h2>Réglages</h2>
         <div class="pset"><span>Arrivées</span><div class="seg mini">${[['1', 'Ouvertes'], ['0', 'Fermées']].map(([v, l]) => `<button data-act="party-set" data-k="open" data-v="${v}" class="${(h.open ? '1' : '0') === v ? 'on' : ''}" aria-pressed="${(h.open ? '1' : '0') === v}">${l}</button>`).join('')}</div></div>
@@ -687,7 +724,7 @@ function hostEndedHTML() {
   const agg = []; pArr(R.list).filter(w => w.s).forEach(w => { const x = agg.find(a => a.r === w.r); if (x) x.k += w.k; else agg.push({ r: w.r, n: w.n, k: w.k }); });
   const nG = pArr(R.guests).length, f = PT.fiche && PT.fiche.id === R.id ? PT.fiche : null, kept = realS().lists.find(l => l.fiche && l.fiche.id === R.id);
   const n = f ? f.anon.length : 0;
-  return `<p class="eyebrow">Zeste party · ${esc(pWhen(R.start))}</p><h1 class="view">Party terminée</h1>
+  return `<p class="eyebrow">Zeste party · ${R.title ? esc(pStr(R.title, 40)) + ' · ' : ''}${esc(pWhen(R.start))}</p><h1 class="view">Party terminée</h1>
     <p>${nG} ${plural(nG, 'invité')}, fin ${esc(pWhen(R.end || h.end))}.</p>
     ${f ? `<section class="panel party-fiche"><h2>La soirée en chiffres</h2>
       <p>${f.glasses} ${plural(f.glasses, 'cocktail')} et ${n ? `${n} ${n > 1 ? 'faits marquants' : 'fait marquant'}` : 'les grandes lignes'}, en image à partager : avec ou sans les prénoms des invités.</p>
@@ -703,7 +740,7 @@ function guestHTML() {
   const open = (r, n) => { const id = S.recipes.some(x => x.id === 'h:' + r) ? 'h:' + r : r; return PT.my && S.recipes.some(x => x.id === id) ? `<button class="pw-name" data-act="open" data-id="${esc(id)}">${esc(n)}</button>` : `<span class="pw-name">${esc(n)}</span>`; };
   const groups = []; others.forEach(w => { let x = groups.find(y => y.r === w.r); if (!x) groups.push(x = { r: w.r, n: w.n, who: [] }); x.who.push(w.g || 'Un invité'); });
   const pre = pPre(g.event);
-  return `<p class="eyebrow">Zeste party · ${pre ? `soirée ${esc(pWhen(g.event))}` : `fin ${esc(pWhen(g.ends))}`}</p><h1 class="view">Chez ${esc(g.host)}</h1>
+  return `<p class="eyebrow">Zeste party · ${g.title ? `chez ${esc(g.host)} · ` : ''}${pre ? `soirée ${esc(pWhen(g.event))}` : `fin ${esc(pWhen(g.ends))}`}</p>${pH1(pTitle({ title: g.title, name: g.host }))}
     <p class="hint">Prénom affiché : <b>${esc(g.name)}</b>.</p>
     ${pre ? `<p class="party-pre">Avant la soirée : les envies aident ${esc(g.host)} à faire ses courses. Les cocktails à un ingrédient près peuvent aussi être demandés.</p>` : ''}
     <div class="seg" role="group" aria-label="Bar affiché"><button data-act="party-lens" data-v="1" class="${PT.my ? 'on' : ''}" aria-pressed="${!!PT.my}">Chez ${esc(g.host)}</button><button data-act="party-lens" data-v="0" class="${PT.my ? '' : 'on'}" aria-pressed="${!PT.my}">Chez moi</button></div>
@@ -720,7 +757,7 @@ function guestHTML() {
 }
 function guestEndedHTML() {
   const g = PT.g, served = g.ended.served;
-  return `<p class="eyebrow">Zeste party</p><h1 class="view">La party est terminée.</h1><p>Party chez ${esc(g.host)}.</p>
+  return `<p class="eyebrow">Zeste party</p><h1 class="view">La party est terminée.</h1><p>${g.title ? `${esc(g.title)}, chez ${esc(g.host)}` : `Party chez ${esc(g.host)}`}.</p>
     <section class="panel"><h2>Cocktails servis</h2>${servedListHTML(served)}${served.length ? `<div class="row-btns"><button class="btn small" data-act="party-keep-list" data-who="guest">Créer une liste avec ces cocktails</button></div><p class="hint">Seuls les cocktails du catalogue entrent dans la liste.</p>` : ''}</section>
     <div class="row-btns"><button class="btn primary" data-act="party-leave">Fermer</button></div>`;
 }
@@ -728,8 +765,9 @@ function guestEndedHTML() {
 function openPartyQR() {
   const h = PT.host; if (!hostLive() || !h.token) return;
   const p = $('#share');
-  p.querySelector('.share-in').innerHTML = `<p class="pick-t" id="share-t">Chez ${esc(h.name)}</p><div class="party-qr big">${qrSVG(partyLink(h.token), "QR code d'invitation")}</div><p class="party-code mono big">${esc(pCode(h.code))}</p><div class="row-btns"><button class="btn" data-act="share-close">Fermer</button></div>`;
-  p.hidden = false; lockScroll(); partyWake(true);
+  // Plein écran blanc, quel que soit le thème : le QR se lit mieux, même dans une pièce sombre.
+  p.querySelector('.share-in').innerHTML = `<p class="pick-t" id="share-t">${esc(pTitle(h))}</p><div class="party-qr big">${qrSVG(partyLink(h.token), "QR code d'invitation")}</div><p class="party-code mono big">${esc(pCode(h.code))}</p><p class="qr-hint">Scanner avec l'appareil photo, ou saisir le code dans Zeste&nbsp;: Party › Rejoindre une&nbsp;party.</p><div class="row-btns"><button class="btn" data-act="share-close">Fermer</button></div>`;
+  p.classList.add('qr-full'); p.hidden = false; lockScroll(); partyWake(true);
 }
 /* Écran allumé tant que le code ou les envies sont affichés (Wake Lock, si le navigateur le permet). */
 async function partyWake(on) {
@@ -783,7 +821,8 @@ function renderPartyHome(m) {
   const bc = findColl('grandes-quantites'), batch = bc ? uniq(collRecipes(bc)).filter(ok) : [];
   const g = PT.g, wanted = g && !L.preview ? [...new Set(g.list.filter(w => !w.s).map(w => w.r))].map(id => byId.get('h:' + id) || byId.get(id)).filter(Boolean) : [];
   const nOwned = S.owned.length, near = pPre(pEvent()) ? uniq(S.recipes.filter(r => an.get(r.id).miss.length === 1)).sort(byRate) : [];
-  m.innerHTML = `<header class="party-head"><p class="eyebrow">Zeste party</p><h1 class="view">Chez ${host}</h1>
+  const ttl = L.preview ? PT.host && PT.host.title : g && g.title;
+  m.innerHTML = `<header class="party-head"><p class="eyebrow">Zeste party${ttl ? ' · ' + esc(ttl) : ''}</p><h1 class="view">Chez ${host}</h1>
     <p class="lead">${L.shared.includes('bar') ? `${nOwned} ${plural(nOwned, 'ingrédient')} dans le bar, <b>${ready.length}</b> ${plural(ready.length, 'cocktail')} ${ready.length > 1 ? 'réalisables' : 'réalisable'}.` : `${host} ne montre pas son bar : toutes les recettes sont comptées comme manquantes.`}</p></header>
     ${menu ? hrow(`Carte de la soirée : ${esc(menu.name)}`, listRecs(menu).map(r => hcard(r, ok(r) ? sub(r) : 'Manque ' + an.get(r.id).miss.length))) : ''}
     ${hrow('Envies du moment', wanted.map(r => hcard(r, 'Envie en attente')))}
@@ -819,19 +858,20 @@ async function partyAct(a, b) {
     }
     case 'party-join': b.disabled = true; await partyJoin(); b.disabled = false; return true;
     case 'party-join-cancel': PT.join = null; PT.screen = 'main'; openParty(true); return true;
-    case 'party-lens': partySetLens(b.dataset.v === '1'); if (b.dataset.v === '1' && sheetState && sheetState.type === 'party') { closeSheet(); } return true;
+    case 'party-lens': if (b.dataset.v === '1' && sheetState && sheetState.type === 'party') partyShowHost(); else partySetLens(b.dataset.v === '1'); return true;
     case 'party-wish': b.disabled = true; await partyWish(id, b.dataset.v === '1'); b.disabled = false; return true;
     case 'party-leave': if (PT.g && !PT.g.ended && UI.confirm !== 'party-leave') { UI.confirm = 'party-leave'; openParty(true); return true; } UI.confirm = null; await partyLeave(); return true;
     case 'party-keep-list': {
-      if (b.dataset.who === 'guest' && PT.g && PT.g.ended) partyKeepList(PT.g.ended.served, PT.g.host, PT.g.event || PT.g.start);
+      if (b.dataset.who === 'guest' && PT.g && PT.g.ended) partyKeepList(PT.g.ended.served, PT.g.host, PT.g.event || PT.g.start, null, PT.g.title);
       else if (PT.recap) {
         const R = PT.recap, s = pArr(R.list).filter(w => w.s).sort((x, y) => x.s - y.s), f = PT.fiche && PT.fiche.id === R.id ? PT.fiche : null;
-        if (partyKeepList(s.map(w => ({ r: w.r })), R.name, f ? f.day : s.length ? ficheDay(R, s[0].s) : R.start, f)) openParty(true);
+        if (partyKeepList(s.map(w => ({ r: w.r })), R.name, f ? f.day : s.length ? ficheDay(R, s[0].s) : R.start, f, pStr(R.title, 40))) openParty(true);
       }
       return true;
     }
+    case 'party-login': partyGoLogin(); return true;
     case 'party-launch-open':
-      if (!ACC.s) { navView('data'); return true; }
+      if (!ACC.s) { partyGoLogin(); return true; }
       if (PT.g) { toast(PT.g.ended ? 'Fermer d\'abord le récapitulatif de la party précédente.' : 'Quitter d\'abord la party en cours chez ' + PT.g.host + '.'); return true; }
       if (PT.host && PT.host.st === 'ended') {
         if (partyFicheAtRisk() && UI.confirm !== 'party-launch-open') { UI.confirm = 'party-launch-open'; openParty(true); return true; }
@@ -845,12 +885,12 @@ async function partyAct(a, b) {
     case 'party-share-save': await partySaveShare(b); return true;
     case 'party-qr': openPartyQR(); return true;
     case 'party-copy': try { await navigator.clipboard.writeText(partyLink(PT.host.token)); toast('Lien copié'); } catch (e) { toast('Copie refusée par le navigateur'); } return true;
-    case 'party-share': navigator.share({ title: 'Zeste party', text: `Party chez ${PT.host.name} : code ${pCode(PT.host.code)}`, url: partyLink(PT.host.token) }).catch(() => { }); return true;
+    case 'party-share': navigator.share({ title: 'Zeste party', text: `${PT.host.title ? `${PT.host.title}, chez ${PT.host.name}` : `Party chez ${PT.host.name}`} : code ${pCode(PT.host.code)}`, url: partyLink(PT.host.token) }).catch(() => { }); return true;
     case 'party-set': { const k = b.dataset.k, v = b.dataset.v === '1'; if (PT.host[k] === v) return true; await partyHostCall('party_set', { p: { [k]: v } }); if (k === 'wishes' && PT.prof) partySavePrivacy({ ...PT.prof.privacy, wishes: v }).catch(() => { }); return true; }
     case 'party-extend': await partyHostCall('party_set', { p: { ends: Math.min(PT.host.ends + (+b.dataset.v) * 3600, PT.host.start + 7 * 86400) } }); return true;
     case 'party-new-code': if (UI.confirm !== 'party-new-code') { UI.confirm = 'party-new-code'; openParty(true); return true; } UI.confirm = null; if (await partyHostCall('party_set', { p: { new_code: true } })) toast('Nouveau code'); return true;
     case 'party-rm': if (UI.confirm !== 'party-rm:' + id) { UI.confirm = 'party-rm:' + id; openParty(true); return true; } UI.confirm = null; await partyHostCall('party_remove_guest', { p_guest: +id }); return true;
-    case 'party-end': if (UI.confirm !== 'party-end') { UI.confirm = 'party-end'; openParty(true); return true; } UI.confirm = null; if (await partyHostCall('party_end', {})) { PT.recap = await partyRpc('party_recap', {}, true).catch(() => null); partyRefresh(); toast('Party terminée'); partyFicheReady(); } return true;
+    case 'party-end': if (UI.confirm !== 'party-end') { UI.confirm = 'party-end'; openParty(true); return true; } UI.confirm = null; if (await partyHostCall('party_end', {})) toast('Party terminée'); return true;
     case 'party-fiche': if (PT.fiche) openFiche(PT.fiche); return true;
     case 'party-shop': { const d = realS(), r = d.recipes.find(x => x.id === id); if (!r) return true; partyExitLens(); shopSet(r, servAmt(r)); save(); toast('Ajouté à la liste de courses'); openParty(true); return true; }
     case 'party-keep-recipe': partyKeepRecipe(id); return true;
