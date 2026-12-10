@@ -20,11 +20,14 @@ Zeste est une application web installable (PWA). Elle fonctionne hors ligne et g
 | `glace.js` | Glace et agrumes : liste de courses (bouteilles, glace en kg, agrumes) et repère de la Zeste party tiré des parties passées |
 | `carnet.js` | Carnet privé (ce qui a été préparé, onglet Carnet de la page Listes) et « Mon année Zeste » (fiche de l'année, en janvier) |
 | `qr.js` | QR code du lien d'invitation (encodeur SVG intégré, sans bibliothèque) |
+| `supabase/catalogue.sql` | Catalogue en ligne : tables, admins (`is_admin()`), règles de lecture publique et d'écriture admin, photos du catalogue (à lancer en premier) |
+| `supabase/securite.sql` | Corrections de l'Advisor de Supabase (décembre 2026) et liste des avertissements voulus, à lancer une fois après `catalogue.sql` |
 | `supabase/comptes.sql` | Tables, règles RLS et stockage des comptes (à lancer dans le SQL Editor de Supabase) |
 | `supabase/modeles-emails.md` | Modèles des e-mails : confirmation, mot de passe oublié, code de suppression du compte |
 | `supabase/party.sql` | Zeste party : tables, fonctions et nettoyage (à lancer dans le SQL Editor, après `comptes.sql`) |
 | `supabase/suppression-compte.sql` | Suppression du compte par son propriétaire, confirmée par un code reçu par e-mail (après `party.sql`) |
-| `tests/party/` | Tests de `party.sql` sur un Postgres local avec PostgREST, et de la party en situation dans des navigateurs (`e2e.sh`) |
+| `scripts/sauvegarde-catalogue.sh` | Copie du catalogue en ligne (et des photos rangées dans la base), lancée chaque lundi par `.github/workflows/sauvegarde-catalogue.yml` sur la branche `sauvegardes` |
+| `tests/party/` | Tests de `catalogue.sql`, `securite.sql`, `party.sql` sur un Postgres local avec PostgREST, et de la party en situation dans des navigateurs (`e2e.sh`) |
 | `tests/nouveautes/` | Recettes proches et mode préparation (`e2e.mjs`), anti-gaspi et liste de courses chiffrée (`gaspi-glace.mjs`), carnet et Mon année Zeste (`carnet.mjs`), en situation dans des navigateurs |
 | `tests/qr/` | Test de `qr.js` : chaque QR code est relu par un décodeur indépendant (jsQR) |
 | `data.js` | Données de départ : ingrédients, recettes, collections |
@@ -115,7 +118,7 @@ Supabase › Authentication › URL Configuration : Site URL `https://zeste-cock
   le compte (profil, données et party en cascade). Un jeton sans code validé depuis moins de 15 minutes est refusé : une session volée ou
   restée ouverte ne suffit pas. Les photos des créations sont d'abord téléchargées pour rester sur l'appareil, qui garde toutes ses données sans compte.
 - Mise en route des comptes dans Supabase (une fois) :
-  1. SQL Editor : lancer `supabase/comptes.sql`, puis `supabase/party.sql` et `supabase/suppression-compte.sql`.
+  1. SQL Editor : lancer `supabase/catalogue.sql`, `supabase/comptes.sql`, puis `supabase/party.sql`, `supabase/suppression-compte.sql` et `supabase/securite.sql`.
   2. Authentication › Emails › SMTP Settings : brancher Brevo (hôte `smtp-relay.brevo.com`, port 587, identifiant et clé SMTP du compte Brevo,
      expéditeur dont l'adresse ou le domaine est validé dans Brevo). L'envoi par défaut de Supabase ne va qu'aux membres de l'équipe.
   3. Authentication › Emails › Templates : modèles « Confirm signup », « Reset password » et « Magic Link » de `supabase/modeles-emails.md` (avec le code `{{ .Token }}`).
@@ -152,6 +155,9 @@ Supabase › Authentication › URL Configuration : Site URL `https://zeste-cock
     dans la liste de la soirée (`list.fiche`, non publiée dans la vitrine), à rouvrir depuis Listes.
   - Mise en route (une fois) : Database › Extensions › activer `pg_cron`, puis lancer `supabase/party.sql` dans le SQL Editor.
     Sans `pg_cron`, tout marche quand même (chaque fonction vérifie l'heure de fin), mais les parties finies ne sont effacées qu'au lancement d'une autre party.
+- Sauvegarde du catalogue : l'offre gratuite de Supabase n'en fait aucune. Chaque lundi, GitHub Actions copie les quatre tables du catalogue
+  (une ligne JSON par entrée) et les photos rangées dans l'espace `photos` sur la branche `sauvegardes`, seulement si quelque chose a changé.
+  Lecture avec la clé publique, comme l'appli : aucun secret, aucune donnée perso. Une sauvegarde à la demande : Actions › Sauvegarde du catalogue › Run workflow.
 - Sauvegarde et restauration : onglet **Données**, avec un fichier `.json` qui inclut les photos.
 
 ## Photos

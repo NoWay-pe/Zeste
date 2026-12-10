@@ -15,6 +15,9 @@ drop policy if exists "profil : lecture par son propriétaire" on public.profile
 create policy "profil : lecture par son propriétaire" on public.profiles for select to authenticated using (id = (select auth.uid()));
 drop policy if exists "profil : modification par son propriétaire" on public.profiles;
 create policy "profil : modification par son propriétaire" on public.profiles for update to authenticated using (id = (select auth.uid())) with check (id = (select auth.uid()));
+-- Droits de table au plus juste : rien sans compte ; avec un compte, lire et modifier (les règles limitent à son propre profil).
+revoke all on public.profiles from public, anon, authenticated;
+grant select, update on public.profiles to authenticated;
 
 -- Profil créé automatiquement à l'inscription.
 create or replace function public.handle_new_user() returns trigger
@@ -23,6 +26,8 @@ begin
   insert into public.profiles (id) values (new.id) on conflict do nothing;
   return new;
 end $$;
+-- Appelée seulement par le déclencheur : personne ne doit pouvoir l'appeler par l'API (avertissements 0028 et 0029 de l'Advisor).
+revoke all on function public.handle_new_user() from public, anon, authenticated;
 drop trigger if exists on_auth_user_created on auth.users;
 create trigger on_auth_user_created after insert on auth.users for each row execute function public.handle_new_user();
 insert into public.profiles (id) select id from auth.users on conflict do nothing;
@@ -46,6 +51,8 @@ drop policy if exists "données : modification par leur propriétaire" on public
 create policy "données : modification par leur propriétaire" on public.user_data for update to authenticated using (user_id = (select auth.uid())) with check (user_id = (select auth.uid()));
 drop policy if exists "données : suppression par leur propriétaire" on public.user_data;
 create policy "données : suppression par leur propriétaire" on public.user_data for delete to authenticated using (user_id = (select auth.uid()));
+revoke all on public.user_data from public, anon, authenticated;
+grant select, insert, update, delete on public.user_data to authenticated;
 
 -- Écriture d'une section si elle n'a pas changé entre-temps sur un autre appareil.
 -- p_expected : date de la version lue (null si la section n'existait pas). Renvoie la nouvelle date, ou null en cas de conflit

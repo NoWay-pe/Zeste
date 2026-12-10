@@ -36,3 +36,5 @@ du code), photo de la création gardée sur l'appareil, autre compte intact ; «
 ```sh
 POSTGREST=/chemin/vers/postgrest PLAYWRIGHT=/chemin/vers/node_modules/playwright tests/party/e2e.sh
 ```
+
+`securite.test.mjs` (lancé par `run.sh`) vérifie les droits de `catalogue.sql` et `securite.sql` : lecture du catalogue par tous, écriture par les admins seulement, fonctions internes non appelables, `admins`, `profiles` et `user_data` fermés sans compte.
