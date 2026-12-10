@@ -18,6 +18,48 @@
 /* Connexion par code reçu par e-mail : demande un serveur d'e-mails branché dans Supabase (Authentication › Emails › SMTP),
    l'envoi par défaut de Supabase ne va qu'aux membres de l'équipe. Tant qu'il est à false, seule la connexion par mot de passe est proposée. */
 const ACC_EMAIL_CODE = false;
+
+/* ---------- mots de passe ----------
+   Nouveau mot de passe (inscription, mot de passe oublié, changement) : 12 caractères au moins, et pas un des mots de passe les plus
+   courants. Supabase gratuit ne vérifie pas les mots de passe fuités : cette liste (mots de passe parmi les plus répandus, en français
+   et en anglais, et mots évidents pour Zeste) refuse le plus gros, même suivis ou précédés de chiffres ou de signes (« soleil2024! »).
+   Les comptes existants ne sont pas forcés : la connexion accepte toujours un mot de passe plus court.
+   Le minimum de 12 se règle aussi dans Supabase (Authentication › Providers › Email › Minimum password length), qui refuse alors côté serveur. */
+const PW_MIN = 12;
+const PW_COMMON = new Set(('password motdepasse azerty azertyuiop qwerty qwertyuiop qwertz abcdef abcdefgh abcdefghij abc iloveyou jetaime '
+  + 'jetaime0 soleil bonjour salut coucou chouchou doudou loulou nounours bisous amour monamour moncoeur tresor princesse prince marseille paris '
+  + 'lyon toulouse bordeaux lille nantes nice france football foot psg olympique om allezlom batman superman spiderman pokemon pikachu naruto '
+  + 'dragon dragonball master monkey shadow sunshine princess letmein welcome admin administrator root login passw0rd p4ssword passwort '
+  + 'contrasena senha secret secreto changeme default guest user utilisateur test testtest test1234 demo trustno1 whatever freedom baseball '
+  + 'basketball hockey soccer tennis rugby starwars matrix mustang michael jordan charlie thomas nicolas julien camille marie sophie lucas '
+  + 'louis hugo emma lea chloe manon sarah mathieu alexandre antoine maxime pierre jeanne celine isabelle nathalie sandrine stephanie '
+  + 'chocolat vanille fraise banane pomme orange cerise caramel biscuit chaton minou chien chat titi toto tata tutu lolo lulu mimi momo '
+  + 'zeste zestecocktail zestecocktails cocktail cocktails mojito margarita negroni spritz aperol apero mixologie barman barmaid bartender '
+  + 'gin vodka rhum rum tequila whisky whiskey cognac champagne biere vin pastis ricard martini daiquiri caipirinha sangria punch '
+  + 'qazwsx qazwsxedc zaqxsw azertyqwerty asdfgh asdfghjkl zxcvbn zxcvbnm poiuytreza wxcvbn mlkjhgfdsq '
+  + 'love lovely loveyou ilove fuckyou motdepass mdp monmotdepasse nouveau nouveaumotdepasse bienvenue welcome1 hello helloworld '
+  + 'computer ordinateur internet google facebook instagram youtube twitter netflix apple samsung iphone android microsoft windows '
+  + 'summer winter spring autumn hiver ete printemps automne janvier fevrier mars avril mai juin juillet aout septembre octobre novembre decembre '
+  + 'lundi mardi mercredi jeudi vendredi samedi dimanche noel nouvelan anniversaire family famille maison bebe enfant papa maman '
+  + 'abcd1234 a1b2c3d4 a1b2c3d4e5 1q2w3e4r 1q2w3e4r5t 1qaz2wsx q1w2e3r4 aa112233 password1 azerty123 qwerty123').split(' '));
+const pwNorm = s => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+/* Défaut d'un nouveau mot de passe (texte à afficher), ou '' s'il convient. */
+function pwProblem(pw, email) {
+  if (pw.length < PW_MIN) return `Le mot de passe a au moins ${PW_MIN} caractères. Une courte phrase de quelques mots est plus sûre et plus facile à retenir.`;
+  const n = pwNorm(pw), core = n.replace(/^[^a-z]+|[^a-z]+$/g, ''), bare = n.replace(/[^a-z0-9]/g, '');
+  // Lettres remplacées par des chiffres ou des signes (« P@ssw0rd », « M0j1t0-2025 ») : chaque découpe qui n'ôte que des chiffres
+  // ou des signes au début et à la fin est remise en lettres et comparée à la liste.
+  const unleet = x => x.replace(/[@4]/g, 'a').replace(/0/g, 'o').replace(/[1!|]/g, 'i').replace(/3/g, 'e').replace(/[5$]/g, 's').replace(/7/g, 't');
+  const fl = n.search(/[a-z]/), ll = n.length - 1 - [...n].reverse().join('').search(/[a-z]/);
+  let leet = false;
+  if (fl >= 0) for (let i = 0; i <= fl && !leet; i++) for (let e = ll + 1; e <= n.length && !leet; e++) leet = PW_COMMON.has(unleet(n.slice(i, e)));
+  const local = pwNorm(String(email || '').split('@')[0]).replace(/[^a-z0-9]/g, '');
+  const seq = '01234567890123456789 abcdefghijklmnopqrstuvwxyz zyxwvutsrqponmlkjihgfedcba 98765432109876543210';
+  if (new Set(n).size < 4 || PW_COMMON.has(n) || PW_COMMON.has(bare) || (core && PW_COMMON.has(core)) || leet || (/^[a-z0-9]+$/.test(n) && seq.includes(n)) || /^(\d)\1+$|^(\d{2,4})\2+$/.test(n))
+    return 'Ce mot de passe fait partie des plus courants : en choisir un autre. Une courte phrase de quelques mots est plus sûre et plus facile à retenir.';
+  if (local.length >= 4 && (bare.includes(local) || core === local)) return "Le mot de passe ne doit pas reprendre l'adresse e-mail.";
+  return '';
+}
 const ACC = { mode: 'login', s: null, meta: null, busy: null, again: false, timer: null, err: '', email: '', codeSent: false, checkedAt: 0, del: null, delBusy: false, then: 0 };
 const SB_USER_PHOTO = () => SB.url + '/storage/v1/object/public/user-photos/';
 
@@ -154,7 +196,7 @@ const AUTH_ERR = [
   [/not authorized/i, "L'envoi d'e-mails n'est pas encore ouvert à cette adresse."],
   [/invalid login credentials/i, 'E-mail ou mot de passe incorrect.'],
   [/already registered|already exists/i, 'Un compte existe déjà avec cet e-mail : se connecter.'],
-  [/password.*(at least|short|characters)|weak.?password/i, 'Mot de passe trop court ou trop simple (au moins 6 caractères).'],
+  [/password.*(at least|short|characters)|weak.?password/i, `Mot de passe trop court ou trop simple (au moins ${PW_MIN} caractères).`],
   [/email not confirmed/i, "Adresse e-mail pas encore confirmée : ouvrir le lien reçu par e-mail."],
   [/user not found/i, 'Aucun compte avec cet e-mail.'],
   [/jwt|session.*(missing|not found)|refresh token/i, 'Session expirée : se reconnecter.'],
@@ -438,7 +480,7 @@ function accAgo(t) {
 function accPanel() {
   const head = `<section class="panel" id="acc-panel"><h2>Compte</h2>`, err = '<p class="err" id="acc-err" hidden></p>';
   const email = (ac) => `<label class="field" for="acc-email"><span>E-mail</span><input type="email" id="acc-email" autocomplete="${ac || 'username'}" value="${esc(ACC.email)}"></label>`;
-  const newPass = `<label class="field" for="acc-newpass"><span>Nouveau mot de passe</span><input type="password" id="acc-newpass" autocomplete="new-password" minlength="6"></label>`;
+  const newPass = `<label class="field" for="acc-newpass"><span>Nouveau mot de passe</span><input type="password" id="acc-newpass" autocomplete="new-password" minlength="${PW_MIN}"></label><p class="hint">${PW_MIN} caractères au moins. Une courte phrase de quelques mots est plus sûre et plus facile à retenir.</p>`;
   const codeField = (lbl) => `<label class="field" for="acc-code"><span>${lbl}</span><input type="text" id="acc-code" inputmode="numeric" autocomplete="one-time-code" maxlength="10"></label>`;
   if (ACC.s && ACC.mode === 'newpass') return `${head}
     <p>Connecté : <b>${esc(ACC.s.email)}</b>. Choisir un nouveau mot de passe.</p>${newPass}${err}
@@ -490,7 +532,8 @@ function accPanel() {
   return `${head}
     <p>Avec un compte, le bar, les listes, les notes et les créations se retrouvent sur tous les appareils. Sans compte, tout reste sur cet appareil.</p>
     ${email()}
-    <label class="field" for="acc-pass"><span>Mot de passe</span><input type="password" id="acc-pass" autocomplete="current-password" minlength="6"></label>
+    <label class="field" for="acc-pass"><span>Mot de passe</span><input type="password" id="acc-pass" autocomplete="current-password"></label>
+    <p class="hint">Pour créer un compte : ${PW_MIN} caractères au moins, pas un mot de passe courant.</p>
     ${err}
     <div class="row-btns"><button type="button" class="btn small primary" data-act="acc-login">Se connecter</button><button type="button" class="btn small" data-act="acc-signup">Créer un compte</button>${ACC_EMAIL_CODE ? '<button type="button" class="btn small" data-act="acc-send">Recevoir un code par e-mail</button>' : ''}</div>
     <p class="hint">Les données déjà sur cet appareil sont ajoutées au compte. L'adresse e-mail sert seulement à la connexion et aux codes de sécurité. <button type="button" class="linkish" data-act="view" data-v="privacy">Confidentialité</button></p>
@@ -508,7 +551,8 @@ async function accAction(a, b) {
     case 'acc-login': case 'acc-signup': {
       const em = ((document.getElementById('acc-email') || {}).value || '').trim(), pw = (document.getElementById('acc-pass') || {}).value || '';
       if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(em)) { accErr('Indiquer une adresse e-mail valide.'); return true; }
-      if (pw.length < 6) { accErr('Le mot de passe a au moins 6 caractères.'); return true; }
+      if (a === 'acc-signup') { const pb = pwProblem(pw, em); if (pb) { accErr(pb); return true; } }
+      else if (!pw) { accErr('Saisir le mot de passe.'); return true; }
       b.disabled = true;
       try {
         const ok = await accPassword(em, pw, a === 'acc-signup');
@@ -534,7 +578,7 @@ async function accAction(a, b) {
     case 'acc-reset': {
       const code = ((document.getElementById('acc-code') || {}).value || '').replace(/\D/g, ''), pw = (document.getElementById('acc-newpass') || {}).value || '';
       if (code.length < 6) { accErr('Le code a au moins 6 chiffres.'); return true; }
-      if (pw.length < 6) { accErr('Le mot de passe a au moins 6 caractères.'); return true; }
+      { const pb = pwProblem(pw, ACC.email); if (pb) { accErr(pb); return true; } }
       b.disabled = true;
       try { await accResetPassword(code, pw); toast('Mot de passe changé, connecté'); if (UI.view === 'data' && !sheetState) render(); }
       catch (e) { b.disabled = false; accErr(e.message); if (ACC.s && ACC.mode === 'reset') { ACC.mode = 'newpass'; accRefreshPanel(); accErr(e.message); } }
@@ -542,7 +586,7 @@ async function accAction(a, b) {
     }
     case 'acc-newpass': {
       const pw = (document.getElementById('acc-newpass') || {}).value || '';
-      if (pw.length < 6) { accErr('Le mot de passe a au moins 6 caractères.'); return true; }
+      { const pb = pwProblem(pw, ACC.s && ACC.s.email); if (pb) { accErr(pb); return true; } }
       b.disabled = true;
       try { await accSetPassword(pw); ACC.mode = 'login'; toast('Mot de passe changé'); accRefreshPanel(); }
       catch (e) { b.disabled = false; accErr(e.message); }
