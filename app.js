@@ -1,7 +1,7 @@
 /* Zeste : logique de l'application. Les données de départ sont dans data.js. */
 'use strict';
 
-const APP_VERSION = '0.65.0';
+const APP_VERSION = '0.65.1';
 const KEY = 'zeste-v1';
 const UNITS = [['ml', 'mL'], ['cl', 'cL'], ['oz', 'oz (→ mL)'], ['cup', 'cup (→ mL)'], 'g', ['', 'sans unité'], 'trait', 'goutte', 'c. de bar', 'c. à café', 'c. à soupe', 'pièce', 'feuille', 'brin', 'quartier', 'tranche', 'pincée', 'à compléter'];
 const UNIT_LBL = { ml: 'mL', cl: 'cL', oz: 'oz' }; // unités affichées (SI : litre en L majuscule)
@@ -1517,7 +1517,9 @@ function renderAbout(m) {
   const cred = RECIPES.filter(r => okPhoto(r.photo) && r.photoCredit && r.photoCredit.by).sort((a, b) => a.name.localeCompare(b.name, 'fr'));
   const photos = cred.length ? `<section class="panel"><h2>Photos</h2>
     ${PUBLIC_RELEASE ? '<p class="hint">Les photos sans mention ont été réalisées pour Zeste.</p>' : '<p class="hint">Version de développement : certaines photos n\'ont pas encore de licence validée.</p>'}
-    <ul class="pstat">${cred.map(r => `<li><b>${esc(r.name)}</b> · ${creditWho(r.photoCredit)}${r.photoCredit.lic ? ' · ' + esc(r.photoCredit.lic) : ''}</li>`).join('')}</ul></section>` : '';
+    <p class="hint">Chaque photo est aussi créditée sous l'image, sur la fiche de la recette.</p>
+    <details class="credits"><summary>Crédits des photos (${cred.length})</summary>
+    <ul class="pstat">${cred.map(r => `<li><b>${esc(r.name)}</b> · ${creditWho(r.photoCredit)}${r.photoCredit.lic ? ' · ' + esc(r.photoCredit.lic) : ''}</li>`).join('')}</ul></details></section>` : '';
   m.innerHTML = `<h1 class="view">Mentions et confidentialité</h1>
   <div class="about">
   <p class="legal-big">L'abus d'alcool est dangereux pour la santé. À consommer avec modération.</p>
