@@ -111,7 +111,9 @@ await rpc('community_decide', { p_id: u1.json.id, p_decision: 'accept' }, tadm);
 eq((await api(`community_recipes?id=eq.${RID}&select=data->>glass,data->>photo`)).json, [{ glass: 'Coupe', photo: PUB }], 'modification validée par l\'admin, photo déjà publique gardée');
 
 console.log('6. Nom affiché qui change, remis à zéro');
+const at0 = (await api(`community_recipes?id=eq.${RID}&select=updated_at`)).json[0].updated_at;
 await setName(ta, A, 'Léa Bouchard');
+ok((await api(`community_recipes?id=eq.${RID}&select=updated_at`)).json[0].updated_at > at0, 'nom changé : la date de la recette change aussi (les appareils relisent le catalogue)');
 eq((await api(`community_recipes?id=eq.${RID}&select=author_name`)).json, [{ author_name: 'Léa Bouchard' }], 'le nom suit le profil');
 ok(/réservé à la modération/.test(err(await rpc('community_reset_name', { p_user: A }, tb))), 'remise à zéro : réservée à la modération');
 eq((await rpc('community_reset_name', { p_user: A }, tm)).json, true, 'la modération remet un nom à zéro');

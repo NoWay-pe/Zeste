@@ -83,12 +83,13 @@ create policy "communauté : lecture avec un compte" on public.community_recipes
 revoke all on public.community_recipes from public, anon, authenticated;
 grant select on public.community_recipes to anon, authenticated;
 
--- Le nom suit le profil ; un compte supprimé laisse la recette sans nom.
+-- Le nom suit le profil ; un compte supprimé laisse la recette sans nom. La date change aussi : l'empreinte du catalogue
+-- (dernière date et nombre de recettes visibles) fait alors relire les recettes par les appareils.
 create or replace function public.community_name_sync() returns trigger
 language plpgsql security definer set search_path = '' as $$
 begin
   if new.public_name is distinct from old.public_name then
-    update public.community_recipes set author_name = new.public_name where author = new.id;
+    update public.community_recipes set author_name = new.public_name, updated_at = now() where author = new.id;
   end if;
   return new;
 end $$;
@@ -99,7 +100,7 @@ create trigger community_name_sync after update of public_name on public.profile
 create or replace function public.community_orphan() returns trigger
 language plpgsql set search_path = '' as $$
 begin
-  if new.author is null then new.author_name := null; end if;
+  if new.author is null then new.author_name := null; new.updated_at := now(); end if;
   return new;
 end $$;
 revoke all on function public.community_orphan() from public, anon, authenticated;
