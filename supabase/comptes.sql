@@ -17,7 +17,17 @@ drop policy if exists "profil : modification par son propriétaire" on public.pr
 create policy "profil : modification par son propriétaire" on public.profiles for update to authenticated using (id = (select auth.uid())) with check (id = (select auth.uid()));
 -- Droits de table au plus juste : rien sans compte ; avec un compte, lire et modifier (les règles limitent à son propre profil).
 revoke all on public.profiles from public, anon, authenticated;
-grant select, update on public.profiles to authenticated;
+grant select on public.profiles to authenticated;
+-- Modification : seulement les colonnes que le compte peut changer (jamais « verified », voir communaute.sql).
+do $$
+declare c text;
+begin
+  foreach c in array array['display_name', 'privacy', 'public_name', 'updated_at'] loop
+    if exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'profiles' and column_name = c) then
+      execute format('grant update (%I) on public.profiles to authenticated', c);
+    end if;
+  end loop;
+end $$;
 
 -- Profil créé automatiquement à l'inscription.
 create or replace function public.handle_new_user() returns trigger

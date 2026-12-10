@@ -18,6 +18,8 @@ $P -d zt -f supabase/suppression-compte.sql >/dev/null 2>&1
 $P -d zt -f supabase/suppression-compte.sql >/dev/null 2>&1
 $P -d zt -f supabase/securite.sql >/dev/null 2>&1
 $P -d zt -f supabase/photos-revue.sql >/dev/null 2>&1
+$P -d zt -f supabase/communaute.sql >/dev/null 2>&1
+$P -d zt -f supabase/communaute.sql >/dev/null 2>&1   # relançable
 $P -d zt -f supabase/securite.sql >/dev/null 2>&1
 CONF=$(mktemp)
 cat > "$CONF" <<CONFEOF
@@ -34,3 +36,4 @@ for i in 1 2 3 4 5 6 7 8 9 10; do curl -s "localhost:$API_PORT/" >/dev/null 2>&1
 API="http://localhost:$API_PORT" PSQL="psql -h $PGHOST -p $PGPORT -U postgres -d zt" node tests/party/api.test.mjs
 API="http://localhost:$API_PORT" PSQL="psql -h $PGHOST -p $PGPORT -U postgres -d zt" node tests/party/compte.test.mjs
 API="http://localhost:$API_PORT" PSQL="psql -h $PGHOST -p $PGPORT -U postgres -d zt" node tests/party/securite.test.mjs
+API="http://localhost:$API_PORT" PSQL="psql -h $PGHOST -p $PGPORT -U postgres -d zt" node tests/party/communaute.test.mjs
