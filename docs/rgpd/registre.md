@@ -62,10 +62,22 @@ La page « Confidentialité » de l'appli (`renderPrivacy` dans `app.js`) dit la
 | Sous-traitants | Supabase |
 | Durée | Recette publiée : tant qu'elle n'est pas retirée (sur demande motivée), même après la suppression du compte, mais alors sans nom (« ancien membre »). Demandes traitées et signalements : 1 an. Demandes en attente : effacées avec le compte |
 
+## 6. Tendances
+
+| | |
+| --- | --- |
+| Finalité | Montrer sur l'accueil les recettes les plus aimées et les plus préparées par l'ensemble des comptes |
+| Base légale | Intérêt légitime (faire découvrir les recettes appréciées), avec opposition à tout moment dans Données › Compte (`profiles.trends`) |
+| Personnes | Comptes qui n'ont pas décoché « Compter les étoiles et le carnet de ce compte dans les tendances » |
+| Données lues | Étoiles et carnet synchronisés, pour les recettes du catalogue et les publications pour tous seulement (jamais les créations perso) |
+| Données publiées | Totaux par recette : nombre de comptes (5 au moins), moyenne des étoiles, rang. Aucun identifiant de compte |
+| Destinataires | Tout le monde (table `trends`, lisible sans compte) |
+| Sous-traitants | Supabase |
+| Durée | Totaux remplacés chaque nuit ; seules les entrées du carnet des 30 derniers jours comptent pour « Préparés en ce moment » |
+
 ## À venir avec la 1.0
 
-À compléter quand ils sortent : tendances (calcul de nuit, seuil de 5 comptes, opposition dans Compte),
-effacement des comptes sans connexion depuis 2 ans.
+À compléter quand il sort : effacement des comptes sans connexion depuis 2 ans.
 
 ## Une fois, hors du code
 
