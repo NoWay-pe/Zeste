@@ -43,6 +43,7 @@ async function supabase(c) {
 }
 async function page(name, { account = false } = {}) {
   const c = await browser.newContext({ ...MOBILE, serviceWorkers: 'block', locale: 'fr-FR', timezoneId: 'Europe/Paris' });
+  await c.addInitScript(() => localStorage.setItem('zeste.intro', 'off')); // sans présentation ni astuces (accueil.js)
   await supabase(c);
   const p = await c.newPage(); p.errors = [];
   p.on('pageerror', e => { p.errors.push(e.message); console.log(`[${name}] erreur JS :`, e.message); });

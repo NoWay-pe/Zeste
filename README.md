@@ -19,6 +19,7 @@ Zeste est une application web installable (PWA). Elle fonctionne hors ligne et g
 | `gaspi.js` | Anti-gaspi du bar : dates d'ouverture et de préparation, rappel « À utiliser bientôt » sur l'accueil, pastilles dans Mon bar |
 | `glace.js` | Glace et agrumes : liste de courses (bouteilles, glace en kg, agrumes) et repère de la Zeste party tiré des parties passées |
 | `carnet.js` | Carnet privé (ce qui a été préparé, onglet Carnet de la page Listes) et « Mon année Zeste » (fiche de l'année, en janvier) |
+| `accueil.js` | Accueil des nouveaux venus : présentation (bienvenue, installation selon l'appareil, grille du bar, compte), astuces montrées une fois, rappel d'installation |
 | `qr.js` | QR code du lien d'invitation (encodeur SVG intégré, sans bibliothèque) |
 | `supabase/catalogue.sql` | Catalogue en ligne : tables, admins (`is_admin()`), règles de lecture publique et d'écriture admin, photos du catalogue (à lancer en premier) |
 | `supabase/securite.sql` | Corrections de l'Advisor de Supabase (décembre 2026) et liste des avertissements voulus, à lancer une fois après `catalogue.sql` |
@@ -29,7 +30,7 @@ Zeste est une application web installable (PWA). Elle fonctionne hors ligne et g
 | `supabase/photos-revue.sql` | Espace privé `photos-revue` : photos du catalogue dont la licence n'est pas validée, lisibles par les admins seuls (après `catalogue.sql`) |
 | `scripts/sauvegarde-catalogue.sh` | Copie du catalogue en ligne (et des photos rangées dans la base), lancée chaque lundi par `.github/workflows/sauvegarde-catalogue.yml` sur la branche `sauvegardes` |
 | `tests/party/` | Tests de `catalogue.sql`, `securite.sql`, `party.sql` sur un Postgres local avec PostgREST, et de la party en situation dans des navigateurs (`e2e.sh`) |
-| `tests/nouveautes/` | Recettes proches et mode préparation (`e2e.mjs`), anti-gaspi et liste de courses chiffrée (`gaspi-glace.mjs`), carnet et Mon année Zeste (`carnet.mjs`), appareil neuf et photos à l'abri (`donnees-neuves.mjs`), pages légales (`pages-legales.mjs`), en situation dans des navigateurs |
+| `tests/nouveautes/` | Recettes proches et mode préparation (`e2e.mjs`), anti-gaspi et liste de courses chiffrée (`gaspi-glace.mjs`), carnet et Mon année Zeste (`carnet.mjs`), appareil neuf et photos à l'abri (`donnees-neuves.mjs`), pages légales (`pages-legales.mjs`), accueil des nouveaux venus (`accueil.mjs`), en situation dans des navigateurs |
 | `tests/qr/` | Test de `qr.js` : chaque QR code est relu par un décodeur indépendant (jsQR) |
 | `data.js` | Données de départ : ingrédients, recettes, collections |
 | `infos.js` | Fiches des ingrédients (origine, conservation, rôle en cocktail) ; recettes maison de départ dans `data.js` (`PREPS`) |
@@ -196,6 +197,21 @@ Pour la mise en ligne publique (1.0) :
 Avant l'étape 3, mettre ces photos à l'abri : lancer `supabase/photos-revue.sql`, puis, en mode admin, Données › Photos avant la 1.0 › « Copier les photos dans l'espace privé » (une photo déjà copiée ne l'est pas deux fois). Une fois `PUBLIC_RELEASE` à `true`, le mode admin les lit dans cet espace avec le jeton du compte et les affiche, gardées en mémoire le temps de la session (adresses `blob:`, jamais enregistrées), avec la mention « Photo à vérifier, visible en mode admin seulement ». Un compte ordinaire ne les demande jamais.
 
 La page **Mentions légales** (Données › À propos, ou lien en bas de chaque écran) donne l'éditeur (`EDITOR` dans `app.js`) et l'hébergeur, les sources des recettes, les crédits des photos, les durées de conservation, les polices et la mention « L'abus d'alcool est dangereux pour la santé. À consommer avec modération. ».
+
+## Accueil des nouveaux venus
+
+- Premier lancement d'un appareil neuf (`accueil.js`) : bienvenue, installation (dans le navigateur ; sur téléphone elle passe d'abord,
+  car sur iPhone l'appli installée ne voit pas les données de Safari), grille de 24 bouteilles et ingrédients courants (`INTRO_BAR`)
+  avec le compteur des recettes réalisables, compte facultatif. Plein écran sur téléphone, fenêtre au centre sur ordinateur.
+  « Passer la présentation » à chaque étape. Pas de présentation sur un appareil qui a déjà des données, ni à l'ouverture d'un lien de
+  recette ou d'invitation (elle attend le lancement suivant).
+- Installation selon l'appareil (`installHow`) : fenêtre du système quand Chrome ou Edge la proposent ; sinon les gestes d'iPhone et iPad
+  (Partager › Sur l'écran d'accueil, Ouvrir comme app web), d'Android (menu ⋮), de Samsung Internet (passer par Chrome), de Safari sur Mac
+  (Fichier › Ajouter au Dock), de Chrome et Edge sur ordinateur ; Firefox sur ordinateur n'installe pas, ce qui est dit simplement.
+- Astuces montrées une fois : Préparer (première fiche), filtres (premier passage dans le catalogue), party (accueil, à la 2ᵉ ouverture).
+  Un seul rappel d'installation, à la 3ᵉ ouverture dans le navigateur. Données › À propos › « Revoir la présentation » remet tout à zéro.
+- État de l'appareil, jamais synchronisé : `S.intro` (`done`, `opens`, `tips`) et `S.installDismissed`. « Tout effacer » garde `S.intro`.
+- Tests automatiques : `localStorage['zeste.intro'] = 'off'` coupe présentation, astuces et rappel (les suites qui ne testent pas l'accueil le posent).
 
 ## Confidentialité et RGPD
 

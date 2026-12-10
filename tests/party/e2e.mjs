@@ -31,6 +31,7 @@ const MOBILE = { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, is
 const DESKTOP = { viewport: { width: 1360, height: 900 } };
 async function ctx(name, ip, opt) {
   const c = await browser.newContext({ ...opt, serviceWorkers: 'block', locale: 'fr-FR', timezoneId: 'Europe/Paris' });
+  await c.addInitScript(() => localStorage.setItem('zeste.intro', 'off')); // sans présentation ni astuces (accueil.js)
   await c.route(SBURL + '/**', async route => {
     const r = route.request(), u = new URL(r.url());
     if (!u.pathname.startsWith('/rest/v1/')) { await route.fulfill({ status: 404, body: '{}' }); return; }

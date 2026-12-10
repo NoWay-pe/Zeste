@@ -1,7 +1,7 @@
 /* Zeste : logique de l'application. Les données de départ sont dans data.js. */
 'use strict';
 
-const APP_VERSION = '0.67.0';
+const APP_VERSION = '0.68.0';
 const KEY = 'zeste-v1';
 const UNITS = [['ml', 'mL'], ['cl', 'cL'], ['oz', 'oz (→ mL)'], ['cup', 'cup (→ mL)'], 'g', ['', 'sans unité'], 'trait', 'goutte', 'c. de bar', 'c. à café', 'c. à soupe', 'pièce', 'feuille', 'brin', 'quartier', 'tranche', 'pincée', 'à compléter'];
 const UNIT_LBL = { ml: 'mL', cl: 'cL', oz: 'oz' }; // unités affichées (SI : litre en L majuscule)
@@ -553,13 +553,8 @@ if ('serviceWorker' in navigator && location.protocol !== 'file:') {
   let reloading = false;
   navigator.serviceWorker.addEventListener('controllerchange', () => { if (reloading) return; reloading = true; flushSave().finally(() => location.reload()); });
 }
-function installBlock() {
-  if (isStandalone()) return `<p>Zeste est installée sur cet appareil.</p>`;
-  if (isSamsung()) return `<p>Samsung Internet installe les applis web de façon incomplète : Google Play Protect affiche alors une fausse alerte. Pour une installation propre, ouvrir ce site dans <b>Chrome</b>, puis menu ⋮ › « Installer l'application ».</p>`;
-  if (deferredInstall) return `<p>Zeste peut s'installer comme une appli, sur l'écran d'accueil, et fonctionner sans connexion.</p><div class="row-btns"><button class="btn primary small" data-act="install">Installer Zeste</button></div>`;
-  if (isIOS()) return `<p>Sur iPhone ou iPad : ouvrir ce site dans Safari, puis Partager, puis « Sur l'écran d'accueil ».</p>`;
-  return `<p class="hint">Si le navigateur le permet, l'option « Installer l'application » ou « Ajouter à l'écran d'accueil » se trouve dans son menu.</p>`;
-}
+/* Panneau Appli de Données : comment installer sur cet appareil (accueil.js). */
+function installBlock() { return installHow().html; }
 
 /* ---------- état de l'interface ---------- */
 const UI = { view: 'home', q: '', avail: 'all', f: F_DEFAULT(), sort: 'name', filtersOpen: false, barQ: '', open: new Set(), listTab: 'mine', confirm: null, serv: {}, barTab: 'ings', keep: new Set(), newList: null };
@@ -877,8 +872,8 @@ function renderCatalogue(m) {
   const nf = filterCount();
   m.innerHTML = `
   ${moveBanner()}
-  ${deferredInstall && !S.installDismissed && !isStandalone() && !isSamsung() ? `<div class="note-banner install"><p><b>Installer Zeste</b> pour l'ouvrir comme une appli, même hors ligne.</p><div class="row-btns"><button class="btn small ghost" data-act="install-later">Plus tard</button><button class="btn small primary" data-act="install">Installer</button></div></div>` : ''}
   <h1 class="view">Catalogue</h1>
+  ${tipFilters()}
   <div class="cat-layout">
     <aside class="filters${UI.filtersOpen ? '' : ' closed'}" aria-label="Filtres">
       <div class="fhead"><h2>Filtres</h2><div class="row-btns"><button class="btn small ghost" data-act="clear-filters" id="f-clear" style="visibility:${nf ? 'visible' : 'hidden'}">Effacer</button><button class="btn small ghost fclose" data-act="toggle-filters">Fermer</button></div></div>
@@ -1067,7 +1062,8 @@ function renderHome(m) {
   ${late ? `<div class="late" role="note"><div><b>Il est <span class="now-h">${esc(hour)}</span>.</b> Un verre d’eau entre deux cocktails, et pas de volant ce soir. Besoin d’en parler ? Alcool Info Service répond au <b>0 980 980 930</b> de 8 h à 23 h, tous les jours (appel anonyme et non surtaxé). En dehors de ces horaires, leur site propose questions-réponses et forums : <a href="https://www.alcool-info-service.fr" target="_blank" rel="noopener">alcool-info-service.fr</a>, rubrique « En parler ».</div><button class="btn small" data-act="late-ok">Compris</button></div>` : ''}
   ${!S.owned.length ? `<div class="note-banner"><p><b>Le bar est vide.</b> Avec ses bouteilles, l'accueil montre ce qui est réalisable.</p><button class="btn small primary" data-act="go-bar">Remplir le bar</button></div>` : ''}
   ${moveBanner()}
-  ${deferredInstall && !S.installDismissed && !isStandalone() && !isSamsung() ? `<div class="note-banner install"><p><b>Installer Zeste</b> pour l'ouvrir comme une appli, même hors ligne.</p><div class="row-btns"><button class="btn small ghost" data-act="install-later">Plus tard</button><button class="btn small primary" data-act="install">Installer</button></div></div>` : ''}
+  ${installNagHTML()}
+  ${tipParty()}
   ${yearHomeHTML()}
   ${feat ? `<section class="moment" style="--c:${okColor(feat.color)}">
     <button class="moment-v" data-act="open" data-id="${esc(feat.id)}" aria-label="${esc(feat.name)}">${visual(feat)}</button>
@@ -1530,7 +1526,7 @@ function renderData(m) {
   <section class="panel"><h2>Appli</h2>${installBlock()}<p class="hint">Version ${APP_VERSION} · ${S.recipes.length} recettes, ${Object.keys(S.ings).length} ingrédients</p><p class="hint">Catalogue : ${CAT_STAMP ? `en ligne, reçu le ${new Date(CAT_AT).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' })}` : 'copie intégrée à l\'appli'}.</p><div class="row-btns"><button type="button" class="btn small" data-act="cat-refresh">Vérifier les nouveautés</button></div></section>
   <section class="panel"><h2>Ma verrerie</h2><p class="hint">${(S.glasses || []).length ? `${S.glasses.length} ${plural(S.glasses.length, 'verre')} : les recettes s'ajustent à leur contenance.` : "Indiquer la contenance de ses verres pour que les recettes s'ajustent et les remplissent."}</p><div class="row-btns"><button class="btn small" data-act="go-glasses">${(S.glasses || []).length ? 'Gérer Ma verrerie' : 'Ajouter mes verres'}</button></div></section>
   ${adminPanel()}
-  <section class="panel"><h2>À propos</h2><p class="hint">Éditeur, sources des recettes, crédits des photos, polices ; données enregistrées et droits.</p><div class="row-btns"><button class="btn small" data-act="view" data-v="about">Mentions légales</button><button class="btn small" data-act="view" data-v="privacy">Confidentialité</button></div>
+  <section class="panel"><h2>À propos</h2><p class="hint">Éditeur, sources des recettes, crédits des photos, polices ; données enregistrées et droits.</p><div class="row-btns"><button class="btn small" data-act="view" data-v="about">Mentions légales</button><button class="btn small" data-act="view" data-v="privacy">Confidentialité</button><button class="btn small" data-act="intro-replay">Revoir la présentation</button></div>
     ${reportHTML()}</section>
   ${photoReviewPanel()}
   <section class="panel"><h2>Sauvegarder</h2>
@@ -2098,6 +2094,7 @@ function openDetail(id, keep, back) {
   }).join('');
   sh.innerHTML = `
   <div class="sheet-bar"><div class="sheet-bar-in"><button class="btn ghost back-c" data-act="back" aria-label="${back ? 'Retour à la collection' : 'Retour'}">‹ <span>${back ? 'Collection' : 'Retour'}</span></button><span class="grow"></span><button class="btn small primary" data-act="prepare" data-v="r" data-id="${esc(r.id)}" title="La recette en grand, étape par étape, écran allumé">Préparer</button>${ro ? '' : `<button class="btn small" data-act="share" data-id="${esc(r.id)}" aria-label="Partager" title="Partager">${SHARE_ICON}</button>`}${editBtn}${ADMIN.ok && isShared(r) && !partyLens() ? `<button class="btn small ghost danger" data-act="retire" data-id="${esc(r.id)}">${UI.confirm === 'retire:' + r.id ? 'Confirmer le retrait' : 'Retirer'}</button>` : ''}${mine ? `<button class="btn small ghost danger" data-act="del" data-id="${esc(r.id)}">${del ? 'Confirmer' : 'Supprimer'}</button>` : ''}</div></div>
+  ${tipPrep()}
   <div class="sheet-body"><article class="inner wide detail" style="--c:${okColor(r.color)}">
     <div class="d-left cols dz">
       <div class="d-hero dhero o1">${visual(r)}</div>${creditHTML(r)}
@@ -2819,6 +2816,7 @@ document.addEventListener('click', async e => {
   if (a.startsWith('acc-') && await accAction(a, b)) return;
   if (a.startsWith('party-') && await partyAct(a, b)) return;
   if (a.startsWith('make-') && makeAct(a, b)) return;
+  if (a.startsWith('intro-') && introAct(a, b)) return;
   switch (a) {
     case 'view': navView(b.dataset.v); break;
     case 'new': openForm(null); break;
@@ -3057,7 +3055,7 @@ document.addEventListener('click', async e => {
       UI.confirm = null; UI.impText = ''; UI.impName = ''; flushSave(); render(); toast(`${S.recipes.length} recettes restaurées`); break;
     }
     case 'reset':
-      if (UI.confirm === 'reset') { S = seed(); UI.confirm = null; save(); UI.view = 'catalogue'; render(); toast('Données effacées'); }
+      if (UI.confirm === 'reset') { const intro = realS().intro; S = seed(); if (intro) S.intro = intro; UI.confirm = null; save(); UI.view = 'catalogue'; render(); toast('Données effacées'); }
       else { UI.confirm = 'reset'; renderData($('#view')); }
       break;
   }
@@ -3217,7 +3215,7 @@ new MutationObserver(enhanceSelects).observe(document.body, { childList: true, s
 (async () => {
   const navAtStart = history.state;
   await loadCachedCatalog(); await accLoad(); await adminLoad();
-  S = await load(); await partyBoot(); render(); restoreAfterReload(navAtStart); enhanceSelects(); replaceNav(); syncTopbarH(); openLinked();
+  S = await load(); introCountOpen(); await partyBoot(); render(); restoreAfterReload(navAtStart); enhanceSelects(); replaceNav(); syncTopbarH(); openLinked(); introBoot();
   refreshCatalog();
   accAfterBoot(); partyAfterBoot();
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => { });

@@ -32,6 +32,7 @@ const WAKE = () => {
 };
 async function page(name, opt, scheme) {
   const c = await browser.newContext({ ...opt, serviceWorkers: 'block', locale: 'fr-FR', timezoneId: 'Europe/Paris', colorScheme: scheme || 'light' });
+  await c.addInitScript(() => localStorage.setItem('zeste.intro', 'off')); // sans présentation ni astuces (accueil.js)
   await c.route('https://*.supabase.co/**', r => r.abort());
   await c.addInitScript(WAKE);
   const p = await c.newPage(); p.errors = [];

@@ -9,6 +9,7 @@ const web = http.createServer((q, s) => { const u = decodeURIComponent(new URL(q
 let pass = 0, fail = 0; const ok = (c, m) => { if (c) pass++; else { fail++; console.log('ÉCHEC', m); } };
 const b = await chromium.launch({ executablePath: process.env.CHROME || '/usr/bin/google-chrome', args: ['--no-sandbox'] });
 const c = await b.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, serviceWorkers: 'block', locale: 'fr-FR' });
+await c.addInitScript(() => localStorage.setItem('zeste.intro', 'off')); // sans présentation ni astuces (accueil.js)
 await c.route('https://*.supabase.co/**', r => r.abort());
 const p = await c.newPage(); const errs = []; p.on('pageerror', e => errs.push(e.message));
 await p.goto('http://localhost:54349/'); await p.waitForFunction(() => document.querySelector('#view').children.length > 0);
