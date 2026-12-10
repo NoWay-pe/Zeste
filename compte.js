@@ -116,9 +116,9 @@ const SYNC = {
 };
 const SYNC_KEYS = Object.keys(SYNC);
 
-/* Données d'exemple jamais touchées : à la connexion à un compte qui a déjà des données, elles sont remplacées au lieu d'être fusionnées. */
-function pristineExample(d) {
-  if (!d.example) return false;
+/* Appareil resté tel qu'à l'installation (bar, listes, étoiles, avis, créations vides) : à la connexion à un compte qui a déjà
+   des données, il prend celles du compte au lieu de les fusionner. */
+function untouchedDevice(d) {
   const s = seed(), strip = n => Object.fromEntries(Object.entries(n || {}).map(([k, x]) => [k, { text: x.text, pub: x.pub }]));
   return ['bar', 'lists', 'ratings', 'recipes', 'ings', 'collections'].every(k => same(SYNC[k].get(d), SYNC[k].get(s))) && same(strip(d.notes), strip(s.notes));
 }
@@ -393,8 +393,8 @@ async function accSyncOnce() {
     if (!ACC.s || ACC.meta !== meta) return; // déconnexion pendant la lecture
     if (!meta.base) {
       meta.base = {};
-      // Données d'exemple intactes et compte déjà rempli : on prend celles du compte.
-      if (heads.length && pristineExample(realS())) { SYNC_KEYS.forEach(k => { meta.base[k] = SYNC[k].get(realS()); }); realS().example = false; }
+      // Appareil vide et compte déjà rempli : on prend les données du compte.
+      if (heads.length && untouchedDevice(realS())) SYNC_KEYS.forEach(k => { meta.base[k] = SYNC[k].get(realS()); });
     }
     let touched = false, conflict = false;
     const writes = [];

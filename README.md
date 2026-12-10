@@ -26,9 +26,10 @@ Zeste est une application web installable (PWA). Elle fonctionne hors ligne et g
 | `supabase/modeles-emails.md` | Modèles des e-mails : confirmation, mot de passe oublié, code de suppression du compte |
 | `supabase/party.sql` | Zeste party : tables, fonctions et nettoyage (à lancer dans le SQL Editor, après `comptes.sql`) |
 | `supabase/suppression-compte.sql` | Suppression du compte par son propriétaire, confirmée par un code reçu par e-mail (après `party.sql`) |
+| `supabase/photos-revue.sql` | Espace privé `photos-revue` : photos du catalogue dont la licence n'est pas validée, lisibles par les admins seuls (après `catalogue.sql`) |
 | `scripts/sauvegarde-catalogue.sh` | Copie du catalogue en ligne (et des photos rangées dans la base), lancée chaque lundi par `.github/workflows/sauvegarde-catalogue.yml` sur la branche `sauvegardes` |
 | `tests/party/` | Tests de `catalogue.sql`, `securite.sql`, `party.sql` sur un Postgres local avec PostgREST, et de la party en situation dans des navigateurs (`e2e.sh`) |
-| `tests/nouveautes/` | Recettes proches et mode préparation (`e2e.mjs`), anti-gaspi et liste de courses chiffrée (`gaspi-glace.mjs`), carnet et Mon année Zeste (`carnet.mjs`), en situation dans des navigateurs |
+| `tests/nouveautes/` | Recettes proches et mode préparation (`e2e.mjs`), anti-gaspi et liste de courses chiffrée (`gaspi-glace.mjs`), carnet et Mon année Zeste (`carnet.mjs`), appareil neuf et photos à l'abri (`donnees-neuves.mjs`), en situation dans des navigateurs |
 | `tests/qr/` | Test de `qr.js` : chaque QR code est relu par un décodeur indépendant (jsQR) |
 | `data.js` | Données de départ : ingrédients, recettes, collections |
 | `infos.js` | Fiches des ingrédients (origine, conservation, rôle en cocktail) ; recettes maison de départ dans `data.js` (`PREPS`) |
@@ -62,6 +63,10 @@ Supabase › Authentication › URL Configuration : Site URL `https://zeste-cock
 
 ## Données
 
+- Appareil neuf : le catalogue complet, et rien d'autre (bar, listes, étoiles, avis vides ; `seed()` dans `app.js`). L'accueil propose
+  « Remplir le bar » tant que le bar est vide. Les données d'exemple des versions d'avant la 0.66 (drapeau `example`) sont retirées à la
+  mise à jour seulement si elles sont restées exactement telles quelles (`dropOldExample`) ; une seule chose changée, et tout est gardé.
+  Une sauvegarde restaurée est toujours gardée telle quelle. Données › Tout effacer remet l'appareil (et le compte connecté) à neuf.
 - Catalogue de départ (ingrédients, recettes, collections, préparations) : base Supabase du projet, lue au démarrage
   (lecture publique, écriture réservée à l'admin par les règles RLS de la base). Seules les nouveautés sont téléchargées
   (empreinte : dernière modification et nombre de lignes de chaque table) ; le dernier catalogue reçu est gardé sur l'appareil.
@@ -108,7 +113,7 @@ Supabase › Authentication › URL Configuration : Site URL `https://zeste-cock
   Chaque compte ne lit et n'écrit que ses lignes (RLS). Fusion section par section, à trois voies : la dernière version reçue du compte,
   gardée sur l'appareil, dit qui a changé quoi ; ajouts et suppressions des deux côtés sont gardés, et en cas de modification de la même valeur
   des deux côtés, celle de l'appareil gagne. À la première connexion, les données de l'appareil et du compte sont réunies (rien n'est supprimé),
-  sauf si l'appareil n'a que les données d'exemple intactes : il prend alors celles du compte.
+  sauf si l'appareil est resté tel qu'à l'installation (`untouchedDevice`) : il prend alors celles du compte.
   Les photos des créations partent dans l'espace de stockage `user-photos` (dossier du compte, nom aléatoire, lecture par l'adresse publique).
   La table `profiles` garde le nom affiché aux invités d'une Zeste party et les réglages de ce qui leur est montré.
   « Se déconnecter » ne ferme que la session de l'appareil (`logout?scope=local`).
@@ -118,7 +123,7 @@ Supabase › Authentication › URL Configuration : Site URL `https://zeste-cock
   le compte (profil, données et party en cascade). Un jeton sans code validé depuis moins de 15 minutes est refusé : une session volée ou
   restée ouverte ne suffit pas. Les photos des créations sont d'abord téléchargées pour rester sur l'appareil, qui garde toutes ses données sans compte.
 - Mise en route des comptes dans Supabase (une fois) :
-  1. SQL Editor : lancer `supabase/catalogue.sql`, `supabase/comptes.sql`, puis `supabase/party.sql`, `supabase/suppression-compte.sql` et `supabase/securite.sql`.
+  1. SQL Editor : lancer `supabase/catalogue.sql`, `supabase/comptes.sql`, puis `supabase/party.sql`, `supabase/suppression-compte.sql`, `supabase/securite.sql` et `supabase/photos-revue.sql`.
   2. Authentication › Emails › SMTP Settings : brancher Brevo (hôte `smtp-relay.brevo.com`, port 587, identifiant et clé SMTP du compte Brevo,
      expéditeur dont l'adresse ou le domaine est validé dans Brevo). L'envoi par défaut de Supabase ne va qu'aux membres de l'équipe.
   3. Authentication › Emails › Templates : modèles « Confirm signup », « Reset password » et « Magic Link » de `supabase/modeles-emails.md` (avec le code `{{ .Token }}`).
@@ -186,6 +191,8 @@ Pour la mise en ligne publique (1.0) :
 
 1. Valider ou retirer chaque photo non vérifiée.
 2. Passer `PUBLIC_RELEASE` à `true` et augmenter `DATA_VERSION` dans `data.js`. Seules les photos `'ok'` sont alors affichées ; les autres reviennent à l'illustration du verre, y compris sur les appareils qui ont déjà l'appli.
-3. Retirer du dépôt les fichiers des photos non validées (`photos/…`) : le filtre les masque dans l'appli, mais tant que les fichiers sont publiés sur GitHub Pages, quelqu'un peut les télécharger à leur adresse.
+3. Retirer du dépôt les fichiers des photos non validées (`photos/…`) : le filtre les masque dans l'appli, mais tant que les fichiers sont publiés sur GitHub Pages, quelqu'un peut les télécharger à leur adresse. Garder leurs lignes dans `PHOTOS` : elles disent au mode admin quelles photos lire dans l'espace privé.
+
+Avant l'étape 3, mettre ces photos à l'abri : lancer `supabase/photos-revue.sql`, puis, en mode admin, Données › Photos avant la 1.0 › « Copier les photos dans l'espace privé » (une photo déjà copiée ne l'est pas deux fois). Une fois `PUBLIC_RELEASE` à `true`, le mode admin les lit dans cet espace avec le jeton du compte et les affiche, gardées en mémoire le temps de la session (adresses `blob:`, jamais enregistrées), avec la mention « Photo à vérifier, visible en mode admin seulement ». Un compte ordinaire ne les demande jamais.
 
 La page **Crédits et mentions** (Données › Crédits et mentions, ou lien en bas de chaque écran) reprend les crédits des photos affichées, les polices et la mention « L'abus d'alcool est dangereux pour la santé. À consommer avec modération. ».

@@ -148,7 +148,7 @@ const SEED_2026 = () => {
   S.carnet = {};
   L.forEach(([r, mo, d, n], i) => { S.carnet['y' + String(i).padStart(3, '0')] = { r, t: new Date(2026, mo, d, 20, 30).getTime(), n: n || 1, nm: (S.recipes.find(x => x.id === r) || {}).name || r }; });
   S.carnet.y900 = { r: 'negroni', t: new Date(2027, 0, 3, 20).getTime(), n: 1, nm: 'Negroni' }; // janvier 2027 : compte pour l'an prochain
-  S.ratings['last-word'] = 5; S.example = false; save();
+  S.ratings['last-word'] = 5; save();
 };
 const j = await page('téléphone janvier', MOBILE, '2027-01-12T18:00:00+01:00');
 await j.evaluate(SEED_2026);

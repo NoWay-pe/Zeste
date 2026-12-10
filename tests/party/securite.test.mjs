@@ -1,4 +1,4 @@
-// Tests de supabase/catalogue.sql et securite.sql à travers l'API, comme l'appli : Postgres local + PostgREST.
+// Tests de supabase/catalogue.sql, securite.sql et photos-revue.sql à travers l'API, comme l'appli : Postgres local + PostgREST.
 // Vérifie les droits relevés par l'Advisor : qui lit, qui écrit, quelles fonctions sont appelables, sans compte, avec un compte, en admin.
 // Lancement : tests/party/run.sh (sur la même base que les autres tests).
 import { createHmac } from 'node:crypto';
@@ -111,6 +111,25 @@ console.log('5. Codes faux de la party : clé primaire');
 eq(sql(`select count(*) from pg_constraint where conrelid = 'zeste_party.attempts'::regclass and contype = 'p'`), '1', 'zeste_party.attempts a une clé primaire');
 sql(`insert into zeste_party.attempts (ip) values ('192.0.2.1'), ('192.0.2.1')`);
 eq(sql(`select count(distinct id) from zeste_party.attempts where ip = '192.0.2.1'`), '2', 'chaque essai reçoit son numéro');
+
+console.log('6. Espace privé des photos à vérifier (photos-revue.sql)');
+eq(sql(`select public::text || ' ' || file_size_limit from storage.buckets where id = 'photos-revue'`), 'false 2097152', 'espace photos-revue privé, 2 Mo par fichier');
+// Un essai dans storage.objects avec le rôle et le jeton donnés, comme l'API Storage de Supabase (qui applique les mêmes règles RLS).
+const as = (role, sub, q) => {
+  try { return sql(`begin; set local role ${role}; select set_config('request.jwt.claims', '${JSON.stringify(sub ? { sub, role } : { role })}', true); ${q}; commit;`).split('\n').pop(); }
+  catch (e) { return 'refusé'; }
+};
+const put = (role, sub, name) => as(role, sub, `insert into storage.objects (bucket_id, name) values ('photos-revue', '${name}') returning name`);
+eq(put('authenticated', ADM, 'calisson.jpg'), 'calisson.jpg', 'admin : dépôt accepté');
+eq(put('authenticated', U, 'pirate.jpg'), 'refusé', 'compte ordinaire : dépôt refusé');
+eq(put('anon', null, 'pirate2.jpg'), 'refusé', 'sans compte : dépôt refusé');
+const seen = (role, sub) => as(role, sub, `select count(*) from storage.objects where bucket_id = 'photos-revue'`);
+eq(seen('authenticated', ADM), '1', 'admin : lecture');
+eq(seen('authenticated', U), '0', 'compte ordinaire : rien de visible');
+eq(seen('anon', null), '0', 'sans compte : rien de visible');
+eq(as('authenticated', U, `with x as (update storage.objects set name = 'x.jpg' where bucket_id = 'photos-revue' returning 1) select count(*) from x`), '0', 'compte ordinaire : remplacement impossible');
+eq(as('authenticated', U, `with x as (delete from storage.objects where bucket_id = 'photos-revue' returning 1) select count(*) from x`), '0', 'compte ordinaire : suppression impossible');
+eq(as('authenticated', ADM, `delete from storage.objects where bucket_id = 'photos-revue' returning name`), 'calisson.jpg', 'admin : suppression');
 
 console.log(`\nSécurité : ${pass} vérifications réussies, ${fail} en échec.`);
 if (fail) process.exit(1);

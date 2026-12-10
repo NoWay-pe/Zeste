@@ -1,7 +1,7 @@
 /* Zeste : logique de l'application. Les données de départ sont dans data.js. */
 'use strict';
 
-const APP_VERSION = '0.65.1';
+const APP_VERSION = '0.66.0';
 const KEY = 'zeste-v1';
 const UNITS = [['ml', 'mL'], ['cl', 'cL'], ['oz', 'oz (→ mL)'], ['cup', 'cup (→ mL)'], 'g', ['', 'sans unité'], 'trait', 'goutte', 'c. de bar', 'c. à café', 'c. à soupe', 'pièce', 'feuille', 'brin', 'quartier', 'tranche', 'pincée', 'à compléter'];
 const UNIT_LBL = { ml: 'mL', cl: 'cL', oz: 'oz' }; // unités affichées (SI : litre en L majuscule)
@@ -46,15 +46,35 @@ function builtinIngs() {
   INGREDIENTS.forEach(([id, name, cat, fam, sub, abv]) => o[id] = { name, cat, fam, sub, abv });
   return o;
 }
+/* Appareil neuf : le catalogue complet, et rien d'autre (bar vide, listes vides, ni étoile ni avis). */
 function seed() {
   return {
     v: 2, dataVersion: DATA_VERSION, ings: builtinIngs(), recipes: clone(RECIPES), removed: [],
-    owned: ['gin', 'vodka', 'rhum-blanc', 'bourbon', 'campari', 'vermouth-rouge', 'triple-sec', 'creme-cassis', 'angostura', 'citron', 'citron-vert', 'sirop-sucre', 'eau-gazeuse', 'tonic', 'menthe', 'prosecco', 'orange', 'cola'],
-    lists: [{ id: 'fav', name: 'Favoris', fixed: true, items: ['negroni', 'daiquiri'] }, { id: 'try', name: 'À essayer', fixed: true, items: ['last-word', 'mai-tai'] }],
-    ratings: { negroni: 5, daiquiri: 4, bramble: 4.5 }, collections: [],
-    notes: { negroni: { text: 'Parfait en apéro. Avec un vermouth plus vanillé, il devient plus rond. À tester avec un gin plus agrumes.', pub: false, at: Date.now() } },
-    unit: 'ml', example: true, shop: { recs: [] }, preps: clone(PREPS), prepsRemoved: [], glasses: [], glassPick: {}, fresh: {}, carnet: {}
+    owned: [],
+    lists: [{ id: 'fav', name: 'Favoris', fixed: true, items: [] }, { id: 'try', name: 'À essayer', fixed: true, items: [] }],
+    ratings: {}, collections: [], notes: {},
+    unit: 'ml', shop: { recs: [] }, preps: clone(PREPS), prepsRemoved: [], glasses: [], glassPick: {}, fresh: {}, carnet: {}
   };
+}
+/* Données d'exemple d'avant la 1.0 (bar, listes, étoiles et avis pré-remplis, drapeau « example »). Un appareil qui les a encore
+   exactement telles quelles les perd à la mise à jour ; s'il en a changé une seule, tout est gardé : on ne sait plus ce qui est à lui.
+   Le reste (créations, verrerie, réglages…) n'est jamais touché. */
+const OLD_EXAMPLE = {
+  owned: ['gin', 'vodka', 'rhum-blanc', 'bourbon', 'campari', 'vermouth-rouge', 'triple-sec', 'creme-cassis', 'angostura', 'citron', 'citron-vert', 'sirop-sucre', 'eau-gazeuse', 'tonic', 'menthe', 'prosecco', 'orange', 'cola'],
+  fav: ['negroni', 'daiquiri'], try: ['last-word', 'mai-tai'], ratings: { negroni: 5, daiquiri: 4, bramble: 4.5 },
+  note: 'Parfait en apéro. Avec un vermouth plus vanillé, il devient plus rond. À tester avec un gin plus agrumes.'
+};
+function dropOldExample(d) {
+  if (!('example' in d)) return;
+  const was = d.example; delete d.example;
+  if (!was) return;
+  const sorted = a => JSON.stringify([...new Set(a || [])].sort()), items = id => ((d.lists || []).find(l => l.id === id) || {}).items;
+  const n = d.notes || {}, nk = Object.keys(n);
+  const intact = sorted(d.owned) === sorted(OLD_EXAMPLE.owned) && same(items('fav'), OLD_EXAMPLE.fav) && same(items('try'), OLD_EXAMPLE.try)
+    && same(d.ratings, OLD_EXAMPLE.ratings) && nk.length === 1 && nk[0] === 'negroni' && n.negroni && n.negroni.text === OLD_EXAMPLE.note && !n.negroni.pub;
+  if (!intact) return;
+  d.owned = []; d.ratings = {}; d.notes = {};
+  d.lists.forEach(l => { if (l.id === 'fav' || l.id === 'try') l.items = []; });
 }
 /* Change l'identifiant d'une recette partout où il est cité (listes, notes, vues, courses, variantes). */
 function renameRecipe(d, from, to) {
@@ -79,6 +99,7 @@ function upgrade(d) {
   if (!Array.isArray(d.prepsRemoved)) d.prepsRemoved = [];
   if (!Array.isArray(d.glasses)) d.glasses = [];
   if (!d.glassPick || typeof d.glassPick !== 'object') d.glassPick = {};
+  dropOldExample(d);
   // Anti-gaspi : dates des ingrédients du bar (voir gaspi.js) ; une date illisible est oubliée.
   if (!isPlainObj(d.fresh)) d.fresh = {};
   d.carnet = carnetClean(d.carnet); // carnet.js : entrées illisibles oubliées
@@ -370,10 +391,44 @@ async function adminCheck() {
   try { ok = (await (await sbAuthed('rest/v1/rpc/is_admin', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' })).json()) === true; }
   catch (e) { return ADMIN.ok; }
   const was = ADMIN.ok; ADMIN.ok = ok; ADMIN.checked = true;
+  if (ok) loadReviewPhotos().catch(() => { });
   if (ACC.s && !!ACC.s.admin !== ok) await accSetSession({ ...ACC.s, admin: ok });
   if (!ok && toMyVersions(realS())) { save(); if (!sheetState) render(); }
   if (was !== ok && UI.view === 'data' && !sheetState) render();
   return ok;
+}
+/* ---------- photos à revoir (licence non validée) ----------
+   Elles sont copiées dans l'espace privé « photos-revue » de la base (supabase/photos-revue.sql), lisible par les admins seuls :
+   avant la 1.0, un bouton du panneau « Photos avant la 1.0 » (Données) les y copie depuis le dossier photos/ du site. À la 1.0,
+   leurs fichiers quittent le site public, et le mode admin les affiche depuis cet espace, avec la mention « à vérifier ».
+   Les images sont lues avec le jeton du compte et gardées en mémoire le temps de la session (adresses blob:), jamais enregistrées. */
+const REVIEW = new Map(); // id de recette → adresse blob: de la photo privée
+const reviewSrc = r => (PUBLIC_RELEASE && ADMIN.ok && r && r.src === 'builtin' && REVIEW.get(r.id)) || '';
+const reviewIds = () => Object.keys(PHOTOS).filter(id => photoState(id) !== 'ok' && /^photos\/[a-z0-9-]+\.(jpe?g|png|webp)$/.test(PHOTOS[id]) && BUILTIN.has(id));
+const reviewName = id => id + PHOTOS[id].slice(PHOTOS[id].lastIndexOf('.'));
+async function reviewHave() {
+  const res = await sbAuthed('storage/v1/object/list/photos-revue', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ prefix: '', limit: 1000 }) });
+  return new Set((await res.json()).map(o => o.name));
+}
+async function shelterPhotos() {
+  const have = await reviewHave(), todo = reviewIds().filter(id => !have.has(reviewName(id))); let n = 0;
+  for (const id of todo) {
+    const res = await fetch(PHOTOS[id], { cache: 'no-store' }); if (!res.ok) throw new Error(`${PHOTOS[id]} introuvable`);
+    const blob = await res.blob();
+    await sbAuthed(`storage/v1/object/photos-revue/${reviewName(id)}`, { method: 'POST', headers: { 'Content-Type': blob.type || 'image/jpeg', 'x-upsert': 'true' }, body: blob });
+    n++; const st = $('#shelter-st'); if (st) st.textContent = `Copie en cours : ${n} sur ${todo.length}…`;
+  }
+  return n;
+}
+async function loadReviewPhotos() {
+  if (!PUBLIC_RELEASE || !ADMIN.ok || REVIEW.size) return;
+  const have = await reviewHave(); let n = 0;
+  for (const id of reviewIds()) {
+    if (!have.has(reviewName(id)) || !ADMIN.ok) continue;
+    const res = await sbAuthed(`storage/v1/object/authenticated/photos-revue/${reviewName(id)}`);
+    REVIEW.set(id, URL.createObjectURL(await res.blob())); n++;
+  }
+  if (n && !sheetState) render();
 }
 async function sbAuthed(path, opts) {
   const tok = await accToken(), o = opts || {};
@@ -608,10 +663,10 @@ const homeLink = (prepId, ingId) => {
 /* Proportions des photos du catalogue déjà chargées : une vue reconstruite (retour en arrière…) les reçoit dès le départ,
    sinon l'image s'afficherait un instant avec le cadrage par défaut avant son évènement « load ». */
 const PHOTO_R = new Map();
-const visual = r => { if (!okPhoto(r.photo)) return glassSVG(r.glass, okColor(r.color), r.garn, r.rim);
-  const k = PHOTO_R.get(r.photo);
+const visual = r => { const src = okPhoto(r.photo) || reviewSrc(r); if (!src) return glassSVG(r.glass, okColor(r.color), r.garn, r.rim);
+  const k = PHOTO_R.get(src);
   const st = [k ? `--r:${k}` : '', +r.photoPx ? `--px:${+r.photoPx}` : '', +r.photoPy ? `--py:${+r.photoPy}` : ''].filter(Boolean).join(';');
-  return `<img src="${r.photo}" data-rid="${esc(r.id)}" alt="" loading="lazy" decoding="async"${st ? ` style="${st}"` : ''}>`; };
+  return `<img src="${src}" data-rid="${esc(r.id)}" alt="" loading="lazy" decoding="async"${st ? ` style="${st}"` : ''}>`; };
 /* Proportions réelles de chaque photo affichée (voir « Photos » dans app.css) : sert au cadrage paysage / portrait des photos en croix. */
 document.addEventListener('load', e => {
   const i = e.target; if (!i || i.tagName !== 'IMG' || !i.naturalHeight) return;
@@ -819,7 +874,6 @@ function renderCatalogue(m) {
   const tags = normTags(S.recipes.flatMap(r => r.tags));
   const nf = filterCount();
   m.innerHTML = `
-  ${S.example ? `<div class="note-banner"><p><b>Données d'exemple.</b> Le bar, les notes et les listes sont pré-remplis pour la découverte. Tout reste modifiable.</p><button class="btn small" data-act="dismiss-example">Compris</button></div>` : ''}
   ${moveBanner()}
   ${deferredInstall && !S.installDismissed && !isStandalone() && !isSamsung() ? `<div class="note-banner install"><p><b>Installer Zeste</b> pour l'ouvrir comme une appli, même hors ligne.</p><div class="row-btns"><button class="btn small ghost" data-act="install-later">Plus tard</button><button class="btn small primary" data-act="install">Installer</button></div></div>` : ''}
   <h1 class="view">Catalogue</h1>
@@ -1009,7 +1063,7 @@ function renderHome(m) {
   const abv = feat ? estAbv(feat) : null;
   m.innerHTML = `
   ${late ? `<div class="late" role="note"><div><b>Il est <span class="now-h">${esc(hour)}</span>.</b> Un verre d’eau entre deux cocktails, et pas de volant ce soir. Besoin d’en parler ? Alcool Info Service répond au <b>0 980 980 930</b> de 8 h à 23 h, tous les jours (appel anonyme et non surtaxé). En dehors de ces horaires, leur site propose questions-réponses et forums : <a href="https://www.alcool-info-service.fr" target="_blank" rel="noopener">alcool-info-service.fr</a>, rubrique « En parler ».</div><button class="btn small" data-act="late-ok">Compris</button></div>` : ''}
-  ${S.example ? `<div class="note-banner"><p><b>Données d'exemple.</b> Le bar, les notes et les listes sont pré-remplis pour la découverte. Tout reste modifiable.</p><button class="btn small" data-act="dismiss-example">Compris</button></div>` : ''}
+  ${!S.owned.length ? `<div class="note-banner"><p><b>Le bar est vide.</b> Avec ses bouteilles, l'accueil montre ce qui est réalisable.</p><button class="btn small primary" data-act="go-bar">Remplir le bar</button></div>` : ''}
   ${moveBanner()}
   ${deferredInstall && !S.installDismissed && !isStandalone() && !isSamsung() ? `<div class="note-banner install"><p><b>Installer Zeste</b> pour l'ouvrir comme une appli, même hors ligne.</p><div class="row-btns"><button class="btn small ghost" data-act="install-later">Plus tard</button><button class="btn small primary" data-act="install">Installer</button></div></div>` : ''}
   ${yearHomeHTML()}
@@ -1488,17 +1542,27 @@ function renderData(m) {
     <p class="err" id="imp-err" hidden></p>
     <div class="row-btns"><button class="btn small danger" data-act="import">${UI.confirm === 'import' ? 'Confirmer : remplacer les données' : 'Restaurer'}</button></div>
   </section>
-  <section class="panel"><h2>Repartir de l'exemple</h2>
-    <p class="hint">Efface les recettes, le bar et les listes, et recharge le catalogue de départ.${ACC.s ? ' Avec un compte connecté, ils sont aussi effacés du compte.' : ''}</p>
-    <div class="row-btns"><button class="btn small danger" data-act="reset">${UI.confirm === 'reset' ? 'Confirmer la réinitialisation' : 'Réinitialiser'}</button></div>
+  <section class="panel"><h2>Tout effacer</h2>
+    <p class="hint">Efface le bar, les listes, les étoiles, les avis, les créations, la verrerie et le carnet de cet appareil, et recharge le catalogue.${ACC.s ? ' Avec un compte connecté, ils sont aussi effacés du compte.' : ''}</p>
+    <div class="row-btns"><button class="btn small danger" data-act="reset">${UI.confirm === 'reset' ? 'Confirmer : tout effacer' : 'Tout effacer'}</button></div>
   </section>
   </div>`;
+  shelterStatus();
   const el = $('#st-size');
   if (navigator.storage && navigator.storage.estimate) navigator.storage.estimate().then(e => { if (el) el.textContent = `Espace utilisé : ${fr((e.usage || 0) / 1048576)} Mo.`; }).catch(() => { if (el) el.textContent = ''; });
   else if (el) el.textContent = '';
 }
 
 /* Suivi des licences de photos, visible seulement pendant le développement (voir PHOTO_STATUS dans data.js). */
+/* Texte d'état de la mise à l'abri : combien des photos à revoir sont déjà dans l'espace privé. */
+function shelterStatus() {
+  if (!$('#shelter-st')) return;
+  const ids = reviewIds();
+  reviewHave().then(have => {
+    const n = ids.filter(id => have.has(reviewName(id))).length, st = $('#shelter-st'); if (!st) return;
+    UI.shelter = n === ids.length ? `Les ${n} photos sont à l'abri.` : `${n} sur ${ids.length} à l'abri.`; st.textContent = UI.shelter;
+  }).catch(e => { const st = $('#shelter-st'); if (st) st.textContent = /not found|introuvable/i.test(e.message) ? "Espace privé absent : lancer d'abord supabase/photos-revue.sql." : 'État inconnu (hors ligne ?).'; });
+}
 function photoReviewPanel() {
   if (PUBLIC_RELEASE) return '';
   const g = { ok: [], test: [], unverified: [] };
@@ -1509,6 +1573,10 @@ function photoReviewPanel() {
     <p class="hint">${n} validée${n > 1 ? 's' : ''}, ${g.test.length} pour les essais seulement, ${g.unverified.length} à vérifier. Seules les photos validées seront dans la version publique : les autres reviendront à l'illustration du verre.</p>
     ${g.test.length ? `<h3 class="lbl">Pour les essais seulement</h3><ul class="pstat">${g.test.map(line).join('')}</ul>` : ''}
     ${g.unverified.length ? `<h3 class="lbl">À vérifier</h3><ul class="pstat">${g.unverified.map(line).join('')}</ul>` : ''}
+    ${ADMIN.ok && reviewIds().length ? `<h3 class="lbl">Mise à l'abri</h3>
+    <p class="hint">À la 1.0, ces photos quittent le site public. Copiées avant dans l'espace privé de la base, elles restent visibles en mode admin, le temps de les remplacer.</p>
+    <p class="hint" id="shelter-st">${UI.shelter || 'Vérification de l\'espace privé…'}</p>
+    <div class="row-btns"><button class="btn small" data-act="photos-shelter">Copier les photos dans l'espace privé</button></div>` : ''}
   </section>`;
 }
 
@@ -1659,6 +1727,7 @@ function creditHTML(r) {
 }
 /* En développement seulement : rappelle le statut de licence d'une photo du dossier photos/ (PHOTO_STATUS dans data.js). */
 function photoFlagHTML(r) {
+  if (reviewSrc(r) && !okPhoto(r.photo)) return '<p class="photo-credit photo-flag">Photo à vérifier, visible en mode admin seulement : elle n\'est pas dans la version publique.</p>';
   if (PUBLIC_RELEASE || r.src !== 'builtin' || !/^photos\//.test(r.photo || '')) return '';
   const s = photoState(r.id); if (s === 'ok') return '';
   return `<p class="photo-credit photo-flag">${s === 'test' ? 'Photo pour les essais seulement : elle sera retirée de la version publique.' : 'Licence de la photo à vérifier : elle ne sera pas dans la version publique tant qu\'elle n\'est pas validée.'}</p>`;
@@ -2741,7 +2810,13 @@ document.addEventListener('click', async e => {
     case 'go-easy': UI.f = F_DEFAULT(); UI.f.level = 'easy'; UI.q = ''; UI.avail = 'all'; navView('catalogue'); break;
     case 'go-colls': UI.listTab = 'coll'; navView('lists'); break;
     case 'by-tag': UI.f = F_DEFAULT(); UI.f.tag = b.dataset.v; UI.filtersOpen = true; UI.q = ''; UI.avail = 'all'; closeSheetRaw(); { const fromHome = !history.state || history.state.view === 'home'; UI.view = 'catalogue'; render(); if (fromHome) replaceNav(); else replaceNav(); } break;
-    case 'dismiss-example': S.example = false; save(); render(); break;
+    case 'go-bar': navView('bar'); break;
+    case 'photos-shelter': {
+      b.disabled = true;
+      shelterPhotos().then(n => { b.disabled = false; UI.shelter = ''; toast(n ? `${n} ${plural(n, 'photo')} ${n > 1 ? 'copiées' : 'copiée'} dans l'espace privé` : 'Toutes les photos sont déjà à l\'abri'); shelterStatus(); })
+        .catch(e => { toast('Copie impossible : ' + e.message); b.disabled = false; });
+      break;
+    }
     case 'rate-clear': commitRate(id, 0); break;
     case 'tog-list': { const l = S.lists.find(x => x.id === b.dataset.list); if (!l) break; l.items = l.items.includes(id) ? l.items.filter(x => x !== id) : [...l.items, id]; save(); openDetail(id, true); break; }
     case 'note-vis': { flushNote(); const cur = S.notes[id] || { text: '', at: Date.now() }; S.notes[id] = Object.assign({}, cur, { pub: b.dataset.v === '1' }); save(); openDetail(id, true); break; }
@@ -2935,11 +3010,11 @@ document.addEventListener('click', async e => {
       let d; try { d = JSON.parse(txt); } catch (x) { er.textContent = 'Ce texte n\'est pas une sauvegarde lisible (JSON invalide).'; er.hidden = false; UI.confirm = null; break; }
       if (!validData(d)) { er.textContent = 'Format non reconnu : il faut une sauvegarde de Zeste.'; er.hidden = false; UI.confirm = null; break; }
       if (UI.confirm !== 'import') { UI.confirm = 'import'; b.textContent = 'Confirmer : remplacer les données'; break; }
-      S = upgrade(Object.assign({ unit: 'ml', ratings: {}, notes: {}, owned: [], lists: [{ id: 'fav', name: 'Favoris', fixed: true, items: [] }, { id: 'try', name: 'À essayer', fixed: true, items: [] }] }, d, { example: false }));
+      S = upgrade(Object.assign({ unit: 'ml', ratings: {}, notes: {}, owned: [], lists: [{ id: 'fav', name: 'Favoris', fixed: true, items: [] }, { id: 'try', name: 'À essayer', fixed: true, items: [] }] }, d, { example: false })); // une sauvegarde restaurée est gardée telle quelle, même l'ancien exemple
       UI.confirm = null; UI.impText = ''; UI.impName = ''; flushSave(); render(); toast(`${S.recipes.length} recettes restaurées`); break;
     }
     case 'reset':
-      if (UI.confirm === 'reset') { S = seed(); UI.confirm = null; save(); UI.view = 'catalogue'; render(); toast('Exemple rechargé'); }
+      if (UI.confirm === 'reset') { S = seed(); UI.confirm = null; save(); UI.view = 'catalogue'; render(); toast('Données effacées'); }
       else { UI.confirm = 'reset'; renderData($('#view')); }
       break;
   }
