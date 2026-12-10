@@ -55,7 +55,7 @@ Le carnet chez un invité de party, le verre « Servi » qui n'y entre pas, la s
 d'une base où `carnet.sql` n'a pas encore été lancé sont vérifiés dans `tests/party/e2e.mjs`.
 
 `credits.mjs` : crédit sous la photo d'une recette (auteur lié à la source, nom de la licence lié à son texte : CC BY, BY-SA,
-BY-ND, BY-NC…, CC0, Unsplash ; rien pour une licence inconnue) et page « Mentions et confidentialité » sans liste en double.
+BY-ND, BY-NC…, CC0, Unsplash ; rien pour une licence inconnue) et page « Mentions légales » sans liste en double.
 
 ```sh
 PLAYWRIGHT=/chemin/vers/node_modules/playwright node tests/nouveautes/credits.mjs
@@ -75,4 +75,14 @@ PLAYWRIGHT=/chemin/vers/node_modules/playwright node tests/nouveautes/credits.mj
 
 ```sh
 PLAYWRIGHT=/chemin/vers/node_modules/playwright node tests/nouveautes/donnees-neuves.mjs
+```
+
+`pages-legales.mjs` : liens « Mentions légales » et « Confidentialité » en bas de chaque écran ; Mentions (éditeur et directeur de la
+publication, contact, hébergeurs, public majeur, santé, sans la confidentialité) ; « Signaler un problème » (e-mail vers contact@, objet,
+version, mode, écran, navigateur, aucune donnée perso) ; phrase sous le formulaire de compte et son lien ; Confidentialité (les
+informations de l'article 13 une à une, lien CNIL, aucun tutoiement) ; thème sombre sur ordinateur ; balises Open Graph, image
+1200 × 630, captures du manifeste (taille réelle = taille déclarée, proportions acceptées par Chrome).
+
+```sh
+PLAYWRIGHT=/chemin/vers/node_modules/playwright node tests/nouveautes/pages-legales.mjs
 ```

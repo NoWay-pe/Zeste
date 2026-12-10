@@ -765,6 +765,9 @@ input[list]::-webkit-list-button{display:none !important}
 .legal .btn.link{font-size:12px}
 .legal-big{margin:0 0 14px;font-size:15px;font-weight:600}
 .about{display:flex;flex-direction:column;gap:14px;max-width:720px}
+.about a{color:var(--accent);text-underline-offset:3px}
+.about ul.plain{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px}
+.about ul.plain li{line-height:1.5}
 .pstat{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px;font-size:13px;color:var(--muted)}
 .pstat b{color:var(--fg);font-weight:600}
 .pstat a{color:inherit;text-underline-offset:2px}

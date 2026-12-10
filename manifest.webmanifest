@@ -46,5 +46,49 @@
       "type": "image/svg+xml",
       "purpose": "any"
     }
+  ],
+  "screenshots": [
+    {
+      "src": "icons/captures/telephone-accueil.jpg",
+      "sizes": "780x1688",
+      "type": "image/jpeg",
+      "form_factor": "narrow",
+      "label": "Accueil : la recette du moment et ce que le bar permet de préparer"
+    },
+    {
+      "src": "icons/captures/telephone-catalogue.jpg",
+      "sizes": "780x1688",
+      "type": "image/jpeg",
+      "form_factor": "narrow",
+      "label": "Catalogue : les recettes réalisables avec le bar"
+    },
+    {
+      "src": "icons/captures/telephone-fiche.jpg",
+      "sizes": "780x1688",
+      "type": "image/jpeg",
+      "form_factor": "narrow",
+      "label": "Fiche d'une recette"
+    },
+    {
+      "src": "icons/captures/telephone-bar.jpg",
+      "sizes": "780x1688",
+      "type": "image/jpeg",
+      "form_factor": "narrow",
+      "label": "Mon bar : les bouteilles et ce qu'elles débloquent"
+    },
+    {
+      "src": "icons/captures/ordinateur-accueil.jpg",
+      "sizes": "1360x850",
+      "type": "image/jpeg",
+      "form_factor": "wide",
+      "label": "Accueil sur ordinateur"
+    },
+    {
+      "src": "icons/captures/ordinateur-catalogue.jpg",
+      "sizes": "1360x850",
+      "type": "image/jpeg",
+      "form_factor": "wide",
+      "label": "Catalogue sur ordinateur"
+    }
   ]
 }

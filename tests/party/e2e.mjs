@@ -474,7 +474,7 @@ await shot(host, '30-fiche-recette-sombre');
 await host.$eval('[data-act="share-close"]', b => b.click());
 
 // ---------- confidentialité ----------
-await host.evaluate(() => { closeSheetRaw(); navView('about'); });
+await host.evaluate(() => { closeSheetRaw(); navView('privacy'); });
 await host.waitForSelector('#confidentialite');
 ok(/48 h/.test(await host.textContent('#confidentialite')), 'page Confidentialité');
 await host.evaluate(() => document.querySelector('#confidentialite').scrollIntoView()); await shot(host, '29-confidentialite');

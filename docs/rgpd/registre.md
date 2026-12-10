@@ -1,0 +1,61 @@
+# Registre des traitements de Zeste
+
+D'après le modèle de registre simplifié de la CNIL. Responsable : Noé PERRIER, éditeur de Zeste, à titre personnel
+(contact@zeste-cocktail.fr). Pas de délégué à la protection des données (non obligatoire). Mis à jour le 10 décembre 2026 (v0.67.0).
+La page « Confidentialité » de l'appli (`renderPrivacy` dans `app.js`) dit la même chose aux utilisateurs : les garder d'accord.
+
+## 1. Comptes et synchronisation
+
+| | |
+| --- | --- |
+| Finalité | Retrouver ses données sur plusieurs appareils ; sécurité du compte (confirmation de l'adresse, mot de passe oublié, code de suppression) |
+| Base légale | Exécution du contrat (le compte est demandé par la personne, il est facultatif) |
+| Personnes | Utilisateurs qui créent un compte |
+| Données | Adresse e-mail, mot de passe (haché par Supabase Auth), dates de connexion ; données de l'appli par section (`user_data` : bar, listes, étoiles, avis, créations, préparations, collections, courses, réglages, verrerie, carnet) ; photos des créations (`user-photos`) ; profil (`profiles` : prénom affiché en party, réglages de partage) |
+| Destinataires | La personne seule (règles RLS) ; l'éditeur, en tant qu'administrateur de la base, en cas de besoin technique |
+| Sous-traitants | Supabase (base, Auth, stockage, région eu-west-1, Irlande) ; Brevo (envoi des e-mails, France) |
+| Transferts hors UE | Supabase, Inc. est américaine : clauses contractuelles types (DPA de Supabase) |
+| Durée | Jusqu'à la suppression du compte par la personne (Données › Compte › Supprimer le compte) |
+| Sécurité | RLS sur chaque table, fonctions `security definer` limitées, HTTPS, code e-mail de moins de 15 min pour supprimer le compte |
+
+## 2. Zeste party
+
+| | |
+| --- | --- |
+| Finalité | Montrer le bar de l'hôte à ses invités et recevoir leurs envies pendant une soirée |
+| Base légale | Exécution du contrat (hôte) ; pour les invités sans compte, le service qu'ils demandent en rejoignant |
+| Personnes | Hôtes (comptes), invités (sans compte) |
+| Données | Vitrine choisie par l'hôte (bar, créations, listes, étoiles, avis publics) ; prénom et envies des invités ; secret d'invité (haché SHA-256) ; adresse IP d'un code erroné |
+| Destinataires | L'hôte et ses invités |
+| Sous-traitants | Supabase |
+| Durée | Journal de la party : 48 h après la fin (ou tout de suite à la demande de l'hôte). Code erroné : 1 h |
+
+## 3. Limite des essais et journaux techniques
+
+| | |
+| --- | --- |
+| Finalité | Protéger le service contre les abus (essais de codes de party, robots) |
+| Base légale | Intérêt légitime |
+| Données | Adresse IP, type de navigateur, date |
+| Sous-traitants | GitHub Pages (hébergement du site, États-Unis, cadre de protection des données UE–États-Unis ou clauses types) ; Supabase |
+| Durée | 1 h pour les essais de code ; journaux des hébergeurs selon leurs propres durées |
+
+## 4. Contact
+
+| | |
+| --- | --- |
+| Finalité | Répondre aux questions, signalements de problème et demandes d'exercice des droits |
+| Base légale | Intérêt légitime (répondre à qui écrit) ; obligation légale pour les demandes de droits |
+| Données | Adresse e-mail, contenu du message, informations techniques jointes par « Signaler un problème » (version, navigateur, taille d'écran) |
+| Sous-traitant | OVH (boîte contact@zeste-cocktail.fr, France) |
+| Durée | Le temps de traiter la demande, puis suppression (au plus un an) |
+
+## À venir avec la 1.0
+
+À compléter quand ils sortent : publications de recettes par les utilisateurs (nom affiché, modération, signalements gardés un an),
+tendances (calcul de nuit, seuil de 5 comptes, opposition dans Compte), effacement des comptes sans connexion depuis 2 ans.
+
+## Une fois, hors du code
+
+- Accepter le DPA de Supabase (tableau de bord, réglages de l'organisation, « Legal Documents » ; texte sur supabase.com/legal/dpa) et celui de Brevo (paramètres du compte), et garder la date ici.
+- Relire ce registre à chaque nouveau traitement.

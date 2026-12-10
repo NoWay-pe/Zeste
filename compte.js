@@ -491,7 +491,7 @@ function accPanel() {
     <label class="field" for="acc-pass"><span>Mot de passe</span><input type="password" id="acc-pass" autocomplete="current-password" minlength="6"></label>
     ${err}
     <div class="row-btns"><button type="button" class="btn small primary" data-act="acc-login">Se connecter</button><button type="button" class="btn small" data-act="acc-signup">Créer un compte</button>${ACC_EMAIL_CODE ? '<button type="button" class="btn small" data-act="acc-send">Recevoir un code par e-mail</button>' : ''}</div>
-    <p class="hint">Les données déjà sur cet appareil sont ajoutées au compte.</p>
+    <p class="hint">Les données déjà sur cet appareil sont ajoutées au compte. L'adresse e-mail sert seulement à la connexion et aux codes de sécurité. <button type="button" class="linkish" data-act="view" data-v="privacy">Confidentialité</button></p>
     <div class="row-btns"><button type="button" class="btn link" data-act="acc-forgot">Mot de passe oublié ?</button></div>
   </section>`;
 }
