@@ -43,6 +43,7 @@ const JPEG = Buffer.from('/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAgGBgcGBQgHBwcJCQgKDB
 const log = { otp: [], verify: [], logout: [], storage: [] };
 const browser = await chromium.launch({ executablePath: process.env.CHROME || '/usr/bin/google-chrome', args: ['--no-sandbox'] });
 const c = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, serviceWorkers: 'block', locale: 'fr-FR', timezoneId: 'Europe/Paris' });
+await c.addInitScript(() => localStorage.setItem('zeste.intro', 'off')); // sans présentation ni astuces (accueil.js)
 let codeOk = '424242';
 await c.route(SBURL + '/**', async route => {
   const r = route.request(), u = new URL(r.url()), body = () => { try { return JSON.parse(r.postData() || '{}'); } catch (e) { return {}; } };

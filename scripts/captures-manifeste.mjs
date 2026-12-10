@@ -18,6 +18,7 @@ const web = http.createServer((q, s) => {
 const b = await chromium.launch({ executablePath: process.env.CHROME || '/usr/bin/google-chrome', args: ['--no-sandbox'] });
 async function page(opt) {
   const c = await b.newContext({ ...opt, serviceWorkers: 'block', locale: 'fr-FR', timezoneId: 'Europe/Paris', colorScheme: 'light' });
+  await c.addInitScript(() => localStorage.setItem('zeste.intro', 'off')); // sans présentation ni astuces (accueil.js)
   await c.route('https://*.supabase.co/**', r => r.abort());
   await c.clock.setFixedTime(new Date('2026-12-12T18:30:00+01:00'));
   const p = await c.newPage(); await p.goto('http://localhost:54352/');

@@ -15,6 +15,7 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
 const b = await chromium.launch({ executablePath: process.env.CHROME || '/usr/bin/google-chrome', args: ['--no-sandbox'] });
 async function page(opt, scheme) {
   const c = await b.newContext({ ...opt, serviceWorkers: 'block', locale: 'fr-FR', timezoneId: 'Europe/Paris', colorScheme: scheme || 'light' });
+  await c.addInitScript(() => localStorage.setItem('zeste.intro', 'off')); // sans présentation ni astuces (accueil.js)
   await c.route('https://*.supabase.co/**', r => r.abort());
   const p = await c.newPage(); p.errors = []; p.on('pageerror', e => p.errors.push(e.message));
   await p.goto('http://localhost:54353/'); await p.waitForFunction(() => document.querySelector('#view').children.length > 0);

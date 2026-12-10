@@ -86,3 +86,16 @@ informations de l'article 13 une à une, lien CNIL, aucun tutoiement) ; thème s
 ```sh
 PLAYWRIGHT=/chemin/vers/node_modules/playwright node tests/nouveautes/pages-legales.mjs
 ```
+
+`accueil.mjs` : chaque appareil imité par son user agent (Android Chrome, Samsung Internet, Firefox Android, Safari et Chrome sur iPhone,
+Chrome et Firefox sur Windows, Safari sur Mac, Edge sur Linux) et l'appli installée par `display-mode`. Bienvenue (sans alcool, majeurs,
+santé, focus sur le titre), installation (fenêtre du système imitée : bouton, invite ouverte, « Zeste est installée » ; gestes propres à
+chaque appareil ; fenêtre au centre sur ordinateur), grille du bar (24 cases, compteur égal au catalogue, sans date d'ouverture, décocher),
+compte (champ e-mail prêt), « Passer la présentation », astuces (une fois chacune, gardées après rechargement), rappel d'installation unique
+(« Comment faire », Échap, « Plus tard » définitif ; jamais dans l'appli installée ni sur Firefox ordinateur), « Revoir la présentation »,
+« Tout effacer », liens de recette et d'invitation, appareil déjà utilisé, clavier. Les autres suites coupent l'accueil
+(`localStorage['zeste.intro'] = 'off'`).
+
+```sh
+PLAYWRIGHT=/chemin/vers/node_modules/playwright node tests/nouveautes/accueil.mjs
+```

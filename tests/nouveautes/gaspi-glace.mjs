@@ -24,6 +24,7 @@ const MOBILE = { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, is
 const DESKTOP = { viewport: { width: 1360, height: 900 } };
 async function page(name, opt, scheme) {
   const c = await browser.newContext({ ...opt, serviceWorkers: 'block', locale: 'fr-FR', timezoneId: 'Europe/Paris', colorScheme: scheme || 'light' });
+  await c.addInitScript(() => localStorage.setItem('zeste.intro', 'off')); // sans présentation ni astuces (accueil.js)
   await c.route('https://*.supabase.co/**', r => r.abort());
   const p = await c.newPage(); p.errors = [];
   p.on('pageerror', e => { p.errors.push(e.message); console.log(`[${name}] erreur JS :`, e.message); });
