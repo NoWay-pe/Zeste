@@ -117,6 +117,8 @@ Supabase › Authentication › URL Configuration : Site URL `https://zeste-cock
   5. Authentication › URL Configuration : l'adresse de l'appli en Site URL et dans les Redirect URLs.
   6. Authentication › Rate Limits : ajuster le nombre d'e-mails par heure si besoin.
 - Zeste party (`supabase/party.sql`) : un hôte connecté reçoit des invités sans compte, qui voient son bar et lui signalent leurs envies.
+  - La party porte un nom facultatif choisi par l'hôte (colonne `title`, 40 caractères, ex. « Soirée d'Halloween ») ; sans nom, « Chez <prénom> ».
+    Le prénom de l'hôte reste à part (« Création de Noé », « Réalisables chez Noé »).
   - Dans l'appli (`party.js`) : bouton Party (deux verres) en haut de l'écran, ou dans la barre latérale sur ordinateur. L'hôte choisit ce qu'il montre
     (bar, bouteilles à ne pas proposer, préparations, créations, verrerie, étoiles, avis publics, listes, carte de la soirée), réglages gardés
     dans `profiles.privacy`. Les avis privés, la liste de courses et l'e-mail ne partent jamais.

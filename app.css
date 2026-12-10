@@ -149,7 +149,7 @@ main{padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px
 }
 
 /* ---------- contrôles ---------- */
-input[type=text],input[type=search],input[type=number],input[type=url],input[type=email],input[type=password],select,textarea{font:inherit;font-size:15px;color:var(--fg);background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:9px 11px;width:100%;min-width:0}
+input[type=text],input[type=search],input[type=number],input[type=url],input[type=email],input[type=password],input[type=datetime-local],input[type=date],input[type=time],select,textarea{font:inherit;font-size:15px;color:var(--fg);background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:9px 11px;width:100%;min-width:0}
 textarea{resize:vertical;line-height:1.45}
 input[type=range]{accent-color:var(--accent);width:100%;min-width:0}
 input[type=checkbox]{accent-color:var(--ok)}
@@ -425,7 +425,7 @@ input[list]::-webkit-list-button{display:none !important}
 @media (max-width:480px){.tsl{grid-template-columns:1fr}.tsl .tseg{max-width:none}}
 /* Écrans tactiles : champs à 16 px (sinon Safari sur iPhone zoome la page à chaque saisie), curseurs du filtre plus faciles à attraper */
 @media (pointer:coarse){
-  input[type=text],input[type=search],input[type=number],input[type=url],input[type=email],input[type=password],select,textarea,.frow-tip input,.alt-row input,.alt-row select,.panel textarea{font-size:16px}
+  input[type=text],input[type=search],input[type=number],input[type=url],input[type=email],input[type=password],input[type=datetime-local],select,textarea,.frow-tip input,.alt-row input,.alt-row select,.panel textarea{font-size:16px}
   .dual,.dual input{height:36px}
   .dual input::-webkit-slider-runnable-track{height:36px}
   .dual input::-webkit-slider-thumb{width:28px;height:28px;margin-top:4px}
@@ -882,8 +882,12 @@ button.pw-name:hover{color:var(--accent)}
 .chk input{margin-top:4px;flex:none}
 .chk small{display:block;font-size:13px;color:var(--muted)}
 .chk-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:6px 12px}
-.pf-hide summary{cursor:pointer;font-size:14px;color:var(--muted);padding:2px 0 2px 28px}
-.pf-hide[open]{display:flex;flex-direction:column;gap:8px}
+/* Bouteilles à ne pas proposer : encadré rattaché à « Le bar », bien séparé des cases suivantes. */
+.pf-hide{margin:0 0 6px 28px;border:1px solid var(--line);border-radius:10px;background:var(--bg)}
+.pf-hide summary{cursor:pointer;font-size:14px;font-weight:600;color:var(--muted);padding:9px 12px;list-style-position:inside}
+.pf-hide[open] summary{border-bottom:1px solid var(--line)}
+.pf-hide[open]{display:flex;flex-direction:column;gap:10px;padding-bottom:12px}
+.pf-hide>p,.pf-hide>.chk-grid{margin:0 12px}
 .p-served{list-style:none;margin:0;padding:0;display:flex;flex-direction:column}
 .p-served li{display:flex;justify-content:space-between;gap:10px;padding:7px 0;border-top:1px solid var(--line)}
 .p-served li:first-child{border-top:0}
@@ -896,4 +900,7 @@ button.pw-name:hover{color:var(--accent)}
 .p-note{margin:0;padding:2px 0 2px 12px;border-left:3px solid var(--line);font-style:italic;white-space:pre-line}
 .p-note cite{display:block;font-style:normal;font-size:12px;color:var(--muted);margin-top:4px}
 .chip.static{cursor:default}
+/* Date et heure : même hauteur que les autres champs (Safari sur iPhone les affiche sans bordure ni hauteur sinon). */
+input[type=datetime-local]{-webkit-appearance:none;appearance:none;min-height:42px;display:block;text-align:left}
+input[type=datetime-local]::-webkit-date-and-time-value{text-align:left}
 .acc-del-h{margin:16px 0 4px;font-size:15px;color:var(--miss)}
