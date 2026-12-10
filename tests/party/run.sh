@@ -23,6 +23,9 @@ $P -d zt -f supabase/communaute.sql >/dev/null 2>&1   # relançable
 $P -d zt -f supabase/tendances.sql >/dev/null 2>&1
 $P -d zt -f supabase/tendances.sql >/dev/null 2>&1   # relançable
 $P -d zt -f supabase/securite.sql >/dev/null 2>&1
+$P -d zt -f tests/party/net-vault-mini.sql >/dev/null 2>&1
+$P -d zt -f supabase/inactifs.sql >/dev/null 2>&1
+$P -d zt -f supabase/inactifs.sql >/dev/null 2>&1   # relançable
 CONF=$(mktemp)
 cat > "$CONF" <<CONFEOF
 db-uri = "postgres://authenticator@localhost:$PGPORT/zt"
@@ -40,3 +43,4 @@ API="http://localhost:$API_PORT" PSQL="psql -h $PGHOST -p $PGPORT -U postgres -d
 API="http://localhost:$API_PORT" PSQL="psql -h $PGHOST -p $PGPORT -U postgres -d zt" node tests/party/securite.test.mjs
 API="http://localhost:$API_PORT" PSQL="psql -h $PGHOST -p $PGPORT -U postgres -d zt" node tests/party/communaute.test.mjs
 API="http://localhost:$API_PORT" PSQL="psql -h $PGHOST -p $PGPORT -U postgres -d zt" node tests/party/tendances.test.mjs
+API="http://localhost:$API_PORT" PSQL="psql -h $PGHOST -p $PGPORT -U postgres -d zt" node tests/party/inactifs.test.mjs
