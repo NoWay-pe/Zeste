@@ -22,7 +22,17 @@ revoke all on function public.handle_new_user() from public, anon, authenticated
 alter table zeste_party.attempts add column if not exists id bigint generated always as identity primary key;
 
 revoke all on public.profiles from public, anon, authenticated;
-grant select, update on public.profiles to authenticated;
+grant select on public.profiles to authenticated;
+-- Modification : seulement les colonnes que le compte peut changer (jamais « verified », voir communaute.sql).
+do $$
+declare c text;
+begin
+  foreach c in array array['display_name', 'privacy', 'public_name', 'updated_at'] loop
+    if exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'profiles' and column_name = c) then
+      execute format('grant update (%I) on public.profiles to authenticated', c);
+    end if;
+  end loop;
+end $$;
 revoke all on public.user_data from public, anon, authenticated;
 grant select, insert, update, delete on public.user_data to authenticated;
 

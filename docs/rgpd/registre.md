@@ -1,7 +1,7 @@
 # Registre des traitements de Zeste
 
 D'après le modèle de registre simplifié de la CNIL. Responsable : Noé PERRIER, éditeur de Zeste, à titre personnel
-(contact@zeste-cocktail.fr). Pas de délégué à la protection des données (non obligatoire). Mis à jour le 10 décembre 2026 (v0.67.0).
+(contact@zeste-cocktail.fr). Pas de délégué à la protection des données (non obligatoire). Mis à jour le 10 décembre 2026 (publications pour tous ajoutées).
 La page « Confidentialité » de l'appli (`renderPrivacy` dans `app.js`) dit la même chose aux utilisateurs : les garder d'accord.
 
 ## 1. Comptes et synchronisation
@@ -50,10 +50,22 @@ La page « Confidentialité » de l'appli (`renderPrivacy` dans `app.js`) dit la
 | Sous-traitant | OVH (boîte contact@zeste-cocktail.fr, France) |
 | Durée | Le temps de traiter la demande, puis suppression (au plus un an) |
 
+## 5. Publications pour tous
+
+| | |
+| --- | --- |
+| Finalité | Publier ses créations pour tous sous un nom affiché, les modérer avant publication, traiter les signalements |
+| Base légale | Exécution du contrat (la publication est demandée par la personne, avec sa certification et la licence accordée à Zeste) |
+| Personnes | Comptes qui publient ou signalent ; modérateurs |
+| Données | Nom affiché (pas l'e-mail) ; recette et photo publiées ; demandes (date de la certification, motif, réponse de la modération) ; signalements (compte, motif, note) |
+| Destinataires | Tout le monde pour les recettes publiées et le nom affiché ; la personne et la modération pour les demandes ; la modération pour les signalements |
+| Sous-traitants | Supabase |
+| Durée | Recette publiée : tant qu'elle n'est pas retirée (sur demande motivée), même après la suppression du compte, mais alors sans nom (« ancien membre »). Demandes traitées et signalements : 1 an. Demandes en attente : effacées avec le compte |
+
 ## À venir avec la 1.0
 
-À compléter quand ils sortent : publications de recettes par les utilisateurs (nom affiché, modération, signalements gardés un an),
-tendances (calcul de nuit, seuil de 5 comptes, opposition dans Compte), effacement des comptes sans connexion depuis 2 ans.
+À compléter quand ils sortent : tendances (calcul de nuit, seuil de 5 comptes, opposition dans Compte),
+effacement des comptes sans connexion depuis 2 ans.
 
 ## Une fois, hors du code
 

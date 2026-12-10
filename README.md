@@ -28,6 +28,7 @@ Zeste est une application web installable (PWA). Elle fonctionne hors ligne et g
 | `supabase/party.sql` | Zeste party : tables, fonctions et nettoyage (à lancer dans le SQL Editor, après `comptes.sql`) |
 | `supabase/suppression-compte.sql` | Suppression du compte par son propriétaire, confirmée par un code reçu par e-mail (après `party.sql`) |
 | `supabase/photos-revue.sql` | Espace privé `photos-revue` : photos du catalogue dont la licence n'est pas validée, lisibles par les admins seuls (après `catalogue.sql`) |
+| `supabase/communaute.sql` | Nom affiché, publication des créations pour tous avec modération avant publication, signalements, rôle « modérateur » (après `securite.sql`) |
 | `scripts/sauvegarde-catalogue.sh` | Copie du catalogue en ligne (et des photos rangées dans la base), lancée chaque lundi par `.github/workflows/sauvegarde-catalogue.yml` sur la branche `sauvegardes` |
 | `tests/party/` | Tests de `catalogue.sql`, `securite.sql`, `party.sql` sur un Postgres local avec PostgREST, et de la party en situation dans des navigateurs (`e2e.sh`) |
 | `tests/nouveautes/` | Recettes proches et mode préparation (`e2e.mjs`), anti-gaspi et liste de courses chiffrée (`gaspi-glace.mjs`), carnet et Mon année Zeste (`carnet.mjs`), appareil neuf et photos à l'abri (`donnees-neuves.mjs`), pages légales (`pages-legales.mjs`), accueil des nouveaux venus (`accueil.mjs`), en situation dans des navigateurs |
@@ -124,7 +125,7 @@ Supabase › Authentication › URL Configuration : Site URL `https://zeste-cock
   le compte (profil, données et party en cascade). Un jeton sans code validé depuis moins de 15 minutes est refusé : une session volée ou
   restée ouverte ne suffit pas. Les photos des créations sont d'abord téléchargées pour rester sur l'appareil, qui garde toutes ses données sans compte.
 - Mise en route des comptes dans Supabase (une fois) :
-  1. SQL Editor : lancer `supabase/catalogue.sql`, `supabase/comptes.sql`, puis `supabase/party.sql`, `supabase/suppression-compte.sql`, `supabase/securite.sql` et `supabase/photos-revue.sql`.
+  1. SQL Editor : lancer `supabase/catalogue.sql`, `supabase/comptes.sql`, puis `supabase/party.sql`, `supabase/suppression-compte.sql`, `supabase/securite.sql`, `supabase/photos-revue.sql` et `supabase/communaute.sql`.
   2. Authentication › Emails › SMTP Settings : brancher Brevo (hôte `smtp-relay.brevo.com`, port 587, identifiant et clé SMTP du compte Brevo,
      expéditeur dont l'adresse ou le domaine est validé dans Brevo). L'envoi par défaut de Supabase ne va qu'aux membres de l'équipe.
   3. Authentication › Emails › Templates : modèles « Confirm signup », « Reset password » et « Magic Link » de `supabase/modeles-emails.md` (avec le code `{{ .Token }}`).
@@ -212,6 +213,29 @@ La page **Mentions légales** (Données › À propos, ou lien en bas de chaque 
   Un seul rappel d'installation, à la 3ᵉ ouverture dans le navigateur. Données › À propos › « Revoir la présentation » remet tout à zéro.
 - État de l'appareil, jamais synchronisé : `S.intro` (`done`, `opens`, `tips`) et `S.installDismissed`. « Tout effacer » garde `S.intro`.
 - Tests automatiques : `localStorage['zeste.intro'] = 'off'` coupe présentation, astuces et rappel (les suites qui ne testent pas l'accueil le posent).
+
+## Publications pour tous (communauté)
+
+- Base (`supabase/communaute.sql`) ; l'appli suit dans une PR à part. Une création n'est visible de tous qu'après validation
+  par un modérateur ou l'admin (modération avant publication).
+- Nom affiché : `profiles.public_name`, 2 à 30 caractères, mots réservés refusés (`name_ok`), jamais l'e-mail. Les noms ne sont pas uniques.
+  `profiles.verified` (badge, plus tard) n'est modifiable que par l'éditeur : le compte n'a le droit de modifier que `display_name`,
+  `privacy`, `public_name` et `updated_at` (droits par colonne, posés aussi par `comptes.sql` et `securite.sql`).
+- Parcours, tout par fonctions `security definer` appelables avec un compte seulement :
+  - `community_submit(data, consent, recipe)` : demande de publication ou de modification, avec la certification et la licence
+    accordée à Zeste (`consent_at`). 5 demandes en attente par compte, 300 Ko par recette, photo de son propre dossier `user-photos`.
+    Une nouvelle demande pour la même recette remplace celle en attente ; une modification laisse la version validée en ligne.
+  - `community_cancel(id)` ; `community_remove_request(recipe, motif)` : le retrait se demande avec un motif (10 caractères au moins).
+  - `community_decide(id, accept | changes | refuse, code, réponse, photo)` : modérateur ; la photo est d'abord copiée par son appli
+    dans `photos/communaute/<id>.<ext>` (espace public). `community_moderate(recipe, hide | show | close | remove)`,
+    `community_reset_name(user)` (nom affiché inapproprié).
+  - `community_report(recipe, motif, note)` : 20 par jour et par compte ; au 3ᵉ signalement ouvert de comptes différents, la recette est masquée.
+- `community_recipes` : lisible par tous (y compris sans compte) sauf masquée ; l'auteur et la modération voient aussi les masquées.
+  `author_name` suit le nom affiché (déclencheur) ; à la suppression du compte, la recette reste avec `author` et `author_name` vides
+  (« Création d'un ancien membre ») et les demandes partent.
+- Nommer un modérateur (SQL Editor) : `insert into public.moderators (user_id) select id from auth.users where email = '…';`
+- Ménage (pg_cron, chaque nuit à 4 h 23 UTC) : signalements et demandes traitées de plus d'un an.
+- Tests : `tests/party/communaute.test.mjs` (lancé par `run.sh`).
 
 ## Confidentialité et RGPD
 
