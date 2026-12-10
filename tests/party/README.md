@@ -12,7 +12,7 @@ Il faut un Postgres local (16 ou plus, avec pgcrypto), PostgREST 12 (la version 
 POSTGREST=/chemin/vers/postgrest tests/party/run.sh
 ```
 
-Le script recrée la base `zt` à chaque lancement et y charge `comptes.sql`, `party.sql` et `suppression-compte.sql` (les deux derniers deux fois, pour vérifier qu'ils se relancent sans erreur).
+Le script recrée la base `zt` à chaque lancement et y charge `comptes.sql`, `carnet.sql`, `party.sql` et `suppression-compte.sql` (les trois derniers deux fois, pour vérifier qu'ils se relancent sans erreur).
 
 `compte.test.mjs` vérifie ensuite `supabase/suppression-compte.sql` : `delete_my_account()` refuse un jeton sans code e-mail validé
 depuis moins de 15 minutes (mot de passe seul, code trop ancien, lien de mot de passe oublié…), renvoie d'abord la liste des photos

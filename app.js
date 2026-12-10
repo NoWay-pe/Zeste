@@ -1,7 +1,7 @@
 /* Zeste : logique de l'application. Les données de départ sont dans data.js. */
 'use strict';
 
-const APP_VERSION = '0.64.0';
+const APP_VERSION = '0.65.0';
 const KEY = 'zeste-v1';
 const UNITS = [['ml', 'mL'], ['cl', 'cL'], ['oz', 'oz (→ mL)'], ['cup', 'cup (→ mL)'], 'g', ['', 'sans unité'], 'trait', 'goutte', 'c. de bar', 'c. à café', 'c. à soupe', 'pièce', 'feuille', 'brin', 'quartier', 'tranche', 'pincée', 'à compléter'];
 const UNIT_LBL = { ml: 'mL', cl: 'cL', oz: 'oz' }; // unités affichées (SI : litre en L majuscule)
@@ -53,7 +53,7 @@ function seed() {
     lists: [{ id: 'fav', name: 'Favoris', fixed: true, items: ['negroni', 'daiquiri'] }, { id: 'try', name: 'À essayer', fixed: true, items: ['last-word', 'mai-tai'] }],
     ratings: { negroni: 5, daiquiri: 4, bramble: 4.5 }, collections: [],
     notes: { negroni: { text: 'Parfait en apéro. Avec un vermouth plus vanillé, il devient plus rond. À tester avec un gin plus agrumes.', pub: false, at: Date.now() } },
-    unit: 'ml', example: true, shop: { recs: [] }, preps: clone(PREPS), prepsRemoved: [], glasses: [], glassPick: {}, fresh: {}
+    unit: 'ml', example: true, shop: { recs: [] }, preps: clone(PREPS), prepsRemoved: [], glasses: [], glassPick: {}, fresh: {}, carnet: {}
   };
 }
 /* Change l'identifiant d'une recette partout où il est cité (listes, notes, vues, courses, variantes). */
@@ -81,6 +81,7 @@ function upgrade(d) {
   if (!d.glassPick || typeof d.glassPick !== 'object') d.glassPick = {};
   // Anti-gaspi : dates des ingrédients du bar (voir gaspi.js) ; une date illisible est oubliée.
   if (!isPlainObj(d.fresh)) d.fresh = {};
+  d.carnet = carnetClean(d.carnet); // carnet.js : entrées illisibles oubliées
   Object.keys(d.fresh).forEach(id => { const e = d.fresh[id]; if (!isPlainObj(e) || !Number.isFinite(dayNum(e.at))) delete d.fresh[id]; });
   d.recipes.forEach(r => {
     delete r.iba;
@@ -1011,6 +1012,7 @@ function renderHome(m) {
   ${S.example ? `<div class="note-banner"><p><b>Données d'exemple.</b> Le bar, les notes et les listes sont pré-remplis pour la découverte. Tout reste modifiable.</p><button class="btn small" data-act="dismiss-example">Compris</button></div>` : ''}
   ${moveBanner()}
   ${deferredInstall && !S.installDismissed && !isStandalone() && !isSamsung() ? `<div class="note-banner install"><p><b>Installer Zeste</b> pour l'ouvrir comme une appli, même hors ligne.</p><div class="row-btns"><button class="btn small ghost" data-act="install-later">Plus tard</button><button class="btn small primary" data-act="install">Installer</button></div></div>` : ''}
+  ${yearHomeHTML()}
   ${feat ? `<section class="moment" style="--c:${okColor(feat.color)}">
     <button class="moment-v" data-act="open" data-id="${esc(feat.id)}" aria-label="${esc(feat.name)}">${visual(feat)}</button>
     <div class="moment-t" data-act="open" data-id="${esc(feat.id)}"><p class="eyebrow">${esc(M.title)} · <span class="now-h">${esc(hour)}</span></p><h1>${esc(feat.name)}</h1><p class="lead">${esc(M.lead)}</p>
@@ -1290,8 +1292,9 @@ function lrowHTML(r, own) {
 }
 function renderLists(m) {
   const own = ownedSet();
-  const tabs = `<div class="seg tabs" role="tablist" aria-label="Listes">${[['mine', 'Mes listes'], ['coll', 'Collections']].map(([v, l]) => `<button role="tab" data-act="list-tab" data-v="${v}" class="${UI.listTab === v ? 'on' : ''}" aria-selected="${UI.listTab === v}">${l}</button>`).join('')}</div>`;
+  const tabs = `<div class="seg tabs" role="tablist" aria-label="Listes">${[['mine', 'Mes listes'], ['coll', 'Collections'], ...(carnetOn() ? [['carnet', 'Carnet']] : [])].map(([v, l]) => `<button role="tab" data-act="list-tab" data-v="${v}" class="${UI.listTab === v ? 'on' : ''}" aria-selected="${UI.listTab === v}">${l}</button>`).join('')}</div>`;
   if (UI.listTab === 'coll') { m.innerHTML = `<h1 class="view">Listes</h1>${tabs}${renderCollTab()}`; return; }
+  if (UI.listTab === 'carnet' && carnetOn()) { m.innerHTML = `<h1 class="view">Listes</h1>${tabs}${carnetTabHTML()}`; return; }
   const rated = S.recipes.filter(r => S.ratings[r.id]).sort((a, b) => S.ratings[b.id] - S.ratings[a.id] || a.name.localeCompare(b.name, 'fr'));
   m.innerHTML = `<h1 class="view">Listes</h1>${tabs}
   <div class="lists-grid">
@@ -1989,6 +1992,7 @@ function openDetail(id, keep, back) {
       ${partyDetailBlock(r)}
       ${ro ? '' : `<div class="o4 lists-pick"><div class="chips" aria-label="Listes">${S.lists.map(l => { const on = l.items.includes(r.id); return `<button class="chip ${on ? 'on' : ''}" data-act="tog-list" data-list="${esc(l.id)}" data-id="${esc(r.id)}" aria-pressed="${on}">${on ? '✓ ' : '+ '}${esc(l.name)}</button>`; }).join('')}<button class="chip chip-new" data-act="new-list-open" data-id="${esc(r.id)}" aria-expanded="${UI.newList === r.id}">+ Nouvelle liste</button></div>
         ${UI.newList === r.id ? `<div class="inline-form"><input id="nl-detail" type="text" aria-label="Nom de la nouvelle liste" placeholder="Nom de la liste" maxlength="40" autocomplete="off"><button class="btn primary small" data-act="new-list-ok" data-id="${esc(r.id)}">Créer et ajouter</button><button class="btn small ghost" data-act="new-list-cancel" data-id="${esc(r.id)}">Annuler</button></div>` : ''}</div>`}
+      ${carnetRowHTML(r)}
     </div>
       <section class="sec ings-sec o5"><div class="shead"><h2>Ingrédients</h2><div class="seg mini" role="group" aria-label="Unité">${['ml', 'cl', 'oz'].map(u => `<button data-act="unit" data-v="${u}" class="${S.unit === u ? 'on' : ''}" aria-pressed="${S.unit === u}">${UNIT_LBL[u]}</button>`).join('')}</div></div>
         <div class="serv-row">${stepperHTML('serv', r, amtNow, cfgNow.vol ? 'Volume' : 'Nombre de verres')}${fitHTML(r, fit)}</div>
@@ -2788,6 +2792,7 @@ document.addEventListener('click', async e => {
     case 'ing-info': openIngInfo(id); break;
     case 'own-tog': { const on = !S.owned.includes(id); S.owned = on ? [...S.owned, id] : S.owned.filter(x => x !== id); freshOnOwn(id, on); save(); openIngInfo(id, true); break; }
     case 'open-prep': openPrep(id); break;
+    case 'carnet-add': case 'carnet-del': case 'carnet-more': case 'year-open': case 'year-later': carnetAct(a, b); break;
     case 'fresh-ok': case 'fresh-gone': case 'fresh-today': case 'fresh-clear': case 'prep-made': case 'keep-about': freshAct(a, id); break;
     case 'prepare': openMake(b.dataset.v, id); break;
     case 'prep-new': openPrepForm(null); break;
@@ -2907,8 +2912,8 @@ document.addEventListener('click', async e => {
       toast('Sauvegarde téléchargée'); break;
     }
     case 'copy-exp': {
-      try { navigator.clipboard.writeText(JSON.stringify(S)).then(() => toast('Sauvegarde copiée en texte'), () => toast('Copie refusée par le navigateur : utilise plutôt le téléchargement')); }
-      catch (err) { toast('Copie refusée par le navigateur : utilise plutôt le téléchargement'); }
+      try { navigator.clipboard.writeText(JSON.stringify(S)).then(() => toast('Sauvegarde copiée en texte'), () => toast('Copie refusée par le navigateur : utiliser plutôt le téléchargement')); }
+      catch (err) { toast('Copie refusée par le navigateur : utiliser plutôt le téléchargement'); }
       break;
     }
     case 'imp-pick': $('#imp-file').click(); break;

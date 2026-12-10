@@ -121,7 +121,8 @@ function makeAct(a, b) {
   switch (a) {
     case 'make-serv': { if (!o) return true; const c = servCfg(o); UI.serv[o.id] = clampServ(c, servAmt(o) + (+b.dataset.v) * c.step); openMake(kind, o.id, true); return true; }
     case 'make-step': makeStep(+b.dataset.v); return true;
-    case 'make-done': makeWake(false); closeSheet(); return true;
+    /* « Terminé » : la recette entre au carnet (message avec Annuler). « Servi », pendant une party, ne l'y met pas : le verre est pour un invité. */
+    case 'make-done': makeWake(false); closeSheet(); if (kind === 'r' && o) carnetAdd(o); return true;
     case 'make-serve': if (o) { openPourPick(o.id); if (PT.pour) PT.pour.after = 'make'; } return true;
   }
   return false;

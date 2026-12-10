@@ -35,3 +35,20 @@ PLAYWRIGHT=/chemin/vers/node_modules/playwright node tests/nouveautes/gaspi-glac
 
 Le bilan de glace et d'agrumes gardé à la fin d'une party, et le repère affiché au lancement et en pré-soirée, sont vérifiés
 dans `tests/party/e2e.mjs`.
+
+`carnet.mjs`, même principe, avec l'horloge du navigateur fixée (décembre 2026, janvier et février 2027) :
+
+- Carnet : entrées illisibles oubliées, limite de 5 000 entrées, « Ajouter au carnet » sur la fiche (verres choisis, recette au volume
+  comptée en verres de 15 cL, « Annuler »), ligne « Préparé 3 fois, la dernière… », « Terminé » en mode préparation (ajout avec
+  « Annuler », rien en quittant par « ‹ Fiche », rien pour une préparation maison), onglet Carnet (regroupé par mois, recette
+  supprimée, « Retirer » d'un geste avec « Annuler », entrées plus anciennes), rien dans une party, section « carnet » et fusion.
+- Mon année Zeste : ouverte du 1er au 31 janvier pour l'année écoulée, dès 10 entrées ; faits choisis (une recette sur un seul fait,
+  rien de ce que montre le bandeau, aucune quantité d'alcool), bandeau de l'accueil et « Plus tard », fenêtre de partage, images
+  claire et sombre, fermée en février.
+
+```sh
+PLAYWRIGHT=/chemin/vers/node_modules/playwright node tests/nouveautes/carnet.mjs
+```
+
+Le carnet chez un invité de party, le verre « Servi » qui n'y entre pas, la synchronisation de la section « carnet » et le cas
+d'une base où `carnet.sql` n'a pas encore été lancé sont vérifiés dans `tests/party/e2e.mjs`.

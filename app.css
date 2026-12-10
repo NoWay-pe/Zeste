@@ -1010,3 +1010,18 @@ input[type=date]::-webkit-date-and-time-value{text-align:left}
 .keep-warn{font-size:12px;margin-top:10px}
 .fresh-home .keep-warn{margin:2px 0 0}
 #conservation a{color:var(--accent);text-underline-offset:3px}
+
+/* ---------- carnet (carnet.js) ---------- */
+.carnet-row{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;margin-top:10px}
+.carnet-row .hint{margin:0}
+.carnet .shead{margin-top:18px}
+.carnet>.hint:first-child{margin-top:0}
+.carnet .year-hint{margin:6px 0 0}
+.carnet .note-banner.year{margin:12px 0 4px}
+.crow{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:10px;border-bottom:1px solid var(--line)}
+.crow .lrow{border-bottom:0}
+.crow>.btn{color:var(--muted)}
+.lrow.gone{cursor:default}
+.lrow.gone .lthumb{background:var(--surface-2)}
+.note-banner.year{border-color:var(--accent);border-style:solid}
+.note-banner.year b{color:var(--accent)}
