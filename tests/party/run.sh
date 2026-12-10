@@ -17,6 +17,7 @@ $P -d zt -f supabase/party.sql >/dev/null 2>&1   # le script doit pouvoir être 
 $P -d zt -f supabase/suppression-compte.sql >/dev/null 2>&1
 $P -d zt -f supabase/suppression-compte.sql >/dev/null 2>&1
 $P -d zt -f supabase/securite.sql >/dev/null 2>&1
+$P -d zt -f supabase/photos-revue.sql >/dev/null 2>&1
 $P -d zt -f supabase/securite.sql >/dev/null 2>&1
 CONF=$(mktemp)
 cat > "$CONF" <<CONFEOF

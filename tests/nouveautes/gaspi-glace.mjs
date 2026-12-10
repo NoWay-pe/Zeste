@@ -2,6 +2,7 @@
 // Sans réseau vers Supabase : catalogue de secours (data.js, durées KEEP_DAYS), données d'exemple. Les dates sont posées relativement à aujourd'hui.
 // Le repère glace et agrumes de la party est testé avec la party (tests/party/e2e.mjs). Captures dans $OUT (défaut /tmp/zeste-nouveautes).
 import http from 'node:http'; import fs from 'node:fs'; import path from 'node:path'; import { createRequire } from 'node:module';
+import { withExample } from './exemple.mjs';
 const require = createRequire(import.meta.url);
 const { chromium } = require(process.env.PLAYWRIGHT || 'playwright');
 const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), '../..');
@@ -28,6 +29,7 @@ async function page(name, opt, scheme) {
   p.on('pageerror', e => { p.errors.push(e.message); console.log(`[${name}] erreur JS :`, e.message); });
   p.on('dialog', d => { p.errors.push('dialogue : ' + d.message()); d.dismiss(); });
   await p.goto(APP); await p.waitForFunction(() => document.querySelector('#view').children.length > 0);
+  await withExample(p);
   return p;
 }
 const shot = (p, n) => p.screenshot({ path: path.join(OUT, n + '.png') });

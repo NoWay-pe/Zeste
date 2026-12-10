@@ -61,7 +61,9 @@ await boot(host);
 ok(await host.evaluate(() => !!ACC.s), 'session de l\'hôte chargée');
 // Une création avec photo, une version, une note publique et une privée, une liste.
 await host.evaluate(() => {
-  S.example = false;
+  // Le bar et les listes de l'ancien jeu d'essai (un appareil neuf démarre vide depuis la 0.66).
+  S.owned = OLD_EXAMPLE.owned.slice(); S.lists.find(l => l.id === 'fav').items = OLD_EXAMPLE.fav.slice(); S.lists.find(l => l.id === 'try').items = OLD_EXAMPLE.try.slice();
+  S.ratings = { ...OLD_EXAMPLE.ratings }; S.notes.negroni = { text: OLD_EXAMPLE.note, pub: false, at: Date.now() };
   S.recipes.push({ id: 'r-perso1', name: 'Zeste de Noé', origin: 'Original', by: 'me', method: 'Shaker', glass: 'Coupe', garn: '', rim: '', color: '#E2232E', photo: 'data:image/png;base64,AAAA', flavor: { su: 2, ac: 3, am: 1, as: 0, fo: 3 }, tags: ['Festif'], ings: [{ id: 'gin', qty: 4, unit: 'cl' }, { id: 'citron', qty: 2, unit: 'cl' }, { id: 'sirop-sucre', qty: 1.5, unit: 'cl' }], steps: ['Secouer.', 'Servir.'], note: 'Ma recette', parent: '' });
   S.notes['r-perso1'] = { text: 'Mon préféré, public.', pub: true, at: Date.now() };
   S.notes.daiquiri = { text: 'Avis privé, à ne jamais montrer', pub: false, at: Date.now() };

@@ -1,7 +1,7 @@
 # Tests : recettes proches, mode préparation, anti-gaspi, glace et agrumes
 
 `e2e.mjs` lance l'appli en local avec Playwright et Chrome, sans réseau vers Supabase (catalogue de secours `data.js`,
-données d'exemple : Negroni 5 ★, Daiquiri 4 ★, Bramble 4,5 ★). L'écran allumé (Wake Lock) est imité pour compter
+avec l'ancien jeu d'essai rechargé par `exemple.mjs` : bar de 18 bouteilles, Negroni 5 ★, Daiquiri 4 ★, Bramble 4,5 ★ ; un appareil neuf démarre vide depuis la 0.66). L'écran allumé (Wake Lock) est imité pour compter
 les demandes et les libérations.
 
 - « Pour vous » : place sur l'accueil, aucune recette déjà notée, « Proche de … » sur chaque carte, 4 cartes au plus
@@ -59,4 +59,20 @@ BY-ND, BY-NC…, CC0, Unsplash ; rien pour une licence inconnue) et page « Ment
 
 ```sh
 PLAYWRIGHT=/chemin/vers/node_modules/playwright node tests/nouveautes/credits.mjs
+```
+
+`donnees-neuves.mjs` (Supabase imité par des routes Playwright : `is_admin`, liste, dépôt et lecture de l'espace `photos-revue`) :
+
+- Appareil neuf : bar, listes, étoiles et avis vides, catalogue complet, plus de drapeau `example`, bandeau « Le bar est vide » et
+  « Remplir le bar », appareil reconnu comme intact (il prend les données du compte à la connexion).
+- Mise à jour : ancien jeu d'essai intact retiré (créations et verrerie gardées) ; une bouteille, une étoile, un avis ou une liste changés,
+  ou le bandeau déjà fermé : tout est gardé. Une sauvegarde de l'ancien exemple restaurée reste telle quelle.
+- « Tout effacer » : confirmation, tout effacé (créations, verrerie comprises), gardé après rechargement.
+- Photos à l'abri : les photos à vérifier repérées, copiées une seule fois et à l'identique, état « Les N photos sont à l'abri »,
+  second clic sans envoi ; espace absent (SQL non lancé) : message clair ; compte ordinaire : rien. Version 1.0 imitée
+  (`PUBLIC_RELEASE` à `true`) : verre dessiné sans compte ou avec un compte ordinaire, photo privée affichée en mode admin (blob:, jamais
+  enregistrée) avec sa mention.
+
+```sh
+PLAYWRIGHT=/chemin/vers/node_modules/playwright node tests/nouveautes/donnees-neuves.mjs
 ```

@@ -186,7 +186,7 @@ function lensBuild(my, src) {
     owned: pArr(P.bar).filter(id => typeof id === 'string' && P_ID.test(id)),
     preps: pd.preps, prepsRemoved: pd.prepsRemoved,
     glasses: pArr(P.glasses).filter(g => g && P_ID.test(g.id) && (GLASSES.includes(g.type) || g.type === VESSEL) && +g.ml >= 30 && +g.ml <= 5000).slice(0, 60).map(g => ({ id: g.id, type: g.type, name: pStr(g.name, 60) || g.type, ml: Math.round(+g.ml), def: !!g.def })),
-    glassPick: {}, views: {}, example: false, fresh: {}, carnet: {} // ni les dates de l'anti-gaspi ni le carnet ne passent dans une party
+    glassPick: {}, views: {}, fresh: {}, carnet: {} // ni les dates de l'anti-gaspi ni le carnet ne passent dans une party
   };
   const num = Object.fromEntries(Object.entries(pObj(P.ratings)).filter(([id, v]) => P_ID.test(id) && +v >= .5 && +v <= 5).map(([id, v]) => [mapId(id), Math.round(+v * 2) / 2]));
   const notes = Object.fromEntries(Object.entries(pObj(P.notes)).filter(([id, t]) => P_ID.test(id) && typeof t === 'string' && t.trim()).map(([id, t]) => [mapId(id), t.slice(0, 2000)]));
