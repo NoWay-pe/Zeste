@@ -7,11 +7,13 @@ PGHOST=${PGHOST:-/tmp/pg}; PGPORT=${PGPORT:-54329}; API_PORT=${API_PORT:-54330};
 P="psql -h $PGHOST -p $PGPORT -U postgres -v ON_ERROR_STOP=1 -q"
 $P -c "drop database if exists zt" -c "create database zt" >/dev/null
 $P -d zt -f tests/party/supabase-mini.sql >/dev/null 2>&1
+$P -d zt -f supabase/catalogue.sql >/dev/null 2>&1
 $P -d zt -f supabase/comptes.sql >/dev/null 2>&1
 $P -d zt -f supabase/carnet.sql >/dev/null 2>&1
 $P -d zt -f supabase/carnet.sql >/dev/null 2>&1
 $P -d zt -f supabase/party.sql >/dev/null 2>&1
 $P -d zt -f supabase/suppression-compte.sql >/dev/null 2>&1
+$P -d zt -f supabase/securite.sql >/dev/null 2>&1
 CONF=$(mktemp)
 cat > "$CONF" <<CONFEOF
 db-uri = "postgres://authenticator@localhost:$PGPORT/zt"

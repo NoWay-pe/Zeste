@@ -81,6 +81,8 @@ create table if not exists zeste_party.attempts (
   ip text not null,
   at timestamptz not null default now()
 );
+-- Clé primaire (avertissement 0004 de l'Advisor) : une colonne numérotée, ajoutée aussi aux tables déjà créées.
+alter table zeste_party.attempts add column if not exists id bigint generated always as identity primary key;
 create index if not exists party_attempts_ip_idx on zeste_party.attempts (ip, at);
 create index if not exists party_attempts_at_idx on zeste_party.attempts (at);
 

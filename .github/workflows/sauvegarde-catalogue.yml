@@ -1,0 +1,43 @@
+# Zeste : sauvegarde hebdomadaire du catalogue en ligne, sur la branche « sauvegardes » du dépôt.
+# L'offre gratuite de Supabase ne fait aucune sauvegarde. Seul le catalogue est copié (données publiques, lues avec la clé publique) :
+# les données perso restent sur les appareils et dans la base, jamais dans le dépôt.
+# Une branche à part : la branche main et le site ne bougent pas, l'historique garde chaque semaine où quelque chose a changé.
+name: Sauvegarde du catalogue
+on:
+  schedule:
+    - cron: '17 3 * * 1'   # chaque lundi vers 4 h 17 (heure de Paris en hiver)
+  workflow_dispatch: {}     # bouton « Run workflow » pour une sauvegarde à la demande
+permissions:
+  contents: write
+concurrency: sauvegarde-catalogue
+jobs:
+  sauvegarde:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Branche des sauvegardes
+        run: |
+          git config user.name "zeste-sauvegarde"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if git ls-remote --exit-code --heads origin sauvegardes >/dev/null; then
+            git fetch --depth=1 origin sauvegardes
+            git worktree add sv origin/sauvegardes
+            git -C sv switch -c sauvegardes
+          else
+            git worktree add --detach sv
+            git -C sv switch --orphan sauvegardes
+          fi
+      - name: Copie du catalogue
+        run: scripts/sauvegarde-catalogue.sh sv/catalogue
+      - name: Enregistrement (seulement si quelque chose a changé)
+        run: |
+          cd sv
+          printf '%s\n' "# Sauvegardes de Zeste" "" \
+            "Copie hebdomadaire du catalogue en ligne (workflow « Sauvegarde du catalogue », branche main)." \
+            "Un fichier par table, une ligne JSON par entrée (colonnes de la table) ; photos/ : photos rangées dans l'espace « photos » de Supabase." \
+            "Pour revenir à une date : l'historique de cette branche." > README.md
+          git add -A
+          if git diff --cached --quiet; then echo "Rien de nouveau."; exit 0; fi
+          git commit -q -m "Catalogue au $(date -u +%Y-%m-%d)"
+          git push origin sauvegardes

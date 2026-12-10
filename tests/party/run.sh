@@ -7,6 +7,8 @@ PGHOST=${PGHOST:-/tmp/pg}; PGPORT=${PGPORT:-54329}; API_PORT=${API_PORT:-54330};
 P="psql -h $PGHOST -p $PGPORT -U postgres -v ON_ERROR_STOP=1 -q"
 $P -c "drop database if exists zt" -c "create database zt" >/dev/null
 $P -d zt -f tests/party/supabase-mini.sql >/dev/null 2>&1
+$P -d zt -f supabase/catalogue.sql >/dev/null 2>&1
+$P -d zt -f supabase/catalogue.sql >/dev/null 2>&1   # relançable aussi
 $P -d zt -f supabase/comptes.sql >/dev/null 2>&1
 $P -d zt -f supabase/carnet.sql >/dev/null 2>&1
 $P -d zt -f supabase/carnet.sql >/dev/null 2>&1
@@ -14,6 +16,8 @@ $P -d zt -f supabase/party.sql >/dev/null 2>&1
 $P -d zt -f supabase/party.sql >/dev/null 2>&1   # le script doit pouvoir être relancé
 $P -d zt -f supabase/suppression-compte.sql >/dev/null 2>&1
 $P -d zt -f supabase/suppression-compte.sql >/dev/null 2>&1
+$P -d zt -f supabase/securite.sql >/dev/null 2>&1
+$P -d zt -f supabase/securite.sql >/dev/null 2>&1
 CONF=$(mktemp)
 cat > "$CONF" <<CONFEOF
 db-uri = "postgres://authenticator@localhost:$PGPORT/zt"
@@ -28,3 +32,4 @@ trap 'kill $PID 2>/dev/null; rm -f "$CONF"' EXIT
 for i in 1 2 3 4 5 6 7 8 9 10; do curl -s "localhost:$API_PORT/" >/dev/null 2>&1 && break; sleep 0.5; done
 API="http://localhost:$API_PORT" PSQL="psql -h $PGHOST -p $PGPORT -U postgres -d zt" node tests/party/api.test.mjs
 API="http://localhost:$API_PORT" PSQL="psql -h $PGHOST -p $PGPORT -U postgres -d zt" node tests/party/compte.test.mjs
+API="http://localhost:$API_PORT" PSQL="psql -h $PGHOST -p $PGPORT -U postgres -d zt" node tests/party/securite.test.mjs
