@@ -53,3 +53,10 @@ PLAYWRIGHT=/chemin/vers/node_modules/playwright node tests/nouveautes/carnet.mjs
 
 Le carnet chez un invité de party, le verre « Servi » qui n'y entre pas, la synchronisation de la section « carnet » et le cas
 d'une base où `carnet.sql` n'a pas encore été lancé sont vérifiés dans `tests/party/e2e.mjs`.
+
+`credits.mjs` : crédit sous la photo d'une recette (auteur lié à la source, nom de la licence lié à son texte : CC BY, BY-SA,
+BY-ND, BY-NC…, CC0, Unsplash ; rien pour une licence inconnue) et page « Mentions et confidentialité » sans liste en double.
+
+```sh
+PLAYWRIGHT=/chemin/vers/node_modules/playwright node tests/nouveautes/credits.mjs
+```
