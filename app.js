@@ -1,7 +1,7 @@
 /* Zeste : logique de l'application. Les données de départ sont dans data.js. */
 'use strict';
 
-const APP_VERSION = '0.70.0';
+const APP_VERSION = '0.70.1';
 const KEY = 'zeste-v1';
 const UNITS = [['ml', 'mL'], ['cl', 'cL'], ['oz', 'oz (→ mL)'], ['cup', 'cup (→ mL)'], 'g', ['', 'sans unité'], 'trait', 'goutte', 'c. de bar', 'c. à café', 'c. à soupe', 'pièce', 'feuille', 'brin', 'quartier', 'tranche', 'pincée', 'à compléter'];
 const UNIT_LBL = { ml: 'mL', cl: 'cL', oz: 'oz' }; // unités affichées (SI : litre en L majuscule)
@@ -1666,7 +1666,7 @@ function renderPrivacy(m) {
   ${sec('', 'Responsable', `<p>${EDITOR}, éditeur de Zeste. Pour toute question ou demande : <a href="mailto:${ZESTE_CONTACT}">${ZESTE_CONTACT}</a>.</p>`)}
   ${sec('', 'Sans compte', `<p>Les données (bar, listes, étoiles, avis, créations, photos, verrerie, carnet) restent sur l'appareil, dans le stockage du navigateur. Seul le catalogue de recettes est téléchargé depuis la base en ligne de Zeste.</p>
     <p>Comme pour tout site, l'hébergeur du site et celui de la base reçoivent l'adresse IP et le type de navigateur pour répondre, et les gardent un temps dans leurs journaux techniques. Zeste ne s'en sert pas.</p>`)}
-  ${sec('', 'Avec un compte', `<p>L'adresse e-mail sert à la connexion, à la confirmation de l'adresse, au mot de passe oublié et au code de suppression du compte ; ces e-mails partent par Brevo. Le mot de passe n'est jamais enregistré en clair.</p>
+  ${sec('', 'Avec un compte', `<p>L'adresse e-mail sert à la connexion, à la confirmation de l'adresse, au mot de passe oublié, au code de suppression du compte et à l'avertissement avant l'effacement d'un compte inutilisé ; ces e-mails partent par Brevo. Le mot de passe n'est jamais enregistré en clair.</p>
     <p>Les données perso (bar, listes, étoiles, avis, créations, préparations maison, collections, liste de courses, réglages, verrerie, carnet) sont enregistrées dans la base de Zeste, lisibles par le compte seul. Les photos des créations sont rangées à une adresse longue et non publiée, que connaissent seulement ceux à qui la recette est montrée (invités d'une party compris).</p>
     <p>Le compte se supprime depuis Données › Compte › Supprimer le compte, après confirmation par un code envoyé par e-mail : tout ce qui est enregistré en ligne est alors effacé (données, photos, party en cours). Les données de l'appareil restent, sans compte.</p>`)}
   ${sec('', 'Zeste party', `<p>L'hôte choisit ce que voient ses invités : bar, créations, listes, étoiles, avis publics. Les avis privés, la liste de courses et l'adresse e-mail ne sont jamais partagés. Les invités n'ont pas besoin de compte : seuls leur prénom et leurs envies sont envoyés à l'hôte. Un code de party erroné garde l'adresse IP une heure, pour limiter les essais. Tout le journal de la party est effacé du serveur 48 h après la fin, ou tout de suite à la demande de l'hôte.</p>
@@ -1679,6 +1679,7 @@ function renderPrivacy(m) {
     <li><b>Compte, synchronisation, party, e-mails de sécurité, publications</b> : pour fournir le service demandé (exécution du contrat).</li>
     <li><b>Modération et signalements</b> : pour garder un catalogue sûr et répondre aux obligations d'un hébergeur de contenus (intérêt légitime, obligation légale).</li>
     <li><b>Tendances de l'accueil</b> : pour faire découvrir les recettes appréciées, à partir de totaux anonymes, avec opposition possible à tout moment (intérêt légitime).</li>
+    <li><b>Effacement des comptes inutilisés depuis 2 ans</b> : pour ne pas garder de données sans raison (obligation légale de limiter la durée de conservation).</li>
     <li><b>Limite des essais de code, journaux techniques</b> : pour protéger le service contre les abus (intérêt légitime).</li></ul>`)}
   ${sec('', 'Prestataires', `<ul class="plain">
     <li><b>Supabase</b> : base de données, comptes et photos, serveurs en Irlande (Union européenne).</li>
@@ -1687,7 +1688,7 @@ function renderPrivacy(m) {
     <li><b>OVH</b> (France) : nom de domaine et boîte ${ZESTE_CONTACT}.</li></ul>
     <p class="hint">Supabase et GitHub sont des sociétés américaines : un accès depuis les États-Unis reste possible, encadré par les clauses contractuelles types de la Commission européenne ou le cadre de protection des données UE–États-Unis. Aucune donnée n'est vendue ni cédée.</p>`)}
   ${sec('', 'Durées', `<ul class="plain">
-    <li>Données du compte : jusqu'à la suppression du compte.</li>
+    <li>Données du compte : jusqu'à la suppression du compte, ou après 2 ans sans utilisation. Dans ce cas, un e-mail prévient un mois avant l'effacement, et il suffit d'ouvrir Zeste avec le compte pour le garder. Compte jamais confirmé : 30 jours.</li>
     <li>Journal d'une party : 48 h après la fin. Code de party erroné : 1 h.</li>
     <li>Tendances : remplacées chaque nuit ; seules les préparations du carnet des 30 derniers jours comptent pour « Préparés en ce moment ».</li>
     <li>Recette publiée : tant qu'elle n'est pas retirée (le nom part avec le compte). Demandes traitées et signalements : 1 an.</li>

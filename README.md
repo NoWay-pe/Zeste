@@ -32,6 +32,7 @@ Zeste est une application web installable (PWA). Elle fonctionne hors ligne et g
 | `supabase/photos-revue.sql` | Espace privé `photos-revue` : photos du catalogue dont la licence n'est pas validée, lisibles par les admins seuls (après `catalogue.sql`) |
 | `supabase/communaute.sql` | Nom affiché, publication des créations pour tous avec modération avant publication, signalements, rôle « modérateur » (après `securite.sql`) |
 | `supabase/tendances.sql` | Tendances : totaux calculés chaque nuit sur les comptes qui l'acceptent, 5 comptes au moins par recette (après `communaute.sql`) |
+| `supabase/inactifs.sql` | Comptes sans activité depuis 2 ans : e-mail d'avertissement (API Brevo), effacement un mois après ; clés Brevo et Supabase dans le Vault (après `communaute.sql`) |
 | `scripts/sauvegarde-catalogue.sh` | Copie du catalogue en ligne (et des photos rangées dans la base), lancée chaque lundi par `.github/workflows/sauvegarde-catalogue.yml` sur la branche `sauvegardes` |
 | `tests/party/` | Tests de `catalogue.sql`, `securite.sql`, `party.sql` sur un Postgres local avec PostgREST, et de la party en situation dans des navigateurs (`e2e.sh`) |
 | `tests/nouveautes/` | Recettes proches et mode préparation (`e2e.mjs`), anti-gaspi et liste de courses chiffrée (`gaspi-glace.mjs`), carnet et Mon année Zeste (`carnet.mjs`), appareil neuf et photos à l'abri (`donnees-neuves.mjs`), pages légales (`pages-legales.mjs`), accueil des nouveaux venus (`accueil.mjs`), en situation dans des navigateurs |
@@ -128,7 +129,7 @@ Supabase › Authentication › URL Configuration : Site URL `https://zeste-cock
   le compte (profil, données et party en cascade). Un jeton sans code validé depuis moins de 15 minutes est refusé : une session volée ou
   restée ouverte ne suffit pas. Les photos des créations sont d'abord téléchargées pour rester sur l'appareil, qui garde toutes ses données sans compte.
 - Mise en route des comptes dans Supabase (une fois) :
-  1. SQL Editor : lancer `supabase/catalogue.sql`, `supabase/comptes.sql`, puis `supabase/party.sql`, `supabase/suppression-compte.sql`, `supabase/securite.sql`, `supabase/photos-revue.sql`, `supabase/communaute.sql` et `supabase/tendances.sql`.
+  1. SQL Editor : lancer `supabase/catalogue.sql`, `supabase/comptes.sql`, puis `supabase/party.sql`, `supabase/suppression-compte.sql`, `supabase/securite.sql`, `supabase/photos-revue.sql`, `supabase/communaute.sql`, `supabase/tendances.sql` et `supabase/inactifs.sql` (après avoir rangé les deux clés dans le Vault, voir « Comptes inactifs »).
   2. Authentication › Emails › SMTP Settings : brancher Brevo (hôte `smtp-relay.brevo.com`, port 587, identifiant et clé SMTP du compte Brevo,
      expéditeur dont l'adresse ou le domaine est validé dans Brevo). L'envoi par défaut de Supabase ne va qu'aux membres de l'équipe.
   3. Authentication › Emails › Templates : modèles « Confirm signup », « Reset password » et « Magic Link » de `supabase/modeles-emails.md` (avec le code `{{ .Token }}`).
@@ -272,6 +273,25 @@ La page **Mentions légales** (Données › À propos, ou lien en bas de chaque 
   la relit avec le catalogue seulement si son empreinte (dernière date et nombre de lignes) a changé, et la garde dans IndexedDB (clé `trends`).
 - Une rangée n'apparaît qu'à partir de 8 recettes connues de l'appareil ; avant, l'accueil annonce les tendances « bientôt ».
 - Tests : `tests/party/tendances.test.mjs` (base, lancé par `run.sh`) et `tests/party/tendances.e2e.mjs` (appli, lancé par `e2e.sh`).
+
+## Comptes inactifs
+
+- `supabase/inactifs.sql`, tout dans le schéma `zeste_compte` (non publié par l'API) ; aucun code dans l'appli.
+- Activité d'un compte (`zeste_compte.last_seen`) : la plus récente de la création, de la connexion, d'une session rafraîchie
+  (l'appli connectée qui s'ouvre) et d'une synchronisation (`user_data.updated_at`).
+- `zeste_compte.run()` (pg_cron `zeste-inactifs`, 2 h 41 et 3 h 41 UTC ; le second passage lit les réponses de Brevo, que pg_net ne garde que 6 h) :
+  1. comptes confirmés sans activité depuis 23 mois : e-mail d'avertissement par l'API Brevo (100 par nuit au plus), refait si Brevo l'a refusé ou perdu ;
+  2. un compte qui revient est retiré de la liste ;
+  3. 30 jours après un avertissement accepté par Brevo, sans retour : photos effacées par l'API Storage (un fichier ne s'efface pas par SQL),
+     puis le compte la nuit suivante, une fois les photos parties (cascade comme `delete_my_account`, recettes publiées gardées sans nom) ;
+  4. comptes jamais confirmés depuis 30 jours, sans données ni photo : effacés sans e-mail.
+  Les admins ne sont jamais avertis ni effacés.
+- Clés à ranger une fois dans le Vault (SQL Editor) : `select vault.create_secret('<clé API Brevo>', 'zeste_brevo');` et
+  `select vault.create_secret('<clé secrète Supabase sb_secret_…>', 'zeste_service');`. Sans clé Brevo, rien n'est envoyé ni effacé.
+- Essai du branchement Brevo : `select zeste_compte.test_mail('<adresse>');` envoie l'avertissement à cette adresse, sans rien noter ni effacer
+  (réponse : `select status_code, content from net._http_response where id = <numéro>;`, 201 = accepté).
+- État sans rien envoyer : `select zeste_compte.status();` (clés rangées, comptes inactifs depuis 23 mois, avertis, envois à refaire).
+- Tests : `tests/party/inactifs.test.mjs` (lancé par `run.sh`, pg_net et Vault imités par `tests/party/net-vault-mini.sql`, temps simulé).
 
 ## Confidentialité et RGPD
 

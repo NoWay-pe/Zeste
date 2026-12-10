@@ -15,7 +15,7 @@ La page « Confidentialité » de l'appli (`renderPrivacy` dans `app.js`) dit la
 | Destinataires | La personne seule (règles RLS) ; l'éditeur, en tant qu'administrateur de la base, en cas de besoin technique |
 | Sous-traitants | Supabase (base, Auth, stockage, région eu-west-1, Irlande) ; Brevo (envoi des e-mails, France) |
 | Transferts hors UE | Supabase, Inc. est américaine : clauses contractuelles types (DPA de Supabase) |
-| Durée | Jusqu'à la suppression du compte par la personne (Données › Compte › Supprimer le compte) |
+| Durée | Jusqu'à la suppression du compte par la personne (Données › Compte › Supprimer le compte), ou 2 ans sans activité (connexion, ouverture de l'appli connectée, synchronisation) : e-mail d'avertissement à 23 mois par l'API Brevo, effacement un mois après sans retour (`supabase/inactifs.sql`). Compte jamais confirmé : effacé après 30 jours s'il est vide |
 | Sécurité | RLS sur chaque table, fonctions `security definer` limitées, HTTPS, code e-mail de moins de 15 min pour supprimer le compte |
 
 ## 2. Zeste party
@@ -74,10 +74,6 @@ La page « Confidentialité » de l'appli (`renderPrivacy` dans `app.js`) dit la
 | Destinataires | Tout le monde (table `trends`, lisible sans compte) |
 | Sous-traitants | Supabase |
 | Durée | Totaux remplacés chaque nuit ; seules les entrées du carnet des 30 derniers jours comptent pour « Préparés en ce moment » |
-
-## À venir avec la 1.0
-
-À compléter quand il sort : effacement des comptes sans connexion depuis 2 ans.
 
 ## Une fois, hors du code
 

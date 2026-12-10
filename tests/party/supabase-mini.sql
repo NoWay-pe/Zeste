@@ -13,6 +13,11 @@ grant usage on schema extensions to anon, authenticated, service_role;
 create schema if not exists auth;
 grant usage on schema auth to anon, authenticated, service_role;
 create table if not exists auth.users (id uuid primary key default gen_random_uuid(), email text);
+-- Colonnes lues par inactifs.sql (activité du compte), sessions comprises.
+alter table auth.users add column if not exists created_at timestamptz not null default now(),
+  add column if not exists last_sign_in_at timestamptz, add column if not exists email_confirmed_at timestamptz default now();
+create table if not exists auth.sessions (id uuid primary key default gen_random_uuid(), user_id uuid not null references auth.users on delete cascade,
+  created_at timestamptz default now(), updated_at timestamptz default now(), refreshed_at timestamp without time zone);
 create or replace function auth.uid() returns uuid language sql stable as $$
   select nullif(coalesce(current_setting('request.jwt.claim.sub', true), (nullif(current_setting('request.jwt.claims', true), '')::jsonb ->> 'sub')), '')::uuid
 $$;

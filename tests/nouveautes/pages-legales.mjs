@@ -84,7 +84,8 @@ for (const [re, m] of [
   [/OVH/, 'OVH'],
   [/clauses contractuelles types/, 'transferts encadrés'],
   [/Aucune donnée n'est vendue/, 'pas de vente'],
-  [/jusqu'à la suppression du compte/, 'durée du compte'],
+  [/jusqu'à la suppression du compte, ou après 2 ans sans utilisation/, 'durée du compte'],
+  [/Effacement des comptes inutilisés depuis 2 ans.*obligation légale/, 'base légale de l\'effacement des comptes inutilisés'],
   [/accéder à ses données, les corriger, les effacer, les récupérer, s'opposer/, 'droits'],
   [/sous un mois/, 'délai de réponse'],
 ]) ok(re.test(t), 'Confidentialité : ' + m);

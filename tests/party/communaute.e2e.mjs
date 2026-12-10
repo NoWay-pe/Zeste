@@ -128,6 +128,8 @@ ok(/certifier/.test(await errText(lea)), 'case de certification obligatoire');
 ok(psql(`select count(*) from public.community_requests where author = '${LEA}'`) === '0', '… rien n\'est envoyé tant qu\'elle n\'est pas cochée');
 await lea.check('#cm-ok'); await click(lea, '[data-act="cm-pub-send"]');
 await lea.waitForFunction(() => (realS().recipes.find(r => r.id === 'r-lea1') || {}).pubId, null, { timeout: 10000 });
+// Le message suit la relecture des demandes (cmMineLoad), quelques millisecondes après pubId : l'attendre.
+await lea.waitForFunction(() => /Envoyée à la modération/.test(document.querySelector('#toast').textContent), null, { timeout: 5000 }).catch(() => { });
 ok(/Envoyée à la modération/.test(await toastText(lea)), 'message : envoyée à la modération');
 const RID = await lea.evaluate(() => realS().recipes.find(r => r.id === 'r-lea1').pubId);
 ok(/^cm-[a-z0-9]{10}$/.test(RID), 'la création garde l\'identifiant de sa publication');
