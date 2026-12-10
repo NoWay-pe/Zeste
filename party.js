@@ -638,7 +638,8 @@ function joinHTML() {
       <p class="err" id="pf-err" hidden></p>
       <div class="row-btns"><button class="btn primary" data-act="party-join">Rejoindre</button><button class="btn" data-act="party-join-cancel">Annuler</button></div>
       ${PT.g && !PT.g.ended ? `<p class="hint warn">La party chez ${esc(PT.g.host)} sera quittée.</p>` : ''}
-      <p class="hint">Pas besoin de compte. Seuls le prénom et les envies sont envoyés à l'hôte ; les données de l'appareil restent sur l'appareil.</p></section>`;
+      <p class="hint">Pas besoin de compte. Seuls le prénom et les envies sont envoyés à l'hôte ; les données de l'appareil restent sur l'appareil.</p>
+      ${J.key.p_token && !isStandalone() ? `<p class="hint pj-app">Zeste déjà installé sur l'écran d'accueil ? Ouvrir l'appli et saisir le code affiché sous le QR de l'hôte (Party › Rejoindre une party) : le QR code ouvre le navigateur, pas l'appli.</p>` : ''}</section>`;
 }
 function formHTML(edit) {
   const d = realS(), pv = PT.prof.privacy, ck = (id, on, lbl, hint) => `<label class="chk"><input type="checkbox" id="${id}"${on ? ' checked' : ''}><span>${lbl}${hint ? `<small>${hint}</small>` : ''}</span></label>`;
