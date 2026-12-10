@@ -1,7 +1,7 @@
 /* Zeste : logique de l'application. Les données de départ sont dans data.js. */
 'use strict';
 
-const APP_VERSION = '0.68.0';
+const APP_VERSION = '0.69.0';
 const KEY = 'zeste-v1';
 const UNITS = [['ml', 'mL'], ['cl', 'cL'], ['oz', 'oz (→ mL)'], ['cup', 'cup (→ mL)'], 'g', ['', 'sans unité'], 'trait', 'goutte', 'c. de bar', 'c. à café', 'c. à soupe', 'pièce', 'feuille', 'brin', 'quartier', 'tranche', 'pincée', 'à compléter'];
 const UNIT_LBL = { ml: 'mL', cl: 'cL', oz: 'oz' }; // unités affichées (SI : litre en L majuscule)
@@ -18,7 +18,7 @@ const TAG_SUGG = ['Apéritif', 'Digestif', 'Rafraîchissant', 'Réconfortant', '
 const TAG_DROP = ['Amer'];
 const normTags = t => [...new Set((t || []).filter(x => x && !TAG_DROP.includes(x)))].sort((a, b) => { const i = TAG_SUGG.indexOf(a), j = TAG_SUGG.indexOf(b); return (i < 0 ? 99 : i) - (j < 0 ? 99 : j) || a.localeCompare(b, 'fr'); });
 RECIPES.forEach(r => { r.tags = normTags(r.tags); });
-const ORIGIN_F = [['', 'Toutes'], ['classic', 'Classiques'], ['zeste', 'Cocktails Zeste'], ['mine', 'Mes créations'], ['other', "Originaux d'autres barmen"]];
+const ORIGIN_F = [['', 'Toutes'], ['classic', 'Classiques'], ['zeste', 'Cocktails Zeste'], ['community', 'Communauté'], ['mine', 'Mes créations'], ['other', "Originaux d'autres barmen"]];
 const FAM_MAP = { 'Liqueurs & apéritifs': 'Liqueurs', 'Agrumes & jus': 'Jus & purées', 'Softs': 'Softs & eaux', 'Frais & autres': 'Épicerie' };
 const FAM_IDS = FAMILIES.map(f => f.id);
 const PLACES = FAMILIES.flatMap(f => f.subs ? f.subs.map(s => [f.id + '|' + s, f.id + ' › ' + s]) : [[f.id + '|', f.id]]);
@@ -35,7 +35,7 @@ const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&a
 const norm = s => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
 const okColor = c => /^#[0-9a-f]{6}$/i.test(c || '') ? c : '#C9A227';
 // Photo valable : prise sur l'appareil (data:), du dossier photos/ du site, ou envoyée dans le stockage Supabase (mode admin, ou photo d'une création envoyée avec le compte).
-const okPhoto = p => typeof p === 'string' && (p.startsWith('data:image/') || /^photos\/[a-z0-9-]+\.(jpe?g|png|webp)$/.test(p) || /^https:\/\/wrmmhvtteqqrawtqviaq\.supabase\.co\/storage\/v1\/object\/public\/(photos|user-photos\/[0-9a-f-]{36})\/[A-Za-z0-9._-]+\.(jpe?g|png|webp)$/.test(p)) ? p : '';
+const okPhoto = p => typeof p === 'string' && (p.startsWith('data:image/') || /^photos\/[a-z0-9-]+\.(jpe?g|png|webp)$/.test(p) || /^https:\/\/wrmmhvtteqqrawtqviaq\.supabase\.co\/storage\/v1\/object\/public\/(photos(?:\/communaute)?|user-photos\/[0-9a-f-]{36})\/[A-Za-z0-9._-]+\.(jpe?g|png|webp)$/.test(p)) ? p : '';
 const fr = n => { const r = Math.round(n * 100) / 100; return String(r).replace('.', ','); };
 const plural = (n, w) => n > 1 ? w + 's' : w;
 const opts = (arr, sel) => arr.map(v => Array.isArray(v) ? `<option value="${esc(v[0])}"${v[0] === sel ? ' selected' : ''}>${esc(v[1])}</option>` : `<option value="${esc(v)}"${v === sel ? ' selected' : ''}>${esc(v)}</option>`).join('');
@@ -124,7 +124,7 @@ function upgrade(d) {
     });
     d.v = 2; d.dataVersion = 0;
   }
-  if (d.dataVersion !== DATA_VERSION || (d.catStamp || '') !== CAT_STAMP) {
+  if (d.dataVersion !== DATA_VERSION || (d.catStamp || '') !== catKey()) {
     // Les recettes du catalogue ne se suppriment plus : celles supprimées avant reviennent (sauf celles retirées du catalogue).
     d.removed = [];
     // Ingrédients remplacés (ING_RENAMED dans data.js) : recettes, préparations, bar et liste d'ingrédients.
@@ -153,6 +153,7 @@ function upgrade(d) {
     });
     Object.assign(d.ings, base);
     RECIPES.forEach(b => {
+      if (!cmWanted(d, b)) return; // sa propre création publiée pour tous : pas de doublon (communaute.js)
       const k = d.recipes.findIndex(r => r.id === b.id);
       if (k < 0) {
         if (d.removed.includes(b.id)) return;
@@ -162,7 +163,8 @@ function upgrade(d) {
            du catalogue, relue, au lieu d'un doublon. Ses liens (listes, notes, courses, variantes) suivent ; une photo prise
            dans l'appli est conservée. */
         const names = [b.name, ...(b.aka || [])].map(norm);
-        const own = d.recipes.find(r => r.src !== 'builtin' && names.includes(norm(r.name)));
+        // Jamais pour une recette publiée par un membre : un nom commun (« Gin fizz maison ») ne doit pas avaler une création.
+        const own = !b.community && d.recipes.find(r => r.src !== 'builtin' && names.includes(norm(r.name)));
         if (own) {
           renameRecipe(d, own.id, b.id);
           const mine = typeof own.photo === 'string' && own.photo.startsWith('data:') ? own.photo : '';
@@ -172,6 +174,7 @@ function upgrade(d) {
         else d.recipes.push(clone(b));
       }
       else if (d.recipes[k].src === 'builtin' && !d.recipes[k].edited) d.recipes[k] = clone(b);
+      else if (cmBack(d, k, b)) { /* copie gardée d'une recette publiée revenue au catalogue */ }
       else if (d.recipes[k].src === 'builtin') {
         /* Recette de départ modifiée par l'utilisateur : le reste de la recette ne change pas, mais la photo suit celle du catalogue
            tant qu'elle vient du dossier photos/ (nouvelle photo, photo remplacée ou retirée, crédit mis à jour).
@@ -189,6 +192,7 @@ function upgrade(d) {
       if (cur && b.parent && cur.src === 'builtin' && !Object.prototype.hasOwnProperty.call(cur, 'parent')) cur.parent = b.parent;
     });
     d.recipes = d.recipes.filter(r => !(RETIRED_IDS.includes(r.id) && r.src === 'builtin' && !r.edited));
+    cmPrune(d); // recettes publiées retirées : gardées si elles servent, sinon oubliées
     Object.keys(keepPhoto).forEach(id => { const r = d.recipes.find(x => x.id === id); if (r) { r.photo = keepPhoto[id]; r.edited = true; } });
     // Préparations maison de départ : ajoutées, ou mises à jour tant qu'elles n'ont pas été modifiées ; une préparation supprimée ne revient pas.
     PREPS.forEach(b => {
@@ -205,7 +209,7 @@ function upgrade(d) {
     d.recipes.forEach(r => { if (r.src === 'builtin') { if (Array.isArray(r.steps)) r.steps = r.steps.map(shk); r.note = shk(r.note); } });
     // Étape de garniture des recettes de départ : ajoutée aussi aux recettes modifiées dont les étapes n'en parlent pas.
     d.recipes.forEach(r => { if (r.src === 'builtin') addGarnishStep(r); });
-    d.dataVersion = DATA_VERSION; d.catStamp = CAT_STAMP;
+    d.dataVersion = DATA_VERSION; d.catStamp = catKey();
   }
   /* Version publique : une recette de départ déjà enregistrée sur l'appareil ne garde pas une photo du dossier photos/ dont la licence n'est pas validée.
      Les photos ajoutées par l'utilisateur (données enregistrées dans la sauvegarde) ne sont pas concernées. */
@@ -330,29 +334,43 @@ function applyCatalog(c) {
   if (PUBLIC_RELEASE) RECIPES.forEach(r => { if (r.photo && photoState(r.id) !== 'ok') { r.photo = ''; delete r.photoCredit; } });
   BUILTIN.clear(); RECIPES.forEach(r => BUILTIN.set(r.id, r));
   CAT_STAMP = c.stamp; CAT_AT = c.at || 0; CAT_ROWS = c;
+  cmApply(); // recettes publiées par les membres (communaute.js)
 }
 /* Au démarrage, avant de charger les données de l'appareil : dernier catalogue reçu. */
 async function loadCachedCatalog() {
   try { IDB.db = IDB.db || await idbOpen(); const c = await idbGet('catalog'); if (validCatalog(c)) applyCatalog(c); } catch (e) { }
+  await cmLoadCached();
 }
 /* En arrière-plan : si le catalogue en ligne a changé, il est téléchargé, gardé et appliqué
    (les recettes modifiées par l'utilisateur et ses créations ne sont pas touchées, comme pour une nouvelle version de data.js). */
 function refreshCatalog(manual) {
   if (catChecking) return catChecking;
   catChecking = (async () => {
+    let first = false, cat = false, failed = false;
     try {
       if (!navigator.onLine) throw new Error('offline');
-      const stamp = await remoteStamp(); catCheckedAt = Date.now();
-      if (stamp === CAT_STAMP) { if (manual) toast('Le catalogue est à jour'); return; }
-      const [ingredients, recipes, collections, preps] = await Promise.all(CAT_TABLES.map(tb => sbGet(`${tb}?select=*&order=position.asc.nullslast`).then(r => r.json())));
-      const c = { stamp, at: Date.now(), ingredients, recipes, collections, preps };
-      if (!validCatalog(c)) throw new Error('catalogue vide');
-      const first = !CAT_STAMP;
-      applyCatalog(c);
-      try { await idbSet('catalog', c); } catch (e) { }
+      // Recettes publiées par les membres (communaute.js) : vérifiées en même temps, même si le catalogue ne répond pas.
+      const [stamp, cm] = await Promise.all([remoteStamp().catch(() => null), cmRefresh().catch(() => false)]);
+      catCheckedAt = Date.now();
+      if (stamp === null) failed = true;
+      else if (stamp !== CAT_STAMP) {
+        try {
+          const [ingredients, recipes, collections, preps] = await Promise.all(CAT_TABLES.map(tb => sbGet(`${tb}?select=*&order=position.asc.nullslast`).then(r => r.json())));
+          const c = { stamp, at: Date.now(), ingredients, recipes, collections, preps };
+          if (!validCatalog(c)) throw new Error('catalogue vide');
+          first = !CAT_STAMP;
+          applyCatalog(c); cat = true;
+          try { await idbSet('catalog', c); } catch (e) { }
+        } catch (e) { failed = true; }
+      }
+      if (!cat && !cm) {
+        if (manual) toast(failed ? 'Catalogue en ligne injoignable : le catalogue actuel est conservé' : 'Le catalogue est à jour');
+        return;
+      }
       setRealS(upgrade(realS())); save();
-      if (!sheetState) render();
-      if (manual || !first) toast('Catalogue mis à jour');
+      if (!sheetState) render(); else if (sheetState.type === 'detail' && !S.recipes.some(r => r.id === sheetState.id)) closeSheetRaw();
+      // Une nouvelle recette publiée par un membre ne fait pas de message : seulement un catalogue officiel mis à jour.
+      if (manual || (cat && !first)) toast('Catalogue mis à jour');
     } catch (e) { if (manual) toast('Catalogue en ligne injoignable : le catalogue actuel est conservé'); }
     finally { catChecking = null; }
   })();
@@ -389,10 +407,11 @@ async function adminCheck() {
   if (!ACC.s) { ADMIN.ok = false; ADMIN.checked = false; return false; }
   let ok;
   try { ok = (await (await sbAuthed('rest/v1/rpc/is_admin', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' })).json()) === true; }
-  catch (e) { return ADMIN.ok; }
+  catch (e) { cmCheck(true); return ADMIN.ok; }
   const was = ADMIN.ok; ADMIN.ok = ok; ADMIN.checked = true;
   if (ok) loadReviewPhotos().catch(() => { });
   if (ACC.s && !!ACC.s.admin !== ok) await accSetSession({ ...ACC.s, admin: ok });
+  cmCheck(true); // nom affiché, rôle de modérateur, demandes (communaute.js)
   if (!ok && toMyVersions(realS())) { save(); if (!sheetState) render(); }
   if (was !== ok && UI.view === 'data' && !sheetState) render();
   return ok;
@@ -749,6 +768,7 @@ function isEasy(r) {
 function origLabel(r) {
   if (r.hostOf) return r.hostOf; // recette de l'hôte d'une Zeste party
   if (r.ver) return 'Ma version';
+  if (r.community) return r.author ? 'Création de ' + r.author : "Création d'un ancien membre"; // publiée pour tous (communaute.js)
   if (isZeste(r)) return 'Cocktail Zeste';
   if (r.origin === 'Original') return 'Original · ' + (r.by === 'other' ? (r.author || 'Autre barman') : 'Ma création');
   return r.source ? 'Classique · ' + r.source : 'Classique';
@@ -842,11 +862,13 @@ function unlockScroll() { if (!sheetState && $('#crop').hidden && $('#pick').hid
 
 /* ---------- vues ---------- */
 /* Mention de santé publique, Mentions légales et Confidentialité, en bas de chaque écran. */
-const LEGAL_VIEWS = ['about', 'privacy'];
-const legalHTML = () => `<p class="legal">L'abus d'alcool est dangereux pour la santé. À consommer avec modération.<br><button type="button" class="btn link small" data-act="view" data-v="about">Mentions légales</button> · <button type="button" class="btn link small" data-act="view" data-v="privacy">Confidentialité</button></p>`;
+const LEGAL_VIEWS = ['about', 'privacy', 'terms'];
+// Écrans rangés sous Données : sans la lentille d'une party ni le bas de page.
+const DATA_VIEWS = [...LEGAL_VIEWS, 'mod'];
+const legalHTML = () => `<p class="legal">L'abus d'alcool est dangereux pour la santé. À consommer avec modération.<br><button type="button" class="btn link small" data-act="view" data-v="about">Mentions légales</button> · <button type="button" class="btn link small" data-act="view" data-v="privacy">Confidentialité</button> · <button type="button" class="btn link small" data-act="view" data-v="terms">Conditions d'utilisation</button></p>`;
 function render() {
-  if (['data', 'shop', ...LEGAL_VIEWS].includes(UI.view)) partyExitLens(); // données de l'appareil seulement
-  const cur = LEGAL_VIEWS.includes(UI.view) ? 'data' : UI.view;
+  if (['data', 'shop', ...DATA_VIEWS].includes(UI.view)) partyExitLens(); // données de l'appareil seulement
+  const cur = DATA_VIEWS.includes(UI.view) ? 'data' : UI.view;
   document.querySelectorAll('[data-act="view"][data-v]').forEach(b => { const on = b.dataset.v === cur; b.classList.toggle('on', on); if (on) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
   const m = $('#view');
   // Les rangées horizontales de l'accueil gardent leur position de défilement d'un affichage à l'autre.
@@ -858,10 +880,12 @@ function render() {
   else if (UI.view === 'shop') renderShop(m);
   else if (UI.view === 'about') renderAbout(m);
   else if (UI.view === 'privacy') renderPrivacy(m);
+  else if (UI.view === 'terms') renderTerms(m);
+  else if (UI.view === 'mod') renderMod(m);
   else renderData(m);
-  if (!LEGAL_VIEWS.includes(UI.view)) m.insertAdjacentHTML('beforeend', legalHTML());
-  { const pb = partyBannerHTML(); if (pb && !['data', 'shop', ...LEGAL_VIEWS].includes(UI.view)) m.insertAdjacentHTML('afterbegin', pb); }
-  updateShopBadge(); partyBadge();
+  if (!DATA_VIEWS.includes(UI.view)) m.insertAdjacentHTML('beforeend', legalHTML());
+  { const pb = partyBannerHTML(); if (pb && !['data', 'shop', ...DATA_VIEWS].includes(UI.view)) m.insertAdjacentHTML('afterbegin', pb); }
+  updateShopBadge(); partyBadge(); cmBadge();
 }
 
 const SEARCH_ICON = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>';
@@ -955,7 +979,8 @@ function renderResults() {
     if (F.origin === 'classic' && r.origin !== 'Classique') return false;
     if (F.origin === 'mine' && !(r.origin === 'Original' && r.by !== 'other')) return false;
     if (F.origin === 'zeste' && !isZeste(r)) return false;
-    if (F.origin === 'other' && !(r.origin === 'Original' && r.by === 'other' && !isZeste(r))) return false;
+    if (F.origin === 'community' && !r.community) return false;
+    if (F.origin === 'other' && !(r.origin === 'Original' && r.by === 'other' && !isZeste(r) && !r.community)) return false;
     if (F.level === 'easy' && !isEasy(r)) return false;
     if (F.alc === 'na' && !isNA(r)) return false;
     if (F.ings.length) { const hits = F.ings.map(id => ingMatch(r, id)); if (F.ingMode === 'any' ? !hits.some(Boolean) : !hits.every(Boolean)) return false; }
@@ -1518,6 +1543,7 @@ function renderData(m) {
   m.innerHTML = `<h1 class="view">Données</h1>
   <div class="data-grid">
   ${accPanel()}
+  ${cmDataPanels()}
   <section class="panel"><h2>Sur cet appareil</h2>
     <p>${ACC.s ? "Les recettes, le bar, les notes et les listes sont aussi enregistrés sur cet appareil, dans ce navigateur : l'appli marche hors ligne." : "Les recettes, le bar, les notes et les listes sont enregistrés sur cet appareil, dans ce navigateur. Rien n'est envoyé en ligne sans compte."}</p>
     <p class="hint" id="st-size">Calcul de l'espace utilisé…</p>
@@ -1526,7 +1552,7 @@ function renderData(m) {
   <section class="panel"><h2>Appli</h2>${installBlock()}<p class="hint">Version ${APP_VERSION} · ${S.recipes.length} recettes, ${Object.keys(S.ings).length} ingrédients</p><p class="hint">Catalogue : ${CAT_STAMP ? `en ligne, reçu le ${new Date(CAT_AT).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' })}` : 'copie intégrée à l\'appli'}.</p><div class="row-btns"><button type="button" class="btn small" data-act="cat-refresh">Vérifier les nouveautés</button></div></section>
   <section class="panel"><h2>Ma verrerie</h2><p class="hint">${(S.glasses || []).length ? `${S.glasses.length} ${plural(S.glasses.length, 'verre')} : les recettes s'ajustent à leur contenance.` : "Indiquer la contenance de ses verres pour que les recettes s'ajustent et les remplissent."}</p><div class="row-btns"><button class="btn small" data-act="go-glasses">${(S.glasses || []).length ? 'Gérer Ma verrerie' : 'Ajouter mes verres'}</button></div></section>
   ${adminPanel()}
-  <section class="panel"><h2>À propos</h2><p class="hint">Éditeur, sources des recettes, crédits des photos, polices ; données enregistrées et droits.</p><div class="row-btns"><button class="btn small" data-act="view" data-v="about">Mentions légales</button><button class="btn small" data-act="view" data-v="privacy">Confidentialité</button><button class="btn small" data-act="intro-replay">Revoir la présentation</button></div>
+  <section class="panel"><h2>À propos</h2><p class="hint">Éditeur, sources des recettes, crédits des photos, polices ; données enregistrées et droits.</p><div class="row-btns"><button class="btn small" data-act="view" data-v="about">Mentions légales</button><button class="btn small" data-act="view" data-v="privacy">Confidentialité</button><button class="btn small" data-act="view" data-v="terms">Conditions d'utilisation</button><button class="btn small" data-act="intro-replay">Revoir la présentation</button></div>
     ${reportHTML()}</section>
   ${photoReviewPanel()}
   <section class="panel"><h2>Sauvegarder</h2>
@@ -1546,7 +1572,7 @@ function renderData(m) {
     <div class="row-btns"><button class="btn small danger" data-act="reset">${UI.confirm === 'reset' ? 'Confirmer : tout effacer' : 'Tout effacer'}</button></div>
   </section>
   </div>`;
-  shelterStatus();
+  shelterStatus(); cmSeen();
   const el = $('#st-size');
   if (navigator.storage && navigator.storage.estimate) navigator.storage.estimate().then(e => { if (el) el.textContent = `Espace utilisé : ${fr((e.usage || 0) / 1048576)} Mo.`; }).catch(() => { if (el) el.textContent = ''; });
   else if (el) el.textContent = '';
@@ -1630,8 +1656,11 @@ function renderPrivacy(m) {
     <p>Le compte se supprime depuis Données › Compte › Supprimer le compte, après confirmation par un code envoyé par e-mail : tout ce qui est enregistré en ligne est alors effacé (données, photos, party en cours). Les données de l'appareil restent, sans compte.</p>`)}
   ${sec('', 'Zeste party', `<p>L'hôte choisit ce que voient ses invités : bar, créations, listes, étoiles, avis publics. Les avis privés, la liste de courses et l'adresse e-mail ne sont jamais partagés. Les invités n'ont pas besoin de compte : seuls leur prénom et leurs envies sont envoyés à l'hôte. Un code de party erroné garde l'adresse IP une heure, pour limiter les essais. Tout le journal de la party est effacé du serveur 48 h après la fin, ou tout de suite à la demande de l'hôte.</p>
     <p>La fiche de la soirée est calculée sur l'appareil de l'hôte et n'est envoyée nulle part par Zeste : l'hôte la partage lui-même s'il le souhaite. Elle est sans prénoms par défaut.</p>`)}
+  ${sec('publications', 'Publications pour tous', `<p>Une création proposée à tous est signée du nom affiché choisi dans le compte (jamais de l'adresse e-mail) ; une fois validée par la modération, la recette, sa photo et ce nom sont visibles par tous les utilisateurs de Zeste, même sans compte. La modération voit les demandes (avec la date de la certification et le motif d'un retrait) et les signalements, sans connaître l'adresse e-mail de personne. L'auteur d'une recette ne sait pas qui l'a signalée.</p>
+    <p>À la suppression du compte, les recettes publiées restent dans le catalogue, sans le nom : « Création d'un ancien membre ». Les demandes en attente partent avec le compte. Détails dans les <button class="linkish" data-act="view" data-v="terms">Conditions d'utilisation</button>.</p>`)}
   ${sec('', 'Pourquoi, et sur quelle base', `<ul class="plain">
-    <li><b>Compte, synchronisation, party, e-mails de sécurité</b> : pour fournir le service demandé (exécution du contrat).</li>
+    <li><b>Compte, synchronisation, party, e-mails de sécurité, publications</b> : pour fournir le service demandé (exécution du contrat).</li>
+    <li><b>Modération et signalements</b> : pour garder un catalogue sûr et répondre aux obligations d'un hébergeur de contenus (intérêt légitime, obligation légale).</li>
     <li><b>Limite des essais de code, journaux techniques</b> : pour protéger le service contre les abus (intérêt légitime).</li></ul>`)}
   ${sec('', 'Prestataires', `<ul class="plain">
     <li><b>Supabase</b> : base de données, comptes et photos, serveurs en Irlande (Union européenne).</li>
@@ -1642,6 +1671,7 @@ function renderPrivacy(m) {
   ${sec('', 'Durées', `<ul class="plain">
     <li>Données du compte : jusqu'à la suppression du compte.</li>
     <li>Journal d'une party : 48 h après la fin. Code de party erroné : 1 h.</li>
+    <li>Recette publiée : tant qu'elle n'est pas retirée (le nom part avec le compte). Demandes traitées et signalements : 1 an.</li>
     <li>E-mails reçus à ${ZESTE_CONTACT} : le temps de traiter la demande.</li></ul>`)}
   ${sec('droits', 'Droits', `<p>Chacun peut accéder à ses données, les corriger, les effacer, les récupérer, s'opposer à un traitement ou en demander la limitation. La plupart se font directement dans l'appli : tout est visible et modifiable, Données › Sauvegarder donne une copie complète (fichier .json), et le compte se supprime en libre-service.</p>
     <p>Pour le reste, écrire à <a href="mailto:${ZESTE_CONTACT}">${ZESTE_CONTACT}</a> ; la réponse arrive sous un mois. En cas de désaccord, une réclamation peut être adressée à la CNIL (<a href="https://www.cnil.fr/fr/plaintes" target="_blank" rel="noopener">cnil.fr/fr/plaintes</a>).</p>`)}
@@ -2014,7 +2044,7 @@ function shopRemove(id) { S.shop.recs = S.shop.recs.filter(x => x.id !== id); sa
 const shopAmtTxt = (r, a) => servCfg(r).vol ? `${fmtVol(a)} ${r.name}` : `${a} × ${r.name}`;
 function updateShopBadge() {
   const n = S && S.shop ? shopRecs().length : 0;
-  document.querySelectorAll('.shop-badge').forEach(b => { b.textContent = n; b.hidden = !n; });
+  document.querySelectorAll('.shop-badge:not(.party-badge):not(.data-badge)').forEach(b => { b.textContent = n; b.hidden = !n; });
 }
 /* Ouvre la liste de courses, y compris depuis une feuille (fiche, collection) qu'on referme au passage. */
 function goShop() {
@@ -2063,7 +2093,7 @@ function renderShop(m) {
 function openDetail(id, keep, back) {
   const sh = $('#sheet'), st = keep ? sh.scrollTop : 0, r = S.recipes.find(x => x.id === id);
   if (!r) { closeSheet(); return; }
-  if (!keep) { keepSheetScroll(); UI.newList = null; }
+  if (!keep) { keepSheetScroll(); UI.newList = null; UI.cmPub = UI.cmReport = UI.cmRemove = null; }
   if (back === undefined && keep && sheetState) back = sheetState.back;
   sheetState = { type: 'detail', id, back: back || null };
   if (!keep) { S.views = S.views || {}; const v = S.views[id] || { n: 0 }; v.n++; v.t = Date.now(); S.views[id] = v; save(); }
@@ -2073,7 +2103,7 @@ function openDetail(id, keep, back) {
   /* Recette de l'hôte d'une Zeste party : lecture seule (ni note, ni liste, ni modification sur l'appareil de l'invité). */
   const ro = !!r.host, where = partyLens() ? 'chez ' + PT.L.host : 'avec le bar';
   /* Hors mode admin, une recette du catalogue ne se modifie pas : « Créer ma version », ou « Ma version » si elle existe déjà. */
-  const editBtn = ro ? '' : ADMIN.ok || !isShared(r) ? `<button class="btn small" data-act="edit" data-id="${esc(r.id)}">Modifier</button>`
+  const editBtn = ro ? '' : (ADMIN.ok && !r.community) || !isShared(r) ? `<button class="btn small" data-act="edit" data-id="${esc(r.id)}">Modifier</button>`
     : myv ? `<button class="btn small" data-act="open" data-id="${esc(myv.id)}">Ma version</button>`
     : `<button class="btn small" data-act="my-version" data-id="${esc(r.id)}" title="Copie personnelle de la recette, à ajuster ; l'original reste visible">Créer ma version</button>`;
   const avis = cls => `<section class="sec mynote${top ? ' top' : ''} ${cls}"><div class="shead"><h2>Mon avis</h2><div class="seg mini" role="group" aria-label="Visibilité de l'avis">${[['0', 'Privé'], ['1', 'Public']].map(([v, l]) => `<button data-act="note-vis" data-id="${esc(r.id)}" data-v="${v}" class="${pv === v ? 'on' : ''}" aria-pressed="${pv === v}">${l}</button>`).join('')}</div></div>
@@ -2093,7 +2123,7 @@ function openDetail(id, keep, back) {
     return `<li><span class="dot ${s.st === 'ok' ? '' : s.st}" aria-label="${{ ok: 'Dans le bar', sub: 'Substitut disponible', home: 'À faire maison', miss: 'Manquant', opt: 'Facultatif, absent' }[s.st]}"></span><span class="q">${esc(fmtQty(row, kServ))}</span><span class="nm"><button class="ing-link" data-act="ing-info" data-id="${esc(row.id)}" title="Voir la fiche de cet ingrédient">${esc(ingName(row.id))}</button>${row.opt ? OPT_TAG : ''}${row.tip ? `<small class="tip">Conseil : ${esc(row.tip)}</small>` : ''}${info.length ? `<small>${info.join(' · ')}</small>` : ''}</span></li>`;
   }).join('');
   sh.innerHTML = `
-  <div class="sheet-bar"><div class="sheet-bar-in"><button class="btn ghost back-c" data-act="back" aria-label="${back ? 'Retour à la collection' : 'Retour'}">‹ <span>${back ? 'Collection' : 'Retour'}</span></button><span class="grow"></span><button class="btn small primary" data-act="prepare" data-v="r" data-id="${esc(r.id)}" title="La recette en grand, étape par étape, écran allumé">Préparer</button>${ro ? '' : `<button class="btn small" data-act="share" data-id="${esc(r.id)}" aria-label="Partager" title="Partager">${SHARE_ICON}</button>`}${editBtn}${ADMIN.ok && isShared(r) && !partyLens() ? `<button class="btn small ghost danger" data-act="retire" data-id="${esc(r.id)}">${UI.confirm === 'retire:' + r.id ? 'Confirmer le retrait' : 'Retirer'}</button>` : ''}${mine ? `<button class="btn small ghost danger" data-act="del" data-id="${esc(r.id)}">${del ? 'Confirmer' : 'Supprimer'}</button>` : ''}</div></div>
+  <div class="sheet-bar"><div class="sheet-bar-in"><button class="btn ghost back-c" data-act="back" aria-label="${back ? 'Retour à la collection' : 'Retour'}">‹ <span>${back ? 'Collection' : 'Retour'}</span></button><span class="grow"></span><button class="btn small primary" data-act="prepare" data-v="r" data-id="${esc(r.id)}" title="La recette en grand, étape par étape, écran allumé">Préparer</button>${ro ? '' : `<button class="btn small" data-act="share" data-id="${esc(r.id)}" aria-label="Partager" title="Partager">${SHARE_ICON}</button>`}${editBtn}${ADMIN.ok && isShared(r) && !r.community && !partyLens() ? `<button class="btn small ghost danger" data-act="retire" data-id="${esc(r.id)}">${UI.confirm === 'retire:' + r.id ? 'Confirmer le retrait' : 'Retirer'}</button>` : ''}${mine ? `<button class="btn small ghost danger" data-act="del" data-id="${esc(r.id)}">${del ? 'Confirmer' : 'Supprimer'}</button>` : ''}</div></div>
   ${tipPrep()}
   <div class="sheet-body"><article class="inner wide detail" style="--c:${okColor(r.color)}">
     <div class="d-left cols dz">
@@ -2121,6 +2151,7 @@ function openDetail(id, keep, back) {
       ${r.note ? `<section class="sec o10"><h2>Notes de la recette</h2><ul class="notes">${String(r.note).split('\n').map(x => x.trim()).filter(Boolean).map(x => `<li>${esc(x)}</li>`).join('')}</ul></section>` : ''}
     </div>
     <div class="d-full o11">
+      ${cmBlockHTML(r)}
       ${vars.length ? `<section class="sec"><div class="shead"><h2>Variantes</h2><span class="count">${vars.length}</span></div><p class="hint">Recettes dérivées de celle-ci : un autre alcool, un ingrédient en moins ou en plus. Utile pour trouver une alternative.</p><div class="rgrid">${vars.map(v => v.parent === r.id ? rcardHTML(v, ownedSet()) : `<div class="subvar">${rcardHTML(v, ownedSet())}<span class="subvar-of">Variante de ${esc((parentOf(v) || {}).name || '')}</span></div>`).join('')}</div></section>` : ''}
       ${ro ? '' : `<div class="row-btns"><button class="btn" data-act="new-variant" data-id="${esc(r.id)}">Créer une variante</button></div>`}
       ${nearHTML(r)}
@@ -2817,6 +2848,7 @@ document.addEventListener('click', async e => {
   if (a.startsWith('party-') && await partyAct(a, b)) return;
   if (a.startsWith('make-') && makeAct(a, b)) return;
   if (a.startsWith('intro-') && introAct(a, b)) return;
+  if (a.startsWith('cm-') && await cmAct(a, b)) return;
   switch (a) {
     case 'view': navView(b.dataset.v); break;
     case 'new': openForm(null); break;

@@ -20,6 +20,7 @@ Zeste est une application web installable (PWA). Elle fonctionne hors ligne et g
 | `glace.js` | Glace et agrumes : liste de courses (bouteilles, glace en kg, agrumes) et repère de la Zeste party tiré des parties passées |
 | `carnet.js` | Carnet privé (ce qui a été préparé, onglet Carnet de la page Listes) et « Mon année Zeste » (fiche de l'année, en janvier) |
 | `accueil.js` | Accueil des nouveaux venus : présentation (bienvenue, installation selon l'appareil, grille du bar, compte), astuces montrées une fois, rappel d'installation |
+| `communaute.js` | Publications pour tous : recettes des membres dans le catalogue, « Publier pour tous », « Signaler », nom affiché, écran Modération, Conditions d'utilisation |
 | `qr.js` | QR code du lien d'invitation (encodeur SVG intégré, sans bibliothèque) |
 | `supabase/catalogue.sql` | Catalogue en ligne : tables, admins (`is_admin()`), règles de lecture publique et d'écriture admin, photos du catalogue (à lancer en premier) |
 | `supabase/securite.sql` | Corrections de l'Advisor de Supabase (décembre 2026) et liste des avertissements voulus, à lancer une fois après `catalogue.sql` |
@@ -216,8 +217,26 @@ La page **Mentions légales** (Données › À propos, ou lien en bas de chaque 
 
 ## Publications pour tous (communauté)
 
-- Base (`supabase/communaute.sql`) ; l'appli suit dans une PR à part. Une création n'est visible de tous qu'après validation
+- Base (`supabase/communaute.sql`) et appli (`communaute.js`). Une création n'est visible de tous qu'après validation
   par un modérateur ou l'admin (modération avant publication).
+- Dans l'appli :
+  - Catalogue : les recettes publiées (lues sans compte, masquées exclues) entrent dans le catalogue comme recettes de départ
+    (`community: true`, « Création de <nom> », filtre Origine › Communauté), avec la même empreinte que le catalogue (dernière date et
+    nombre) et une copie dans IndexedDB (clé `community`). Pas de message à chaque nouvelle publication. Une recette retirée ou masquée
+    reste chez ceux qui l'avaient dans une liste, notée, commentée ou aux courses (copie gardée, `keptOf: 'cm:<id>'`), et redevient
+    la recette publiée si elle revient sans avoir été modifiée.
+  - Créateur : section « Publier pour tous » sur la fiche d'une création perso (pas une version, ni la recette d'un autre barman) :
+    récapitulatif, nom affiché, case de certification et licence, lien vers les Conditions d'utilisation. Les ingrédients créés sur
+    l'appareil bloquent la publication (inconnus des autres). La photo part d'abord dans l'espace du compte (synchronisation).
+    La création garde `pubId` (identifiant publié) et `pubSig` (empreinte de ce qui est parti, pour proposer « Envoyer la modification »).
+    Sa copie publiée n'entre pas dans son propre catalogue (pas de doublon). États sur la fiche et dans Données › Mes publications.
+  - Nom affiché : Données › Compte (`cmNameHTML`), proposé aussi comme prénom de party (le prénom de party ne change pas le nom affiché).
+  - Modération (`renderMod`, Données › Modération, réservé aux modérateurs) : file « À valider » avec l'aperçu de la fiche, motif et réponse
+    à l'auteur ; signalements groupés par recette (réafficher, masquer, classer, retirer) ; nom choquant remis à zéro. À la validation, l'appli
+    du modérateur copie la photo dans `photos/communaute/<id>-<date>.<ext>` et efface l'ancienne photo publique de la recette.
+  - Pastille sur Données : décisions pas encore vues (créateur), demandes et recettes signalées en attente (modération). Interrogation au
+    démarrage, à la connexion et au retour dans l'appli après 10 minutes. Pas d'e-mail.
+  - Pages : Conditions d'utilisation (`renderTerms`, lien en bas de chaque écran), section « Publications pour tous » de Confidentialité.
 - Nom affiché : `profiles.public_name`, 2 à 30 caractères, mots réservés refusés (`name_ok`), jamais l'e-mail. Les noms ne sont pas uniques.
   `profiles.verified` (badge, plus tard) n'est modifiable que par l'éditeur : le compte n'a le droit de modifier que `display_name`,
   `privacy`, `public_name` et `updated_at` (droits par colonne, posés aussi par `comptes.sql` et `securite.sql`).
@@ -236,7 +255,7 @@ La page **Mentions légales** (Données › À propos, ou lien en bas de chaque 
 - Vue `creators` (identifiant, nom affiché) : comptes qui ont au moins une recette publiée visible, pour la future page de profil (`#/barman/<id>`, réservée).
 - Nommer un modérateur (SQL Editor) : `insert into public.moderators (user_id) select id from auth.users where email = '…';`
 - Ménage (pg_cron, chaque nuit à 4 h 23 UTC) : signalements et demandes traitées de plus d'un an.
-- Tests : `tests/party/communaute.test.mjs` (lancé par `run.sh`).
+- Tests : `tests/party/communaute.test.mjs` (base, lancé par `run.sh`) et `tests/party/communaute.e2e.mjs` (appli en situation, lancé par `e2e.sh`).
 
 ## Confidentialité et RGPD
 

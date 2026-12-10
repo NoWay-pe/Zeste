@@ -138,6 +138,7 @@ async function accSetSession(s) {
   ACC.s = s;
   if (!s || !ACC.meta || ACC.meta.uid !== s.uid) ACC.meta = s ? { uid: s.uid, base: null, at: {}, lastAt: 0 } : null;
   try { await idbSet('account', s); await idbSet('sync', ACC.meta); } catch (e) { }
+  if (!s && typeof cmCheck === 'function') cmCheck(); // déconnecté : plus de nom affiché, de demandes ni de modération (communaute.js)
 }
 const accSession = (j, email) => ({ access_token: j.access_token, refresh_token: j.refresh_token, expires_at: j.expires_at || Math.floor(Date.now() / 1000) + (+j.expires_in || 3600), email: (j.user && j.user.email) || email, uid: j.user && j.user.id });
 /* Messages du serveur des comptes (Supabase Auth, en anglais) traduits pour l'affichage. Un message inconnu n'est jamais
@@ -458,6 +459,7 @@ function accPanel() {
     const st = ACC.busy ? 'Synchronisation…' : ACC.err ? `Dernière synchronisation : ${accAgo(ACC.meta && ACC.meta.lastAt)} (${esc(ACC.err)})` : `Synchronisé ${accAgo(ACC.meta && ACC.meta.lastAt)}`;
     return `${head}
       <p>Connecté : <b>${esc(ACC.s.email)}</b>${ADMIN.ok ? ' · <b>admin</b>' : ''}</p>
+      ${cmNameHTML()}
       <p class="hint">Le bar, les listes, les notes, les créations et les courses sont enregistrés dans le compte et sur cet appareil : ils se retrouvent sur chaque appareil connecté au compte, et l'appli marche toujours hors ligne.</p>
       <p class="hint${ACC.err ? ' warn' : ''}" id="acc-st">${st}</p>
       <div class="row-btns"><button type="button" class="btn small" data-act="acc-sync"${ACC.busy ? ' disabled' : ''}>Synchroniser</button><button type="button" class="btn small" data-act="acc-logout">${UI.confirm === 'acc-logout' ? 'Confirmer la déconnexion' : 'Se déconnecter'}</button></div>
