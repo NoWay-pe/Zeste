@@ -598,6 +598,8 @@ function partyScreenHTML() {
 }
 /* Nom affiché de la party : celui choisi par l'hôte, sinon « Chez <prénom> ». */
 const pTitle = o => (o && o.title) || 'Chez ' + ((o && o.name) || '');
+/* Titre d'écran : un nom de party long passe en plus petit, pour ne pas occuper tout l'écran. */
+const pH1 = t => `<h1 class="view${t.length > 20 ? ' long' : ''}">${esc(t)}</h1>`;
 const pIntro = '<p class="lead">Une soirée entre amis : les invités voient le bar de l\'hôte et ce qu\'il permet de faire, puis envoient leurs envies. L\'hôte les sert, et coche « Servi ».</p>';
 function noneHTML() {
   const err = PT.joinErr ? `<p class="err">${esc(PT.joinErr)}</p>` : '';
@@ -613,7 +615,7 @@ function noneHTML() {
 }
 function joinHTML() {
   const J = PT.join, p = J.peek, sh = pShared(p.parts);
-  return `<p class="eyebrow">Zeste party${p.title ? ` · chez ${esc(p.name)}` : ''}</p><h1 class="view">${esc(pTitle(p))}</h1>
+  return `<p class="eyebrow">Zeste party${p.title ? ` · chez ${esc(p.name)}` : ''}</p>${pH1(pTitle(p))}
     <p>${sh ? `Partagé par l'hôte : ${esc(sh)}.` : "L'hôte ne partage rien pour l'instant."} Fin prévue ${esc(pWhen(p.ends))}.</p>
     <section class="panel"><label class="field" for="pj-name"><span>Prénom ou surnom</span><input type="text" id="pj-name" maxlength="20" autocomplete="given-name" value="${esc(J.name)}" autofocus></label>
       <p class="hint">Visible par l'hôte et les autres invités. Le prénom peut apparaître sur la fiche de la soirée partagée par l'hôte.</p>
@@ -666,14 +668,14 @@ function hostHTML() {
   const pre = pPre(h.event);
   const wishes = !groups.length ? `<p class="hint">${h.wishes ? 'Aucune envie en attente. Elles arrivent ici, avec le prénom de chaque invité.' : 'Envies désactivées : les invités voient le bar, sans pouvoir envoyer d\'envie.'}</p>`
     : groups.map(g => { const k = g.items.reduce((a, w) => a + w.k, 0), who = g.items.filter(w => w.g);
-      return `<div class="pw">${rname(g.r, g.n)}<span class="count">× ${k}</span><span class="pw-who">${who.length > 1 ? who.map(w => `<button class="chip" data-act="party-serve" data-ids="${w.id}" title="Servi pour ${esc(gName(w.g))}">${esc(gName(w.g))}</button>`).join('') : esc(who.map(w => gName(w.g)).join(', '))}</span><button class="btn small primary" data-act="party-serve" data-ids="${g.items.map(w => w.id).join(',')}">${who.length > 1 ? 'Tout servir' : 'Servi'}</button>${lack(g.r)}</div>`; }).join('') + (groups.some(g => g.items.filter(w => w.g).length > 1) ? '<p class="hint">Toucher un prénom pour servir une seule personne.</p>' : '');
+      return `<div class="pw">${rname(g.r, g.n)}<span class="count">× ${k}</span><span class="pw-who${who.length > 1 ? ' many' : ''}">${who.length > 1 ? who.map(w => `<button class="chip" data-act="party-serve" data-ids="${w.id}" title="Servi pour ${esc(gName(w.g))}">${esc(gName(w.g))}</button>`).join('') : esc(who.map(w => gName(w.g)).join(', '))}</span><button class="btn small primary" data-act="party-serve" data-ids="${g.items.map(w => w.id).join(',')}">${who.length > 1 ? 'Tout servir' : 'Servi'}</button>${lack(g.r)}</div>`; }).join('') + (groups.some(g => g.items.filter(w => w.g).length > 1) ? '<p class="hint">Toucher un prénom pour servir une seule personne.</p>' : '');
   const servedHTML = served.length ? `<details class="pw-served"><summary>Servis récemment (${served.length})</summary>${served.map(w => `<div class="pw done">${rname(w.r, w.n)}<span class="pw-who">${esc([w.g ? gName(w.g) : w.k > 1 ? `${w.k} verres` : '', pWhen(w.s)].filter(Boolean).join(' · '))}</span><button class="btn small ghost" data-act="party-unserve" data-ids="${w.id}">Annuler</button></div>`).join('')}</details>` : '';
   const here = h.guests.filter(g => !g.gone);
   const guests = h.guests.length ? h.guests.map(g => `<div class="pg${g.gone ? ' gone' : ''}"><span class="pg-n">${esc(g.n)}</span><span class="hint">${g.gone ? (g.gone === 'removed' ? 'Accès retiré' : 'A quitté la party') : `Depuis ${esc(pHM(new Date(g.at * 1000)))} · actif ${esc(pAgo(g.seen))}`}</span>${g.gone ? '' : `<button class="btn small ghost danger" data-act="party-rm" data-id="${g.id}">${UI.confirm === 'party-rm:' + g.id ? 'Confirmer' : 'Retirer'}</button>`}</div>`).join('')
     : '<p class="hint">Personne pour le moment. Les invités apparaissent ici dès leur arrivée.</p>';
   const url = h.token ? partyLink(h.token) : '';
   const maxEnd = h.start + 7 * 86400;
-  return `<p class="eyebrow">Zeste party · ${pre ? `soirée ${esc(pWhen(h.event))}` : `fin ${esc(pWhen(h.ends))}`}</p><h1 class="view">${esc(pTitle(h))}</h1>
+  return `<p class="eyebrow">Zeste party · ${pre ? `soirée ${esc(pWhen(h.event))}` : `fin ${esc(pWhen(h.ends))}`}</p>${pH1(pTitle(h))}
     ${pre ? `<p class="party-pre">Pré-soirée : les invités préparent leurs envies, y compris les cocktails à un ingrédient près.</p>` : ''}
     <div class="party-grid">
       <section class="panel party-hero">
@@ -706,7 +708,7 @@ function hostEndedHTML() {
   const agg = []; pArr(R.list).filter(w => w.s).forEach(w => { const x = agg.find(a => a.r === w.r); if (x) x.k += w.k; else agg.push({ r: w.r, n: w.n, k: w.k }); });
   const nG = pArr(R.guests).length, f = PT.fiche && PT.fiche.id === R.id ? PT.fiche : null, kept = realS().lists.find(l => l.fiche && l.fiche.id === R.id);
   const n = f ? f.anon.length : 0;
-  return `<p class="eyebrow">Zeste party · ${esc(pWhen(R.start))}</p><h1 class="view">Party terminée</h1>
+  return `<p class="eyebrow">Zeste party · ${R.title ? esc(pStr(R.title, 40)) + ' · ' : ''}${esc(pWhen(R.start))}</p><h1 class="view">Party terminée</h1>
     <p>${nG} ${plural(nG, 'invité')}, fin ${esc(pWhen(R.end || h.end))}.</p>
     ${f ? `<section class="panel party-fiche"><h2>La soirée en chiffres</h2>
       <p>${f.glasses} ${plural(f.glasses, 'cocktail')} et ${n ? `${n} ${n > 1 ? 'faits marquants' : 'fait marquant'}` : 'les grandes lignes'}, en image à partager : avec ou sans les prénoms des invités.</p>
@@ -722,7 +724,7 @@ function guestHTML() {
   const open = (r, n) => { const id = S.recipes.some(x => x.id === 'h:' + r) ? 'h:' + r : r; return PT.my && S.recipes.some(x => x.id === id) ? `<button class="pw-name" data-act="open" data-id="${esc(id)}">${esc(n)}</button>` : `<span class="pw-name">${esc(n)}</span>`; };
   const groups = []; others.forEach(w => { let x = groups.find(y => y.r === w.r); if (!x) groups.push(x = { r: w.r, n: w.n, who: [] }); x.who.push(w.g || 'Un invité'); });
   const pre = pPre(g.event);
-  return `<p class="eyebrow">Zeste party · ${g.title ? `chez ${esc(g.host)} · ` : ''}${pre ? `soirée ${esc(pWhen(g.event))}` : `fin ${esc(pWhen(g.ends))}`}</p><h1 class="view">${esc(pTitle({ title: g.title, name: g.host }))}</h1>
+  return `<p class="eyebrow">Zeste party · ${g.title ? `chez ${esc(g.host)} · ` : ''}${pre ? `soirée ${esc(pWhen(g.event))}` : `fin ${esc(pWhen(g.ends))}`}</p>${pH1(pTitle({ title: g.title, name: g.host }))}
     <p class="hint">Prénom affiché : <b>${esc(g.name)}</b>.</p>
     ${pre ? `<p class="party-pre">Avant la soirée : les envies aident ${esc(g.host)} à faire ses courses. Les cocktails à un ingrédient près peuvent aussi être demandés.</p>` : ''}
     <div class="seg" role="group" aria-label="Bar affiché"><button data-act="party-lens" data-v="1" class="${PT.my ? 'on' : ''}" aria-pressed="${!!PT.my}">Chez ${esc(g.host)}</button><button data-act="party-lens" data-v="0" class="${PT.my ? '' : 'on'}" aria-pressed="${!PT.my}">Chez moi</button></div>
@@ -739,7 +741,7 @@ function guestHTML() {
 }
 function guestEndedHTML() {
   const g = PT.g, served = g.ended.served;
-  return `<p class="eyebrow">Zeste party</p><h1 class="view">La party est terminée.</h1><p>Party chez ${esc(g.host)}.</p>
+  return `<p class="eyebrow">Zeste party</p><h1 class="view">La party est terminée.</h1><p>${g.title ? `${esc(g.title)}, chez ${esc(g.host)}` : `Party chez ${esc(g.host)}`}.</p>
     <section class="panel"><h2>Cocktails servis</h2>${servedListHTML(served)}${served.length ? `<div class="row-btns"><button class="btn small" data-act="party-keep-list" data-who="guest">Créer une liste avec ces cocktails</button></div><p class="hint">Seuls les cocktails du catalogue entrent dans la liste.</p>` : ''}</section>
     <div class="row-btns"><button class="btn primary" data-act="party-leave">Fermer</button></div>`;
 }

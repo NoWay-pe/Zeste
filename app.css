@@ -864,6 +864,9 @@ input[list]::-webkit-list-button{display:none !important}
 button.pw-name:hover{color:var(--accent)}
 .pw-who{flex:1;min-width:0;color:var(--muted);font-size:13px;display:flex;flex-wrap:wrap;gap:6px}
 .pw .chip{padding:3px 10px}
+/* Plusieurs invités pour la même envie : les prénoms passent sur leur propre ligne, « Tout servir » reste à droite du nom. */
+.pw-who.many{flex-basis:100%;order:4}
+.pw-who.many~.btn.primary,.pw-who.many+.btn{margin-left:auto}
 .pw.done .pw-name{font-weight:500}
 .pw-served summary{cursor:pointer;font-size:13px;color:var(--muted);padding:6px 0}
 .pw-miss{flex-basis:100%;order:5;font-size:13px;color:var(--muted)}
@@ -904,3 +907,4 @@ button.pw-name:hover{color:var(--accent)}
 input[type=datetime-local]{-webkit-appearance:none;appearance:none;min-height:42px;display:block;text-align:left}
 input[type=datetime-local]::-webkit-date-and-time-value{text-align:left}
 .acc-del-h{margin:16px 0 4px;font-size:15px;color:var(--miss)}
+h1.view.long{font-size:clamp(30px,8.4vw,40px);line-height:.95}
