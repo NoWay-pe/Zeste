@@ -159,6 +159,7 @@ await g1.evaluate(() => openDetail('h:r-perso1'));
 await g1.waitForSelector('#party-blk');
 await shot(g1, '06-invite-fiche-creation');
 ok(await g1.evaluate(() => !document.querySelector('#sheet [data-act="edit"], #sheet [data-act="del"], #sheet .rate-stars, #sheet #my-note, #sheet [data-act="tog-list"]')), 'fiche de l\'hôte en lecture seule');
+ok(await g1.evaluate(() => !document.querySelector('#carnet-row') && !carnetOn()), 'invité : ni « Ajouter au carnet » ni ligne du carnet chez l\'hôte');
 ok(await g1.evaluate(() => /Mon préféré, public/.test(document.querySelector('#party-blk').textContent)), 'avis public de l\'hôte affiché');
 await g1.click('#party-blk [data-act="party-wish"][data-v="1"]');
 await g1.waitForSelector('#party-blk [data-v="0"]');
@@ -221,6 +222,20 @@ await host.click('[data-act="party-pour-ok"]');
 await host.waitForFunction(() => PT.host.list.filter(w => w.s && w.r === 'daiquiri').reduce((a, w) => a + w.k, 0) === 4);
 await host.waitForFunction(() => sheetState && sheetState.type === 'detail' && sheetState.id === 'daiquiri');
 ok(true, 'Servi depuis le mode préparation : 4 daiquiris, retour à la fiche');
+ok(await host.evaluate(() => !Object.keys(realS().carnet).length), 'hôte : un verre « Servi » n\'entre pas au carnet (il est pour un invité)');
+// Carnet de l'hôte : « Ajouter au carnet », puis synchronisé dans sa section du compte.
+await host.click('[data-act="carnet-add"]');
+// Base de test sans l'API Storage : l'envoi des photos des créations est mis de côté pour cette synchronisation.
+await host.evaluate(() => { const up = accUploadPhotos; accUploadPhotos = async () => { }; return accSync().finally(() => { accUploadPhotos = up; }); });
+ok(JSON.parse(psql(`select data from public.user_data where user_id = '${HOST}' and section = 'carnet'`) || '{}') && Object.values(JSON.parse(psql(`select data from public.user_data where user_id = '${HOST}' and section = 'carnet'`) || '{}')).some(e => e.r === 'daiquiri'), 'carnet de l\'hôte synchronisé (section « carnet »)');
+ok(!JSON.stringify(await host.evaluate(() => PT.sent)).includes('carnet'), 'carnet jamais dans la vitrine de la party');
+// Base pas encore à jour (carnet.sql pas lancé) : le carnet reste sur l'appareil, le reste se synchronise.
+psql(`delete from public.user_data where user_id = '${HOST}' and section = 'carnet'; alter table public.user_data drop constraint user_data_section_check; alter table public.user_data add constraint user_data_section_check check (section in ('bar', 'ings', 'lists', 'ratings', 'notes', 'recipes', 'preps', 'collections', 'shop', 'prefs'))`);
+await host.evaluate(() => { realS().ratings['gin-tonic'] = 3.5; save(); const up = accUploadPhotos; accUploadPhotos = async () => { }; return accSync().finally(() => { accUploadPhotos = up; }); });
+ok(await host.evaluate(() => !ACC.err && ACC.noSection && ACC.noSection.has('carnet') && Object.keys(realS().carnet).length === 1), 'base sans la section « carnet » : synchronisation sans erreur, carnet gardé sur l\'appareil');
+ok(JSON.parse(psql(`select data from public.user_data where user_id = '${HOST}' and section = 'ratings'`))['gin-tonic'] === 3.5 && !psql(`select 1 from public.user_data where user_id = '${HOST}' and section = 'carnet'`), 'les autres sections se synchronisent quand même');
+psql(`alter table public.user_data drop constraint user_data_section_check; alter table public.user_data add constraint user_data_section_check check (section in ('bar', 'ings', 'lists', 'ratings', 'notes', 'recipes', 'preps', 'collections', 'shop', 'prefs', 'carnet'))`);
+await host.evaluate(() => { ACC.noSection = null; });
 await host.click('[data-act="back"]');
 
 // ---------- l'invité voit les envies servies ----------
@@ -232,6 +247,8 @@ ok(await g1.evaluate(() => PT.g.list.some(w => w.m && w.s)), 'Léa voit son envi
 await g1.evaluate(() => { closeSheetRaw(); openDetail('daiquiri'); });
 await g1.click('[data-act="prepare"]'); await g1.waitForSelector('.make');
 ok(await g1.evaluate(() => !document.querySelector('[data-act="make-serve"]')), 'invité : mode préparation sans « Servi »');
+await g1.click('[data-act="make-done"]');
+ok(await g1.evaluate(() => !Object.keys(realS().carnet).length && !Object.keys(S.carnet).length), 'invité : « Terminé » chez l\'hôte n\'ajoute rien au carnet');
 await g1.evaluate(() => closeSheetRaw());
 
 // ---------- la vitrine suit les changements de l'hôte ----------

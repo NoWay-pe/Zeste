@@ -109,7 +109,10 @@ const SYNC = {
       d.glassPick = isPlainObj(v.glassPick) ? clone(v.glassPick) : {};
       d.fresh = isPlainObj(v.fresh) ? clone(v.fresh) : {}; // anti-gaspi : dates des ingrédients du bar
     }
-  }
+  },
+  /* Carnet (carnet.js) : une entrée par préparation, fusionnée entrée par entrée entre appareils. Section à part : les autres
+     sections ne renvoient pas tout le carnet à chaque changement. */
+  carnet: { get: d => clone(d.carnet || {}), set: (d, v) => { d.carnet = carnetClean(v); } }
 };
 const SYNC_KEYS = Object.keys(SYNC);
 
@@ -404,7 +407,12 @@ async function accSyncOnce() {
     });
     if (touched) { setRealS(upgrade(realS())); if (!sheetState) render(); }
     for (const [k, data, expected] of writes) {
-      const at = await (await accFetch('rest/v1/rpc/user_data_put', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ p_section: k, p_data: data, p_expected: expected }) })).json();
+      /* Section refusée par une base qui ne la connaît pas encore (script supabase/carnet.sql pas encore lancé) : gardée
+         sur l'appareil, sans bloquer les autres sections. */
+      if (ACC.noSection && ACC.noSection.has(k)) continue;
+      let at;
+      try { at = await (await accFetch('rest/v1/rpc/user_data_put', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ p_section: k, p_data: data, p_expected: expected }) })).json(); }
+      catch (e) { if (k === 'carnet' && /user_data_section_check/.test(e.message)) { (ACC.noSection = ACC.noSection || new Set()).add(k); continue; } throw e; }
       if (!at) { conflict = true; continue; } // un autre appareil a écrit entre-temps : nouvelle lecture et nouvelle fusion
       meta.base[k] = data; meta.at[k] = at;
     }

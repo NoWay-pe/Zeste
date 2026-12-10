@@ -32,7 +32,7 @@ insert into public.profiles (id) select id from auth.users on conflict do nothin
 --    Une section par ligne : la party pourra n'ouvrir aux invités que les sections autorisées.
 create table if not exists public.user_data (
   user_id uuid not null default auth.uid() references auth.users on delete cascade,
-  section text not null check (section in ('bar', 'ings', 'lists', 'ratings', 'notes', 'recipes', 'preps', 'collections', 'shop', 'prefs')),
+  section text not null constraint user_data_section_check check (section in ('bar', 'ings', 'lists', 'ratings', 'notes', 'recipes', 'preps', 'collections', 'shop', 'prefs', 'carnet')),
   data jsonb not null,
   updated_at timestamptz not null default clock_timestamp(),
   primary key (user_id, section)

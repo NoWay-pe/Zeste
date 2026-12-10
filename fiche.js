@@ -270,9 +270,9 @@ async function ficheDraw(f, named, dark) {
   // ----- En-tête : pastille penchée, titre, date ; anneau des verres servis à droite. -----
   const R = 158, cx = W - M - R, cy = 262;
   ctx.save(); ctx.translate(M + 6, 118); ctx.rotate(-.06);
-  ctx.font = `700 25px ${FB}`; const bt = 'LA SOIRÉE EN CHIFFRES', bw = ctx.measureText(bt).width + 40;
+  ctx.font = `700 25px ${FB}`; const bt = f.kind === 'year' ? 'MON ANNÉE ZESTE' : 'LA SOIRÉE EN CHIFFRES', bw = ctx.measureText(bt).width + 40;
   box(0, -36, bw, 52, 26, A); ctx.fillStyle = '#FFFFFF'; ctx.fillText(bt, 20, -1); ctx.restore();
-  const TW = cx - R - 40 - M, host = f.host.toUpperCase(), title = (f.title || '').toUpperCase(), one = title || 'CHEZ ' + host, disp = s => `800 ${s}px ${FD}`;
+  const TW = cx - R - 40 - M, host = f.host.toUpperCase(), title = (f.title || '').toUpperCase(), one = f.kind === 'year' ? String(f.year) : title || 'CHEZ ' + host, disp = s => `800 ${s}px ${FD}`;
   let ty = 198, lines = [one], ts = fitSize(one, disp, TW, 168, 60);
   if (ts < 112 && !title) { lines = ['CHEZ', host]; ts = Math.min(168, fitSize(host, disp, TW, 168, 56)); }
   else if (ts < 112) {
@@ -288,7 +288,7 @@ async function ficheDraw(f, named, dark) {
   ctx.fillStyle = C.fg; ctx.font = disp(ts);
   lines.forEach((l, i) => ctx.fillText(fitText(ctx, l, TW), M - 4, ty + ts * .8 + i * ts * .9));
   ty += ts * .8 + (lines.length - 1) * ts * .9;
-  const day = new Date((f.day || f.start) * 1000).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
+  const day = f.kind === 'year' ? f.sub : new Date((f.day || f.start) * 1000).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
   ctx.font = `600 34px ${FB}`; ctx.fillStyle = C.muted; ctx.fillText(fitText(ctx, cap1(day), TW), M, ty + 58);
   // Anneau : un arc par verre servi, dans l'ordre de la soirée.
   const rb = f.ribbon.length ? f.ribbon : ['#D8D2D5'], n = rb.length, gap = n > 1 ? Math.min(.05, .9 / n) : 0, step = Math.PI * 2 / n;
@@ -301,7 +301,7 @@ async function ficheDraw(f, named, dark) {
   const sy = 462, sh = 150, dur = Math.max(0, f.end - f.start), mins = Math.round(dur / 60);
   const hh = Math.floor(mins / 60), qq = Math.round(mins % 60 / 15) * 15;
   const durT = mins < 60 ? `${Math.max(1, mins)} min` : qq === 60 ? `${hh + 1} h` : `${hh} h${qq ? ' ' + qq : ''}`;
-  const cells = [[String(f.guests), plural(f.guests, 'invité')], [durT, 'de service'], f.kinds ? [String(f.kinds), f.kinds > 1 ? 'recettes différentes' : 'recette'] : [pHM(new Date(f.start * 1000)), 'premier verre']];
+  const cells = f.cells || [[String(f.guests), plural(f.guests, 'invité')], [durT, 'de service'], f.kinds ? [String(f.kinds), f.kinds > 1 ? 'recettes différentes' : 'recette'] : [pHM(new Date(f.start * 1000)), 'premier verre']];
   box(M, sy, cw, sh, 34, C.dark);
   cells.forEach(([v, l], i) => {
     const x = M + i * cw / 3, w = cw / 3;
@@ -383,17 +383,18 @@ async function ficheDraw(f, named, dark) {
   // ----- Courbe de la soirée (dès 2 h de service) -----
   if (curveH) {
     const by = 1742 - curveH; box(M, by, cw, curveH, 34, C.surf);
-    ctx.font = `700 24px ${FB}`; ctx.fillStyle = C.muted; ctx.fillText('VERRES PAR DEMI-HEURE', M + PAD, by + PAD + 18);
+    ctx.font = `700 24px ${FB}`; ctx.fillStyle = C.muted; ctx.fillText(f.kind === 'year' ? 'COCKTAILS PAR MOIS' : 'VERRES PAR DEMI-HEURE', M + PAD, by + PAD + 18);
     const n = f.curve.length, mx = Math.max(...f.curve, 1), x0 = M + PAD, x1 = M + cw - PAD, y0 = by + 92, y1 = by + curveH - 62;
     const px = i => x0 + (n > 1 ? i * (x1 - x0) / (n - 1) : (x1 - x0) / 2), py = v => y1 - v / mx * (y1 - y0);
     ctx.beginPath(); ctx.moveTo(px(0), y1); f.curve.forEach((v, i) => ctx.lineTo(px(i), py(v))); ctx.lineTo(px(n - 1), y1); ctx.closePath(); ctx.fillStyle = C.tint; ctx.fill();
     ctx.beginPath(); f.curve.forEach((v, i) => i ? ctx.lineTo(px(i), py(v)) : ctx.moveTo(px(i), py(v))); ctx.strokeStyle = C.acc; ctx.lineWidth = 6; ctx.lineJoin = 'round'; ctx.stroke();
-    const pk = f.curve.indexOf(mx), lbl = `Pointe à ${pHM(new Date((f.start + pk * 1800) * 1000))}`;
+    const pk = f.curve.indexOf(mx), lbl = f.kind === 'year' ? `Pointe en ${MOIS[pk]}` : `Pointe à ${pHM(new Date((f.start + pk * 1800) * 1000))}`;
     ctx.fillStyle = C.acc; ctx.beginPath(); ctx.arc(px(pk), py(mx), 10, 0, Math.PI * 2); ctx.fill();
     ctx.font = `700 26px ${FB}`; const lw = ctx.measureText(lbl).width, lx = Math.min(x1 - lw, Math.max(x0 + 330, px(pk) + 18));
-    ctx.fillText(lbl, lx, Math.max(by + PAD + 18, py(mx) + 9));
-    ctx.font = `600 23px ${FB}`; ctx.fillStyle = C.muted; ctx.fillText(pHM(new Date(f.start * 1000)), x0, y1 + 40);
-    ctx.textAlign = 'right'; ctx.fillText(pHM(new Date(f.end * 1000)), x1, y1 + 40); ctx.textAlign = 'left';
+    ctx.fillText(lbl, lx, y0 - 16); // au-dessus de la courbe, à droite du titre du bloc
+    const [ta, tb] = f.kind === 'year' ? ['Janvier', 'Décembre'] : [pHM(new Date(f.start * 1000)), pHM(new Date(f.end * 1000))];
+    ctx.font = `600 23px ${FB}`; ctx.fillStyle = C.muted; ctx.fillText(ta, x0, y1 + 40);
+    ctx.textAlign = 'right'; ctx.fillText(tb, x1, y1 + 40); ctx.textAlign = 'left';
   }
 
   // ----- Pied : marque, adresse, mentions -----
@@ -418,10 +419,11 @@ async function openFiche(f) {
   if (!f) return;
   closeShare(); FICHE.f = f; const dark = FICHE.dark == null ? appDark() : FICHE.dark;
   const p = $('#share'), n = ++FICHE.n;
-  p.querySelector('.share-in').innerHTML = `<p class="crop-t" id="share-t">La soirée en chiffres</p>
+  const yr = f.kind === 'year', ttl = yr ? 'Mon année Zeste ' + f.year : 'La soirée en chiffres';
+  p.querySelector('.share-in').innerHTML = `<p class="crop-t" id="share-t">${esc(ttl)}</p>
     <div class="share-prev fiche" id="share-prev"><span class="hint">Préparation de la fiche…</span></div>
-    <div class="pset"><span>Prénoms des invités</span><div class="seg mini">${[['0', 'Non'], ['1', 'Oui']].map(([v, l]) => `<button data-act="fiche-named" data-v="${v}" class="${(FICHE.named ? '1' : '0') === v ? 'on' : ''}" aria-pressed="${(FICHE.named ? '1' : '0') === v}">${l}</button>`).join('')}</div></div>
-    <p class="hint">${FICHE.named ? 'Avec les prénoms : pour le groupe de la soirée.' : 'Sans prénoms : pour une story publique.'}</p>
+    ${yr ? '<p class="hint">Faits tirés du carnet : rien n\'est publié sans passer par « Partager ».</p>' : `<div class="pset"><span>Prénoms des invités</span><div class="seg mini">${[['0', 'Non'], ['1', 'Oui']].map(([v, l]) => `<button data-act="fiche-named" data-v="${v}" class="${(FICHE.named ? '1' : '0') === v ? 'on' : ''}" aria-pressed="${(FICHE.named ? '1' : '0') === v}">${l}</button>`).join('')}</div></div>
+    <p class="hint">${FICHE.named ? 'Avec les prénoms : pour le groupe de la soirée.' : 'Sans prénoms : pour une story publique.'}</p>`}
     <div class="pset"><span>Thème</span><div class="seg mini">${[['0', 'Clair'], ['1', 'Sombre']].map(([v, l]) => `<button data-act="fiche-dark" data-v="${v}" class="${(dark ? '1' : '0') === v ? 'on' : ''}" aria-pressed="${(dark ? '1' : '0') === v}">${l}</button>`).join('')}</div></div>
     <div class="share-btns"><button class="btn primary" data-act="share-img" disabled>Partager la fiche</button><button class="btn ghost" data-act="share-close">Fermer</button></div>`;
   p.hidden = false; lockScroll();
@@ -432,8 +434,8 @@ async function openFiche(f) {
     if (!blob) throw new Error('image');
     if (SHARE.url) URL.revokeObjectURL(SHARE.url);
     const day = new Date((f.day || f.start) * 1000).toISOString().slice(0, 10);
-    SHARE.file = new File([blob], `zeste-soiree-${day}.jpg`, { type: 'image/jpeg' }); SHARE.url = URL.createObjectURL(blob);
-    $('#share-prev').innerHTML = `<img src="${SHARE.url}" alt="La soirée en chiffres, ${esc(f.title || 'chez ' + f.host)}">`;
+    SHARE.file = new File([blob], yr ? `zeste-annee-${f.year}.jpg` : `zeste-soiree-${day}.jpg`, { type: 'image/jpeg' }); SHARE.url = URL.createObjectURL(blob);
+    $('#share-prev').innerHTML = `<img src="${SHARE.url}" alt="${esc(yr ? ttl : 'La soirée en chiffres, ' + (f.title || 'chez ' + f.host))}">`;
     if (!canShareFile(SHARE.file)) btn.textContent = 'Télécharger la fiche';
     btn.disabled = false;
   } catch (e) { if (FICHE.n === n) $('#share-prev').innerHTML = '<span class="hint">La fiche n\'a pas pu être préparée.</span>'; }
