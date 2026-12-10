@@ -469,6 +469,7 @@ function partyFicheReady() {
 }
 async function ficheReadyOnce() {
   const R = PT.recap; if (!R || R.st !== 'ok' || R.live) return;
+  partyStatsKeep(R); // bilan de glace et d'agrumes, pour le repère des prochaines parties (glace.js)
   if (!PT.fiche || PT.fiche.id !== R.id) {
     const kept = realS().lists.find(l => l.fiche && l.fiche.id === R.id);
     PT.fiche = kept ? ficheClean(kept.fiche) : ficheCompute(R, realS(), await ficheHistory(R.id));

@@ -1237,6 +1237,27 @@ RECIPES.push(
 const isZeste = r => r.origin === 'Original' && r.by === 'other' && r.author === 'Zeste';
 
 /* Ingrédients retirés, remplacés par un autre (ancien id : nouvel id) ; appliqué aussi sur l'appareil (upgrade() dans app.js). */
+/* Anti-gaspi : nombre de jours où un ingrédient se garde une fois ouvert (ou acheté, pour les œufs), au réfrigérateur.
+   Copie de secours de la colonne keep_days du catalogue en ligne (supabase/conservation.sql). Les ingrédients absents ne sont jamais datés :
+   spiritueux, liqueurs, bitters, sirops du commerce, sodas, bières, fruits, herbes, jus pressés à la minute. */
+const KEEP_DAYS = {
+  'vermouth-rouge': 30, 'vermouth-sec': 30, 'vermouth-blanc': 30, lillet: 30, 'lillet-rose': 30, 'quinquina-blanc': 30, 'quinquina-rouge': 30,
+  prosecco: 2, champagne: 2, cremant: 2, cava: 2, 'vin-blanc': 4, 'vin-rose': 4, 'vin-rouge': 4, cidre: 3,
+  porto: 60, 'porto-ruby': 30, 'porto-blanc': 30, pineau: 30, madere: 90, xeres: 7, 'xeres-amontillado': 21, 'xeres-oloroso': 45, 'xeres-px': 45, sake: 7,
+  orange: 5, ananas: 5, tomate: 5, grenade: 5, 'nectar-goyave': 5, 'nectar-abricot': 5, 'jus-litchi': 5, 'jus-peche': 5,
+  cranberry: 7, pomme: 7, 'jus-de-raisin': 7, 'jus-carotte': 3, 'jus-betterave': 3, 'jus-canne': 2, 'jus-yuzu': 30, verjus: 30,
+  'puree-peche': 3, mangue: 3, 'puree-passion': 3, 'puree-framboise': 3, 'puree-fraise': 3, 'puree-banane': 1,
+  'eau-coco': 2, citronnade: 3, 'the-glace': 4,
+  oeuf: 21, 'blanc-oeuf': 21, 'jaune-oeuf': 21, aquafaba: 3, 'creme-liquide': 4, lait: 4, 'lait-amande': 7, 'lait-avoine': 7, 'lait-riz': 7,
+  'lait-coco': 3, 'creme-coco': 7, yaourt: 5, 'creme-fouettee': 3, 'lait-concentre': 14, 'cold-brew-concentrate': 14, 'cold-brew': 10,
+  tamarin: 30, marmelade: 30, 'confiture-framboise': 30, 'gelee-groseille': 30, beurre: 30, raifort: 30, 'concentre-de-tamarin': 60, 'jus-cornichon': 60
+};
+/* Durée des préparations maison du catalogue (champ keepDays de leurs données en ligne), en jours, une fois préparées. */
+const PREP_KEEP_DAYS = {
+  'prep-sirop-sucre': 30, 'prep-sirop-sucre-riche': 45, 'prep-sirop-miel': 30, 'prep-sirop-rose': 30, 'prep-puree-peche': 2, 'prep-sirop-gingembre': 14,
+  'prep-sirop-curcuma': 14, 'prep-sirop-cannelle': 14, 'prep-sirop-vanille': 21, 'prep-grenadine': 14, 'prep-orgeat': 14, 'prep-shrub-framboise': 30,
+  'prep-creme-coco': 30, 'prep-limonade': 4
+};
 const ING_RENAMED = { 'rhum-noir': 'rhum-brun', 'blanc-d-oeuf-liquide': 'blanc-oeuf', 'liqueur-de-banane': 'creme-banane', 'sirop-de-romarin': 'sirop-romarin', 'sirop-de-the-noir': 'sirop-the-noir', 'grains-de-cafe': 'grains-cafe' };
 
 const RETIRED_IDS = ['potion-soin', 'diabolo-menthe', 'diabolo-grenadine'];

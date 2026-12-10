@@ -186,7 +186,7 @@ function lensBuild(my, src) {
     owned: pArr(P.bar).filter(id => typeof id === 'string' && P_ID.test(id)),
     preps: pd.preps, prepsRemoved: pd.prepsRemoved,
     glasses: pArr(P.glasses).filter(g => g && P_ID.test(g.id) && (GLASSES.includes(g.type) || g.type === VESSEL) && +g.ml >= 30 && +g.ml <= 5000).slice(0, 60).map(g => ({ id: g.id, type: g.type, name: pStr(g.name, 60) || g.type, ml: Math.round(+g.ml), def: !!g.def })),
-    glassPick: {}, views: {}, example: false
+    glassPick: {}, views: {}, example: false, fresh: {} // les dates de l'anti-gaspi ne passent jamais dans une party
   };
   const num = Object.fromEntries(Object.entries(pObj(P.ratings)).filter(([id, v]) => P_ID.test(id) && +v >= .5 && +v <= 5).map(([id, v]) => [mapId(id), Math.round(+v * 2) / 2]));
   const notes = Object.fromEntries(Object.entries(pObj(P.notes)).filter(([id, t]) => P_ID.test(id) && typeof t === 'string' && t.trim()).map(([id, t]) => [mapId(id), t.slice(0, 2000)]));
@@ -668,6 +668,7 @@ function formHTML(edit) {
       <p class="hint">Pour lancer la party quelques jours avant. D'ici là, les invités voient aussi les cocktails à un ingrédient près chez l'hôte, et leurs envies aident à faire les courses.</p>
       ${edit ? '' : `<label class="field" for="pf-ends"><span>Fin de la party</span><select id="pf-ends">${opts([['morning', 'Le matin, à 6 h'], ['3', '3 h après le début'], ['6', '6 h après le début'], ['12', '12 h après le début'], ['24', '24 h après le début'], ['72', '3 jours après le début']], 'morning')}</select></label>
       <p class="hint">Début : la soirée prévue, sinon le lancement. À la fin, les invités n'ont plus accès à rien. Tout est effacé du serveur 48 h après.</p>`}</section>
+    ${edit ? '' : partyIceHTML()}
     <p class="err" id="pf-err" hidden></p>
     <div class="row-btns"><button class="btn primary" data-act="${edit ? 'party-share-save' : 'party-launch'}">${edit ? 'Enregistrer' : 'Lancer la party'}</button><button class="btn" data-act="party-form-cancel">Annuler</button></div>`;
 }
@@ -704,6 +705,7 @@ function hostHTML() {
       </section>
       <section class="panel"><div class="shead"><h2>Envies</h2>${pend.length ? `<span class="count">${pend.length}</span>` : ''}</div>${PT.fails ? `<p class="hint warn">Connexion perdue${PT.lastPoll ? ` : liste à jour à ${esc(pHM(new Date(PT.lastPoll)))}` : ''}. Nouvel essai tout seul.</p>` : ''}${wishes}${servedHTML}</section>
       <section class="panel"><div class="shead"><h2>Invités</h2><span class="count">${here.length}</span></div>${guests}</section>
+      ${pre ? partyIceHTML(here.length + 1) : ''}
       <section class="panel"><h2>Réglages</h2>
         <div class="pset"><span>Arrivées</span><div class="seg mini">${[['1', 'Ouvertes'], ['0', 'Fermées']].map(([v, l]) => `<button data-act="party-set" data-k="open" data-v="${v}" class="${(h.open ? '1' : '0') === v ? 'on' : ''}" aria-pressed="${(h.open ? '1' : '0') === v}">${l}</button>`).join('')}</div></div>
         <div class="pset"><span>Envies</span><div class="seg mini">${[['1', 'Activées'], ['0', 'Désactivées']].map(([v, l]) => `<button data-act="party-set" data-k="wishes" data-v="${v}" class="${(h.wishes ? '1' : '0') === v ? 'on' : ''}" aria-pressed="${(h.wishes ? '1' : '0') === v}">${l}</button>`).join('')}</div></div>
@@ -873,6 +875,7 @@ async function partyAct(a, b) {
     case 'party-login': partyGoLogin(); return true;
     case 'party-launch-open':
       if (!ACC.s) { partyGoLogin(); return true; }
+      UI.iceN = 0; // nouveau lancement : le nombre de personnes du repère repart de la moyenne
       if (PT.g) { toast(PT.g.ended ? 'Fermer d\'abord le récapitulatif de la party précédente.' : 'Quitter d\'abord la party en cours chez ' + PT.g.host + '.'); return true; }
       if (PT.host && PT.host.st === 'ended') {
         if (partyFicheAtRisk() && UI.confirm !== 'party-launch-open') { UI.confirm = 'party-launch-open'; openParty(true); return true; }
@@ -885,6 +888,11 @@ async function partyAct(a, b) {
     case 'party-launch': await partyLaunch(b); if (sheetState && sheetState.type === 'party') openParty(true); return true;
     case 'party-share-save': await partySaveShare(b); return true;
     case 'party-qr': openPartyQR(); return true;
+    case 'party-ice-n': { // repère glace et agrumes : seul le bloc change (le formulaire de lancement garde ce qui est saisi)
+      const el = document.querySelector('.p-ice'), cur = +((el && el.querySelector('.stepper-v b')) || {}).textContent || 6;
+      UI.iceN = Math.max(1, Math.min(99, cur + (+b.dataset.v || 0)));
+      if (el) el.outerHTML = partyIceHTML(); return true;
+    }
     case 'party-copy': try { await navigator.clipboard.writeText(partyLink(PT.host.token)); toast('Lien copié'); } catch (e) { toast('Copie refusée par le navigateur'); } return true;
     case 'party-share': navigator.share({ title: 'Zeste party', text: `${PT.host.title ? `${PT.host.title}, chez ${PT.host.name}` : `Party chez ${PT.host.name}`} : code ${pCode(PT.host.code)}`, url: partyLink(PT.host.token) }).catch(() => { }); return true;
     case 'party-set': { const k = b.dataset.k, v = b.dataset.v === '1'; if (PT.host[k] === v) return true; await partyHostCall('party_set', { p: { [k]: v } }); if (k === 'wishes' && PT.prof) partySavePrivacy({ ...PT.prof.privacy, wishes: v }).catch(() => { }); return true; }
