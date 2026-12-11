@@ -74,9 +74,10 @@ const pvOf = p => ({ ...PV_DEF, ...pObj(p) });
 async function partyProfile() {
   if (PT.prof || !ACC.s) return PT.prof;
   try {
-    const rows = await (await accFetch('rest/v1/profiles?select=display_name,privacy')).json();
-    // Prénom de la dernière party, sinon le nom affiché du compte (communaute.js), proposé seulement : il ne change pas le nom affiché.
-    PT.prof = { name: (rows[0] && rows[0].display_name) || (CM.name || '').slice(0, 20), privacy: pvOf(rows[0] && rows[0].privacy) };
+    // select=* : une base sans communaute.sql n'a pas la colonne public_name.
+    const pr = (await (await accFetch('rest/v1/profiles?select=*')).json())[0] || {};
+    // Nom affiché du compte (réglé dans Données), sinon prénom de la dernière party. Proposé seulement : le changer ici ne touche pas au nom affiché.
+    PT.prof = { name: (pr.public_name || pr.display_name || '').slice(0, 20), privacy: pvOf(pr.privacy) };
   } catch (e) { PT.prof = null; throw e; }
   return PT.prof;
 }
