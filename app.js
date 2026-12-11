@@ -1,7 +1,7 @@
 /* Zeste : logique de l'application. Les données de départ sont dans data.js. */
 'use strict';
 
-const APP_VERSION = '0.70.2';
+const APP_VERSION = '0.70.3';
 const KEY = 'zeste-v1';
 const UNITS = [['ml', 'mL'], ['cl', 'cL'], ['oz', 'oz (→ mL)'], ['cup', 'cup (→ mL)'], 'g', ['', 'sans unité'], 'trait', 'goutte', 'c. de bar', 'c. à café', 'c. à soupe', 'pièce', 'feuille', 'brin', 'quartier', 'tranche', 'pincée', 'à compléter'];
 const UNIT_LBL = { ml: 'mL', cl: 'cL', oz: 'oz' }; // unités affichées (SI : litre en L majuscule)
@@ -3181,6 +3181,10 @@ document.addEventListener('change', e => {
 });
 document.addEventListener('toggle', e => { const d = e.target; if (!d.dataset) return; if (d.dataset.keep) { if (d.open) UI.keep.add(d.dataset.keep); else UI.keep.delete(d.dataset.keep); return; } if (!d.dataset.acc || UI.barQ) return; if (d.open) UI.open.add(d.dataset.acc); else UI.open.delete(d.dataset.acc); }, true);
 document.addEventListener('submit', e => e.preventDefault());
+/* Touche « Rechercher » des claviers de téléphone : certains (Android) ne la signalent pas comme une touche Entrée au keydown,
+   mais le champ de recherche reçoit alors l'événement « search ». Après un passage au filtre, la recherche est vide :
+   le second appel (keydown puis search) ne fait rien. */
+document.addEventListener('search', e => { if (e.target && e.target.id === 'cf-q') searchToIngFilter(); }, true);
 document.addEventListener('keydown', e => {
   const rs = e.target.closest && e.target.closest('.rate-stars');
   if (rs) {
@@ -3189,7 +3193,7 @@ document.addEventListener('keydown', e => {
     if (e.key === 'Delete' || e.key === 'Backspace' || e.key === '0') { e.preventDefault(); commitRate(rs.dataset.id, 0); return; }
   }
   if (e.key === 'Enter' && e.target.id === 'f-ing-i') { e.preventDefault(); addFilterIng(); return; }
-  if (e.key === 'Enter' && e.target.id === 'cf-q') { if (searchToIngFilter()) e.preventDefault(); return; }
+  if ((e.key === 'Enter' || e.keyCode === 13) && e.target.id === 'cf-q') { if (searchToIngFilter()) e.preventDefault(); return; }
   if (e.key === 'Enter' && e.target.id === 'shop-add-i') { e.preventDefault(); shopAddByName(); return; }
   if (e.target.id === 'nl-detail') {
     if (e.key === 'Enter') { e.preventDefault(); newListFromRecipe(sheetState.id); return; }
