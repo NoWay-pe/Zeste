@@ -1,7 +1,7 @@
 /* Zeste : logique de l'application. Les données de départ sont dans data.js. */
 'use strict';
 
-const APP_VERSION = '0.70.4';
+const APP_VERSION = '0.70.5';
 const KEY = 'zeste-v1';
 const UNITS = [['ml', 'mL'], ['cl', 'cL'], ['oz', 'oz (→ mL)'], ['cup', 'cup (→ mL)'], 'g', ['', 'sans unité'], 'trait', 'goutte', 'c. de bar', 'c. à café', 'c. à soupe', 'pièce', 'feuille', 'brin', 'quartier', 'tranche', 'pincée', 'à compléter'];
 const UNIT_LBL = { ml: 'mL', cl: 'cL', oz: 'oz' }; // unités affichées (SI : litre en L majuscule)
@@ -2619,12 +2619,12 @@ function openCrop(src, st) {
     CROP.hr = st && st.hr ? st.hr : 1.25; CROP.pxRel = st && st.pxRel ? st.pxRel : 0; CROP.pyRel = st && st.pyRel ? st.pyRel : 0;
     const f = $('#crop-frame'); f.classList.toggle('cross', CROP.cross); $('#crop-cross-rows').hidden = !CROP.cross;
     $('#crop-ch').value = Math.round(800 * CROP.hr); $('#crop-px').value = CROP.pxRel; $('#crop-py').value = CROP.pyRel;
-    $('#crop-hint').textContent = CROP.cross ? 'Faire glisser la photo pour centrer le verre ; le haut du verre (bord, garniture) doit rester dans le paysage. Zoomer à deux doigts ou avec le curseur.' : 'Faire glisser la photo pour choisir le cadrage, zoomer à deux doigts ou avec le curseur. Elle sera enregistrée au format 4:3.';
+    $('#crop-hint').textContent = CROP.cross ? 'Faire glisser la photo pour centrer le verre ; le haut du verre (bord, garniture) doit rester dans le paysage. Zoomer à deux doigts ou avec le curseur ; dézoomer au maximum raccourcit le portrait.' : 'Faire glisser la photo pour choisir le cadrage, zoomer à deux doigts ou avec le curseur. Elle sera enregistrée au format 4:3.';
     $('#crop-img').src = src; $('#crop').hidden = false; lockScroll();
     requestAnimationFrame(() => {
       CROP.W = f.clientWidth; CROP.H = f.clientHeight;
       const g = cropGeo(), iw = img.naturalWidth, ih = img.naturalHeight;
-      CROP.smin = Math.max((g.R - g.L) / iw, (g.B - g.T) / ih);
+      cropLimits(g);
       if (st && st.bandW) { CROP.s = Math.max(CROP.smin, g.bw / st.bandW); CROP.x = CROP.W / 2 - st.cx * CROP.s; CROP.y = CROP.H / 2 - st.cy * CROP.s; }
       else { CROP.s = CROP.smin; CROP.x = (CROP.W - iw * CROP.s) / 2; CROP.y = (CROP.H - ih * CROP.s) / 2; }
       drawCrop();
@@ -2633,15 +2633,39 @@ function openCrop(src, st) {
   img.onerror = () => toast('Image illisible. Formats conseillés : JPEG ou PNG.');
   img.src = src;
 }
+/* Limites du zoom pour le cadre actuel. smin : la photo couvre juste le paysage en largeur et le portrait en hauteur.
+   Le zoom se compte en largeur de photo couverte par le paysage (bandW = bw / s) : la plus grande possible (bandAbs) est
+   celle du portrait le plus court (600 px, autant que le paysage), le zoom maximum montre 8 fois moins de largeur. */
+function cropLimits(g) {
+  const iw = CROP.img.naturalWidth, ih = CROP.img.naturalHeight;
+  CROP.smin = Math.max((g.R - g.L) / iw, (g.B - g.T) / ih);
+  CROP.bandAbs = Math.min(iw, ih / .75); CROP.smax = g.bw * 8 / CROP.bandAbs;
+}
+/* Échelle s demandée, le point (ix, iy) de la photo restant au point (X, Y) du cadre. Sous le minimum, le portrait
+   raccourcit (curseur Hauteur, jusqu'à 600 px) pour montrer plus de photo sans jamais laisser de vide.
+   Renvoie true si le cadre a changé (le geste à deux doigts repart alors de la nouvelle position). */
+function scaleCropAt(s, X, Y, ix, iy) {
+  let moved = false;
+  if (s < CROP.smin && CROP.hr > .75) {
+    const bandW = cropGeo().bw / s, ih = CROP.img.naturalHeight;
+    const hr = Math.max(.75, Math.min(CROP.hr, Math.floor(80 * ih / bandW) / 80)); // pas du curseur Hauteur : 10 px sur 800
+    if (hr < CROP.hr) {
+      CROP.hr = hr; $('#crop-ch').value = Math.round(800 * hr); moved = true;
+      const g = cropGeo(); cropLimits(g); s = g.bw / bandW;
+    }
+  }
+  CROP.s = Math.min(CROP.smax, Math.max(CROP.smin, s)); CROP.x = X - ix * CROP.s; CROP.y = Y - iy * CROP.s; drawCrop();
+  return moved;
+}
 function drawCrop() {
   const i = CROP.img; if (!i) return; const g = cropGeo();
-  CROP.smin = Math.max((g.R - g.L) / i.naturalWidth, (g.B - g.T) / i.naturalHeight);
-  CROP.s = Math.min(CROP.smin * 8, Math.max(CROP.smin, CROP.s));
+  cropLimits(g);
+  CROP.s = Math.min(CROP.smax, Math.max(CROP.smin, CROP.s));
   const w = i.naturalWidth * CROP.s, h = i.naturalHeight * CROP.s;
   // La photo couvre toujours le cadre (bande paysage en largeur, colonne portrait en hauteur).
   CROP.x = Math.min(g.L, Math.max(g.R - w, CROP.x)); CROP.y = Math.min(g.T, Math.max(g.B - h, CROP.y));
   const el = $('#crop-img'); el.style.width = w + 'px'; el.style.height = h + 'px'; el.style.transform = `translate(${CROP.x}px,${CROP.y}px)`;
-  $('#crop-zoom').value = Math.log(CROP.s / CROP.smin) / Math.log(8);
+  $('#crop-zoom').value = Math.log(CROP.bandAbs * CROP.s / g.bw) / Math.log(8);
   const ov = $('#crop-ov'); if (!ov) return;
   if (!CROP.cross) { ov.innerHTML = ''; return; }
   const cx = CROP.W / 2, pl = cx + g.dx - g.pw / 2, pr = cx + g.dx + g.pw / 2, by0 = g.BT, by1 = by0 + g.bh, f = v => v.toFixed(1);
@@ -2657,10 +2681,10 @@ function drawCrop() {
 /* Zoom autour d'un point du cadre (centre par défaut) : ce point reste sous le doigt. */
 function zoomCropAt(s, px, py) {
   if (!CROP.img) return; const X = px == null ? CROP.W / 2 : px, Y = py == null ? CROP.H / 2 : py;
-  const ix = (X - CROP.x) / CROP.s, iy = (Y - CROP.y) / CROP.s;
-  CROP.s = Math.min(CROP.smin * 8, Math.max(CROP.smin, s)); CROP.x = X - ix * CROP.s; CROP.y = Y - iy * CROP.s; drawCrop();
+  scaleCropAt(s, X, Y, (X - CROP.x) / CROP.s, (Y - CROP.y) / CROP.s);
 }
-function zoomCrop(v) { zoomCropAt(CROP.smin * Math.pow(8, v)); }
+/* Curseur : 0 = toute la largeur possible (portrait raccourci au besoin), 1 = zoom maximum. */
+function zoomCrop(v) { if (CROP.img) zoomCropAt(cropGeo().bw * Math.pow(8, v) / CROP.bandAbs); }
 /* Hauteur du portrait : la largeur de photo couverte par le paysage ne change pas, le centre non plus. */
 function setCropHeight(h) {
   if (!CROP.img) return; const g0 = cropGeo(), bandW = g0.bw / CROP.s, cx = (CROP.W / 2 - CROP.x) / CROP.s, cy = (CROP.H / 2 - CROP.y) / CROP.s;
@@ -2711,9 +2735,10 @@ function readImageFile(f) {
     const p = [...CROP.ptr.values()], b = CROP.drag;
     const mx = p.reduce((a, q) => a + q.x, 0) / p.length, my = p.reduce((a, q) => a + q.y, 0) / p.length;
     if (p.length > 1 && b.d) {
-      const s = Math.min(CROP.smin * 8, Math.max(CROP.smin, b.s * Math.hypot(p[0].x - p[1].x, p[0].y - p[1].y) / b.d));
-      const ix = (b.mx - b.x) / b.s, iy = (b.my - b.y) / b.s; CROP.s = s; CROP.x = mx - ix * s; CROP.y = my - iy * s;
-    } else { CROP.x = b.x + mx - b.mx; CROP.y = b.y + my - b.my; }
+      if (scaleCropAt(b.s * Math.hypot(p[0].x - p[1].x, p[0].y - p[1].y) / b.d, mx, my, (b.mx - b.x) / b.s, (b.my - b.y) / b.s)) base();
+      return;
+    }
+    CROP.x = b.x + mx - b.mx; CROP.y = b.y + my - b.my;
     drawCrop();
   });
   ['pointerup', 'pointercancel', 'lostpointercapture'].forEach(tp => fr.addEventListener(tp, e => { if (CROP.ptr.delete(e.pointerId)) base(); }));
