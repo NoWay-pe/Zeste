@@ -99,3 +99,11 @@ compte (champ e-mail prêt), « Passer la présentation », astuces (une fois ch
 ```sh
 PLAYWRIGHT=/chemin/vers/node_modules/playwright node tests/nouveautes/accueil.mjs
 ```
+
+`recherche-filtre.mjs` vérifie le passage d'une recherche au filtre des ingrédients (« Sirop de cannelle ») avec la touche Entrée
+et avec la touche « Rechercher » d'un clavier de téléphone qui ne se signale pas comme Entrée (événement `search` du champ),
+sans doublon ni effet quand le champ est vidé.
+
+```sh
+PLAYWRIGHT=/chemin/vers/node_modules/playwright node tests/nouveautes/recherche-filtre.mjs
+```
