@@ -72,11 +72,15 @@ await host.evaluate(() => {
   S.lists.push({ id: 'l-carte', name: 'Carte du soir', items: ['r-perso1', 'negroni', 'daiquiri', 'mojito'] });
   save();
 });
+// Prénom proposé : le nom affiché du compte passe avant le prénom d'une ancienne party.
+psql(`update public.profiles set public_name = 'NoWay', display_name = '20 on 12' where id = '${HOST}'`);
 await host.click('.topbar [data-act="party-open"]');
 await host.waitForSelector('[data-act="party-launch-open"]');
 await shot(host, '01-hote-sans-party');
 await host.click('[data-act="party-launch-open"]');
 await host.waitForSelector('#pf-name');
+{ const v = await host.$eval('#pf-name', e => e.value); ok(v === 'NoWay', `lancement : prénom prérempli avec le nom affiché du compte (${v})`); }
+psql(`update public.profiles set public_name = null where id = '${HOST}'`);
 ok(/Après deux parties, Zeste pourra estimer la glace et les agrumes/.test(await host.textContent('.p-ice')) && !/Une partie terminée/.test(await host.textContent('.p-ice')), 'lancement : repère glace et agrumes annoncé pour après deux parties');
 await host.fill('#pf-name', '');
 ok(await host.$eval('#pf-title-h', e => e.textContent) === "Sans nom, la party s'appelle « Chez » suivi du prénom ou surnom.", 'nom de la party : texte sans prénom saisi');
