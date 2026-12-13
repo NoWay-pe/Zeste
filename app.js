@@ -1,7 +1,7 @@
 /* Zeste : logique de l'application. Les données de départ sont dans data.js. */
 'use strict';
 
-const APP_VERSION = '0.70.5';
+const APP_VERSION = '0.70.6';
 const KEY = 'zeste-v1';
 const UNITS = [['ml', 'mL'], ['cl', 'cL'], ['oz', 'oz (→ mL)'], ['cup', 'cup (→ mL)'], 'g', ['', 'sans unité'], 'trait', 'goutte', 'c. de bar', 'c. à café', 'c. à soupe', 'pièce', 'feuille', 'brin', 'quartier', 'tranche', 'pincée', 'à compléter'];
 const UNIT_LBL = { ml: 'mL', cl: 'cL', oz: 'oz' }; // unités affichées (SI : litre en L majuscule)
@@ -1865,6 +1865,8 @@ const ICE_TYPES = ['Highball', 'Old fashioned', 'Hurricane', 'Mug cuivre', 'Timb
    La recette n'y est jamais augmentée, seulement réduite si le verre est trop petit. */
 const SHORT_TYPES = ['Old fashioned', 'Timbale'];
 const FIT_MIN = .5, FIT_MAX = 2;
+/* Émulsifiants : volume d'une pièce (œuf compté « 1 ») et mousse ajoutée au shaker, en part de leur volume. */
+const EMUL = { 'blanc-oeuf': { ml: 30, foam: 1 }, 'aquafaba': { foam: 1 }, 'oeuf': { ml: 50, foam: .5 }, 'jaune-oeuf': { ml: 18, foam: .3 }, 'fee-foamer': { foam: 0 } };
 /* Grands contenants de Ma verrerie (carafe, pichet, jarre, bol à punch) : une recette donnée au volume (r.batch) prend le volume du récipient, rempli à 90 % pour servir sans renverser. */
 const VESSEL = 'Grand contenant', VESSEL_FILL = .9, GLASS_TYPES = [...GLASSES, VESSEL];
 const fitType = r => batchBase(r) ? VESSEL : r.glass;
@@ -1924,7 +1926,8 @@ function fitTo(r, g) {
   /* Au blender, l'eau de fonte dépend de la glace mixée avec : aucune, quelques glaçons, ou beaucoup (boisson frappée). */
   const blend = (r.steps || []).map(norm).filter(t => /mixer|blender/.test(t) && /\bglaces?\b|\bglacons?\b/.test(t));
   const dil = r.method === 'Dans le verre' && ice === 'sans' ? 0 : r.method === 'Blender' ? (!blend.length ? 0 : blend.every(t => /quelques glacons/.test(t)) ? .3 : VOL_DIL.Blender) : VOL_DIL[r.method] != null ? VOL_DIL[r.method] : .15;
-  let rest = 0, len = 0, fill = false, alcR = 0, alcL = 0;
+  let rest = 0, len = 0, fill = false, alcR = 0, alcL = 0, foam = 0;
+  const shaken = ['Shaker', 'Blender'].includes(r.method);
   /* Ingrédient servi à côté (ex. le prosecco du Porn Star Martini) : hors du verre, il ne compte pas et ne change pas. */
   const aside = new Set(r.ings.filter(row => (r.steps || []).some(s => { const t = norm(s); return /a cote|a part\b/.test(t) && t.includes(norm(ingName(row.id)).split(' ')[0]); })).map(row => row.id));
   r.ings.forEach(row => {
@@ -1932,11 +1935,15 @@ function fitTo(r, g) {
     if (row.unit === 'à compléter') { fill = true; return; }
     const i = S.ings[row.id] || {};
     /* En grammes : environ 0,8 mL par gramme (yaourt, chocolat…), sauf le sucre, les épices et les herbes, qui ne prennent guère de place. */
-    const f = row.unit === 'g' ? (['Sirops & sucres', 'Herbes & épices'].includes(i.fam) ? null : .8) : ML[row.unit]; if (f == null) return;
+    /* Émulsifiants : un blanc d'œuf compté « 1 » fait environ 30 mL ; shaké, il monte en mousse (environ son volume en plus).
+       Quelques gouttes de Fee Foamer ne comptent pas en liquide mais donnent une mousse d'environ 25 mL. */
+    const em = EMUL[row.id];
+    if (em && shaken) foam += row.id === 'fee-foamer' ? 25 : (em.ml && (!row.unit || row.unit === 'pièce') ? qMid(row) * em.ml : qMid(row) * (ML[row.unit] || 0)) * em.foam;
+    const f = em && em.ml && (!row.unit || row.unit === 'pièce') ? em.ml : row.unit === 'g' ? (['Sirops & sucres', 'Herbes & épices'].includes(i.fam) ? null : .8) : ML[row.unit]; if (f == null) return;
     const v = qMid(row) * f, a = v * (+i.abv || 0) / 100;
     if (isLong(row.id)) { len += v; alcL += a; } else { rest += v; alcR += a; }
   });
-  const base = rest * (1 + dil), now = base + len, out = { rows: r.ings, k: 1, kr: 1, capped: false, ice, fillMl };
+  const base = rest * (1 + dil) + foam, now = base + len, out = { rows: r.ings, k: 1, kr: 1, capped: false, ice, fillMl };
   if (!now) return out;
   /* Boisson chaude versée sur la glace (cà phê sữa đá) : la glace fond et remplit le verre d'elle-même, la recette n'est pas augmentée. */
   const hot = ice !== 'sans' && r.ings.some(row => /chaud/.test(norm(ingName(row.id)))) && !(r.steps || []).some(s => /refroidi|froid/.test(norm(s)));
