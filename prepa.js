@@ -85,7 +85,7 @@ function openMake(kind, id, keep) {
       <ul class="mk-list">${ingHTML}</ul>
     </section>
     <section class="mk-steps" aria-label="Étapes">
-      ${steps.length ? `<p class="hint">Toucher une étape une fois faite.</p><ol class="mk-ol">${stepsHTML}</ol>` : '<p class="hint">Aucune étape renseignée pour cette recette.</p>'}
+      ${steps.length ? `<p class="hint">${tapVerb()} une étape une fois faite.</p><ol class="mk-ol">${stepsHTML}</ol>` : '<p class="hint">Aucune étape renseignée pour cette recette.</p>'}
       <div class="mk-end${done ? ' ready' : ''}">${serve ? `<button class="btn primary big" data-act="make-serve" data-id="${esc(o.id)}">Servi</button><button class="btn big" data-act="make-done">Terminé</button><p class="hint">« Servi » marque le verre pour la party : pour qui, et combien.</p>` : `<button class="btn primary big" data-act="make-done">Terminé</button>`}</div>
     </section>
   </article></div>`;
