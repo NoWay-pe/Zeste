@@ -213,6 +213,7 @@
 {"abv":0,"base":"Myrtille","family":"Fruits & légumes","id":"myrtilles","keep_days":null,"name":"Myrtilles","position":309,"retired":false,"subfamily":"","updated_at":"2026-12-05T18:40:43.767532+00:00"}
 {"abv":0,"base":"Abricot","family":"Jus & purées","id":"nectar-abricot","keep_days":5,"name":"Nectar d'abricot","position":297,"retired":false,"subfamily":"","updated_at":"2026-12-10T14:12:30.617126+00:00"}
 {"abv":0,"base":"Goyave","family":"Jus & purées","id":"nectar-goyave","keep_days":5,"name":"Nectar de goyave","position":295,"retired":false,"subfamily":"","updated_at":"2026-12-10T14:12:30.617126+00:00"}
+{"abv":0,"base":"Nectar de poire","family":"Jus & purées","id":"nectar-poire","keep_days":5,"name":"Nectar de poire","position":373,"retired":false,"subfamily":"","updated_at":"2026-12-11T12:01:39.651876+00:00"}
 {"abv":0,"base":"Œuf","family":"Épicerie","id":"oeuf","keep_days":21,"name":"Œuf entier","position":208,"retired":false,"subfamily":"","updated_at":"2026-12-10T14:12:30.617126+00:00"}
 {"abv":0,"base":"Olive","family":"Fruits & légumes","id":"olive","keep_days":null,"name":"Olives vertes","position":141,"retired":false,"subfamily":"","updated_at":"2026-12-01T19:09:21.43755+00:00"}
 {"abv":0,"base":"Orange","family":"Jus & purées","id":"orange","keep_days":5,"name":"Jus d'orange","position":116,"retired":false,"subfamily":"","updated_at":"2026-12-10T14:12:30.617126+00:00"}
@@ -334,6 +335,7 @@
 {"abv":40,"base":"Tequila","family":"Spiritueux","id":"tequila","keep_days":null,"name":"Tequila blanco","position":20,"retired":false,"subfamily":"Tequila & mezcal","updated_at":"2026-12-01T19:09:21.43755+00:00"}
 {"abv":40,"base":"Tequila","family":"Spiritueux","id":"tequila-anejo","keep_days":null,"name":"Tequila añejo","position":224,"retired":false,"subfamily":"Tequila & mezcal","updated_at":"2026-12-05T18:40:43.767532+00:00"}
 {"abv":40,"base":"Tequila","family":"Spiritueux","id":"tequila-reposado","keep_days":null,"name":"Tequila reposado","position":21,"retired":false,"subfamily":"Tequila & mezcal","updated_at":"2026-12-01T19:09:21.43755+00:00"}
+{"abv":0,"base":"Thé Earl Grey","family":"Épicerie","id":"the-earl-grey","keep_days":2,"name":"Thé Earl Grey infusé","position":372,"retired":false,"subfamily":"","updated_at":"2026-12-11T12:01:39.651876+00:00"}
 {"abv":0,"base":"Thé glacé","family":"Softs & eaux","id":"the-glace","keep_days":4,"name":"Thé glacé","position":353,"retired":false,"subfamily":"","updated_at":"2026-12-10T14:12:30.617126+00:00"}
 {"abv":0,"base":"Thé noir","family":"Épicerie","id":"the-noir","keep_days":null,"name":"Thé noir infusé","position":193,"retired":false,"subfamily":"","updated_at":"2026-12-01T19:09:21.43755+00:00"}
 {"abv":0,"base":"Thé vert","family":"Épicerie","id":"the-vert","keep_days":null,"name":"Thé vert infusé","position":194,"retired":false,"subfamily":"","updated_at":"2026-12-01T19:09:21.43755+00:00"}
