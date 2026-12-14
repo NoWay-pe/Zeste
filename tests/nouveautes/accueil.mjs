@@ -52,7 +52,8 @@ const fakePrompt = p => p.evaluate(() => { const e = new Event('beforeinstallpro
   await open(p);
   let i = await intro(p);
   ok(i && i.step === 'hello' && /Bienvenue dans Zeste/.test(i.t), 'appareil neuf : bienvenue au premier lancement');
-  ok(/sans alcool sont signalées/.test(i.t) && /personnes majeures/.test(i.t) && /L'abus d'alcool est dangereux pour la santé/.test(i.t), 'bienvenue : sans alcool, majeurs, mention de santé');
+  ok(/avec ou sans alcool/.test(i.t) && /personnes majeures/.test(i.t) && /L'abus d'alcool est dangereux pour la santé/.test(i.t), 'bienvenue : sans alcool, majeurs, mention de santé');
+  ok(!(await p.locator('#intro [data-act="intro-back"]').count()), 'bienvenue : pas de « Retour » sur la première page');
   ok(i.primary === "Installer l'appli" && i.btns.includes('Continuer dans le navigateur'), `téléphone dans le navigateur : installer d'abord (${i.btns.join(' / ')})`);
   ok(await p.evaluate(() => getComputedStyle(document.querySelector('#intro')).backgroundColor === getComputedStyle(document.body).backgroundColor || document.querySelector('#intro .intro-in').getBoundingClientRect().width >= innerWidth - 1), 'téléphone : plein écran');
   ok(await p.evaluate(() => document.activeElement && document.activeElement.id === 'intro-t'), 'le titre reçoit le focus (lecteur d\'écran)');
@@ -60,9 +61,12 @@ const fakePrompt = p => p.evaluate(() => { const e = new Event('beforeinstallpro
   await go(p, '[data-v="install"]');
   i = await intro(p);
   ok(i.step === 'install' && /menu/.test(i.t) && /Installer l'application/.test(i.t) && /Ajouter à l'écran d'accueil/.test(i.t), 'Android sans fenêtre du système : menu ⋮ › Installer l\'application');
+  await go(p, '[data-act="intro-back"]');
+  ok((await intro(p)).step === 'hello', '« Retour » depuis l\'installation : la bienvenue');
+  await go(p, '[data-v="install"]');
   await fakePrompt(p); await wait(100);
   i = await intro(p);
-  ok(/Un clic suffit/.test(i.t) && await p.locator('#intro [data-act="install"]').count() === 1, 'fenêtre du système disponible : bouton « Installer Zeste »');
+  ok(/Ce bouton ajoute Zeste à l'écran d'accueil/.test(i.t) && await p.locator('#intro [data-act="install"]').count() === 1, 'fenêtre du système disponible : bouton « Installer Zeste »');
   await shot(p, '02-android-installer');
   await p.click('#intro [data-act="install"]'); await wait(150);
   ok(await p.evaluate(() => window.__prompted) === 1, 'le bouton ouvre la fenêtre d\'installation du système');
@@ -72,10 +76,10 @@ const fakePrompt = p => p.evaluate(() => { const e = new Event('beforeinstallpro
   ok(/Zeste est installée/.test(i.t) && i.btns.includes('Continuer ici'), 'après l\'installation : « Zeste est installée », « Continuer ici »');
   await go(p, '[data-v="bar"]');
   i = await intro(p);
-  ok(i.step === 'bar' && /Qu'y a-t-il dans le bar/.test(i.t), 'étape du bar');
+  ok(i.step === 'bar' && /Le bar de la maison/.test(i.t) && /Sélectionner les bouteilles/.test(i.t) && !/toucher/i.test(i.t), 'étape du bar, sans « Toucher »');
   const chips = await p.$$eval('#intro .intro-grid .chip', cs => cs.map(c => c.textContent));
   ok(chips.length === 24, `24 bouteilles et ingrédients courants (${chips.length})`);
-  ok(i.primary === 'Plus tard' && /\b0 recette réalisable/.test(i.t), `bar vide : « Plus tard », 0 recette (${i.t.match(/\d+ recettes? réalisables?/)})`);
+  ok(i.primary === 'Passer cette étape' && /\b0 recette réalisable/.test(i.t), `bar vide : « Passer cette étape », 0 recette (${i.t.match(/\d+ recettes? réalisables?/)})`);
   const count = () => p.evaluate(() => +document.querySelector('#intro .intro-count b').textContent);
   for (const id of ['gin', 'citron', 'sirop-sucre', 'eau-gazeuse', 'vermouth-rouge', 'campari']) await go(p, `[data-v="${id}"]`);
   const n = await count();
@@ -87,6 +91,13 @@ const fakePrompt = p => p.evaluate(() => { const e = new Event('beforeinstallpro
   await shot(p, '03-android-bar');
   await go(p, '[data-v="campari"]');
   ok(await count() < n && await p.getAttribute('#intro [data-v="campari"]', 'aria-pressed') === 'false', 'décocher fait redescendre le compteur');
+  await go(p, '[data-act="intro-back"]'); i = await intro(p);
+  ok(i.step === 'install' && /Zeste est installée/.test(i.t), '« Retour » depuis le bar : l\'installation, telle que laissée');
+  await go(p, '[data-v="bar"]');
+  ok(await count() < n && await p.getAttribute('#intro [data-v="gin"]', 'aria-pressed') === 'true', 'retour au bar : sélection gardée');
+  await go(p, '[data-v="account"]');
+  await go(p, '[data-act="intro-back"]');
+  ok((await intro(p)).step === 'bar' && await p.getAttribute('#intro [data-v="gin"]', 'aria-pressed') === 'true', '« Retour » depuis le compte : le bar, sélection gardée');
   await go(p, '[data-v="account"]');
   i = await intro(p);
   ok(i.step === 'account' && /Facultatif/.test(i.t) && /codes de sécurité/.test(i.t) && i.btns.join('|') === 'Créer un compte ou se connecter|Plus tard', 'étape du compte, facultative');
@@ -115,7 +126,7 @@ const fakePrompt = p => p.evaluate(() => { const e = new Event('beforeinstallpro
   ok(await p.evaluate(() => S.intro.opens) === 3 && /Installer Zeste/.test(await p.textContent('#view .note-banner.install')), 'rappel d\'installation à la 3ᵉ ouverture dans le navigateur');
   await p.click('#view .note-banner.install [data-act="intro-install"]'); await wait(150);
   i = await intro(p);
-  ok(i.step === 'install' && i.btns.join() === 'Fermer' && !/Passer la présentation/.test(i.t), '« Comment faire » : la fenêtre d\'installation seule');
+  ok(i.step === 'install' && i.btns.join() === 'Fermer' && !/Passer la présentation/.test(i.t) && !(await p.locator('#intro [data-act="intro-back"]').count()), '« Comment faire » : la fenêtre d\'installation seule, sans « Retour »');
   await p.keyboard.press('Escape'); await wait(100);
   ok(!(await intro(p)), 'Échap ferme la fenêtre d\'installation');
   await p.click('#view .note-banner.install [data-act="install-later"]'); await open(p); await open(p);
@@ -158,6 +169,12 @@ for (const [name, ua, opt, res, first] of cases) {
     ok(box.w <= 560 && box.h < 900 && /rgba?\(0, 0, 0/.test(box.bg), `${name} : fenêtre au centre sur ordinateur (${Math.round(box.w)} × ${Math.round(box.h)})`);
   }
   await shot(p, `10-${name}-installer`);
+  if (opt === DESK) {
+    await go(p, '[data-v="bar"]'); i = await intro(p);
+    ok(i.step === 'bar' && !/toucher/i.test(i.t) && /Sélectionner/.test(i.t), `${name} : bar sans « Toucher » sur ordinateur`);
+    await go(p, '[data-act="intro-back"]');
+    ok((await intro(p)).step === 'install', `${name} : « Retour » depuis le bar`);
+  }
   if (name === 'windows-firefox') {
     await go(p, '[data-act="intro-done"]'); await open(p); await open(p); await open(p);
     ok(!(await p.locator('#view .note-banner.install').count()), 'Firefox sur ordinateur : pas de rappel d\'installation');
@@ -173,6 +190,9 @@ for (const [name, ua, opt, res, first] of cases) {
   let i = await intro(p);
   ok(i && i.btns.join() === 'Commencer' && (await p.$$eval('#intro .intro-dots span', s => s.length)) === 3, 'appli installée : « Commencer », 3 étapes');
   await shot(p, '20-iphone-appli-sombre');
+  await go(p, '[data-v="bar"]');
+  await go(p, '[data-act="intro-back"]');
+  ok((await intro(p)).step === 'hello', 'appli installée : « Retour » depuis le bar ramène à la bienvenue');
   await go(p, '[data-v="bar"]'); await go(p, '[data-v="gin"]'); await go(p, '[data-v="tonic"]'); await shot(p, '21-iphone-appli-bar-sombre');
   await go(p, '[data-v="account"]'); await go(p, '[data-act="intro-done"]');
   ok(!(await intro(p)) && await p.evaluate(() => UI.view === 'home' && S.owned.length === 2), '« Plus tard » sur le compte : accueil, bar gardé');

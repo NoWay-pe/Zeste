@@ -1,7 +1,7 @@
 /* Zeste : logique de l'application. Les données de départ sont dans data.js. */
 'use strict';
 
-const APP_VERSION = '0.70.6';
+const APP_VERSION = '0.70.7';
 const KEY = 'zeste-v1';
 const UNITS = [['ml', 'mL'], ['cl', 'cL'], ['oz', 'oz (→ mL)'], ['cup', 'cup (→ mL)'], 'g', ['', 'sans unité'], 'trait', 'goutte', 'c. de bar', 'c. à café', 'c. à soupe', 'pièce', 'feuille', 'brin', 'quartier', 'tranche', 'pincée', 'à compléter'];
 const UNIT_LBL = { ml: 'mL', cl: 'cL', oz: 'oz' }; // unités affichées (SI : litre en L majuscule)
@@ -559,6 +559,8 @@ function moveBanner() {
 }
 const isStandalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
 const isSamsung = () => /SamsungBrowser/i.test(navigator.userAgent);
+/* Écran tactile en pointeur principal (téléphone, tablette) : « Toucher », sinon « Cliquer sur » (ordinateur, même à écran tactile). */
+const tapVerb = () => { try { return matchMedia('(pointer: coarse)').matches ? 'Toucher' : 'Cliquer sur'; } catch (e) { return 'Toucher'; } };
 const isIOS = () => /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); deferredInstall = e; if (UI.view === 'catalogue' || UI.view === 'data') render(); });
 window.addEventListener('appinstalled', () => { deferredInstall = null; toast('Zeste est installée'); render(); });
