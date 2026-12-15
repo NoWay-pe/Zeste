@@ -264,7 +264,7 @@ input[type=radio]{accent-color:var(--accent)}
 .card:hover{border-color:var(--muted);transform:translateY(-2px)}
 .cv{position:relative;overflow:hidden;aspect-ratio:4/3;max-width:100%;background:var(--surface-2);background:color-mix(in srgb,var(--c) 18%,var(--surface-2));display:grid;place-items:center;color:var(--fg)}
 .cv .glass{height:84%;width:auto}
-/* Photos : celles du catalogue sont « en croix » (800 px de large, 600 à 1000 de haut), centrées sur le verre :
+/* Photos : celles du catalogue sont « en croix » (800 px de large, 600 à 1067 de haut), centrées sur le verre :
    la bande centrale de 600 px de haut forme le cadrage paysage (4:3), la colonne centrale (3/4 de la hauteur en largeur)
    le cadrage portrait (3:4) ; les quatre coins ne servent à rien. --r = largeur / hauteur de l'image, renseigné au chargement.
    On calcule la plus petite taille qui couvre le cadre sans sortir de l'une des deux zones, image centrée :

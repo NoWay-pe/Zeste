@@ -2624,7 +2624,7 @@ const CROP = { ptr: new Map() };
 /* Recadrage : le cadre reste fixe au centre, la photo se déplace (un doigt) et se zoome (deux doigts, molette ou curseur).
    La photo couvre toujours le cadre : on ne peut pas laisser de vide.
    Toutes les photos (catalogue en mode admin, ou gardées sur l'appareil) au format « en croix » (voir README) : bande paysage 800 × 600 au centre
-   et colonne portrait (3:4) de 600 à 1000 px de haut, qui peut glisser à gauche ou à droite à l'intérieur du paysage
+   et colonne portrait (3:4) de 600 à 1067 px de haut (à 1067, aussi large que le paysage), qui peut glisser à gauche ou à droite à l'intérieur du paysage
    pour un verre décentré (décalage gardé dans la recette : photoPx), et le paysage monter ou descendre dans le portrait (photoPy). Coins hors des deux cadres : couleur unie.
    La photo d'origine et le réglage restent en mémoire tant que la recette n'est pas enregistrée (« Recadrer »). */
 function cropGeo() {
@@ -2645,7 +2645,7 @@ function openCrop(src, st) {
     CROP.hr = st && st.hr ? st.hr : 1.25; CROP.pxRel = st && st.pxRel ? st.pxRel : 0; CROP.pyRel = st && st.pyRel ? st.pyRel : 0;
     const f = $('#crop-frame'); f.classList.toggle('cross', CROP.cross); $('#crop-cross-rows').hidden = !CROP.cross;
     $('#crop-ch').value = Math.round(800 * CROP.hr); $('#crop-px').value = CROP.pxRel; $('#crop-py').value = CROP.pyRel;
-    $('#crop-hint').textContent = CROP.cross ? 'Faire glisser la photo pour centrer le verre ; le haut du verre (bord, garniture) doit rester dans le paysage. Zoomer à deux doigts ou avec le curseur ; dézoomer au maximum raccourcit le portrait.' : 'Faire glisser la photo pour choisir le cadrage, zoomer à deux doigts ou avec le curseur. Elle sera enregistrée au format 4:3.';
+    $('#crop-hint').textContent = CROP.cross ? 'Faire glisser la photo pour centrer le verre ; le haut du verre (bord, garniture) doit rester dans le paysage. Zoomer à deux doigts ou avec le curseur ; dézoomer au maximum ajuste la hauteur du portrait.' : 'Faire glisser la photo pour choisir le cadrage, zoomer à deux doigts ou avec le curseur. Elle sera enregistrée au format 4:3.';
     $('#crop-img').src = src; $('#crop').hidden = false; lockScroll();
     requestAnimationFrame(() => {
       CROP.W = f.clientWidth; CROP.H = f.clientHeight;
@@ -2659,25 +2659,37 @@ function openCrop(src, st) {
   img.onerror = () => toast('Image illisible. Formats conseillés : JPEG ou PNG.');
   img.src = src;
 }
+const CROP_HR_MAX = 4 / 3; // portrait de 1067 px de haut : 800 de large, comme le paysage
+/* Hauteur du portrait qui montre le plus de photo : le paysage prend toute sa largeur et le portrait toute sa hauteur
+   (photo de 3:4 à 4:3 : hauteur / largeur de la photo ; au-delà, 600 ou 1067 px). Plus haut, c'est la hauteur du portrait
+   qui limite le dézoom ; plus bas, c'est la largeur du paysage. */
+const cropHrBest = () => Math.min(CROP_HR_MAX, Math.max(.75, CROP.img.naturalHeight / CROP.img.naturalWidth));
+/* Mesure du dézoom, comparable quel que soit le réglage de la hauteur : largeur de photo dans le paysage (bandW), ramenée à
+   la largeur de photo dans le portrait quand celui-ci est plus bas que cropHrBest. */
+const cropMeasure = (bandW, hr) => bandW * Math.min(1, hr / cropHrBest());
+const cropBandOf = (m, hr) => m / Math.min(1, hr / cropHrBest());
 /* Limites du zoom pour le cadre actuel. smin : la photo couvre juste le paysage en largeur et le portrait en hauteur.
-   Le zoom se compte en largeur de photo couverte par le paysage (bandW = bw / s) : la plus grande possible (bandAbs) est
-   celle du portrait le plus court (600 px, autant que le paysage), le zoom maximum montre 8 fois moins de largeur. */
+   mAbs : le plus grand dézoom possible (portrait à cropHrBest), le zoom maximum en montre 8 fois moins. */
 function cropLimits(g) {
   const iw = CROP.img.naturalWidth, ih = CROP.img.naturalHeight;
   CROP.smin = Math.max((g.R - g.L) / iw, (g.B - g.T) / ih);
-  CROP.bandAbs = Math.min(iw, ih / .75); CROP.smax = g.bw * 8 / CROP.bandAbs;
+  CROP.mAbs = Math.min(iw, ih / cropHrBest());
+  CROP.smax = g.bw / cropBandOf(CROP.mAbs / 8, CROP.hr);
 }
 /* Échelle s demandée, le point (ix, iy) de la photo restant au point (X, Y) du cadre. Sous le minimum, le portrait
-   raccourcit (curseur Hauteur, jusqu'à 600 px) pour montrer plus de photo sans jamais laisser de vide.
+   change de hauteur (curseur Hauteur) vers cropHrBest pour montrer plus de photo, sans jamais laisser de vide :
+   il raccourcit si sa hauteur limite, il s'élargit (jusqu'à la largeur du paysage) si c'est la largeur du paysage.
    Renvoie true si le cadre a changé (le geste à deux doigts repart alors de la nouvelle position). */
 function scaleCropAt(s, X, Y, ix, iy) {
   let moved = false;
-  if (s < CROP.smin && CROP.hr > .75) {
-    const bandW = cropGeo().bw / s, ih = CROP.img.naturalHeight;
-    const hr = Math.max(.75, Math.min(CROP.hr, Math.floor(80 * ih / bandW) / 80)); // pas du curseur Hauteur : 10 px sur 800
-    if (hr < CROP.hr) {
+  if (s < CROP.smin) {
+    const bandW = cropGeo().bw / s, m = cropMeasure(bandW, CROP.hr), best = cropHrBest(), iw = CROP.img.naturalWidth, ih = CROP.img.naturalHeight;
+    // Pas du curseur Hauteur : 1 px sur 800.
+    const hr = CROP.hr > best ? Math.max(best, Math.min(CROP.hr, Math.round(800 * ih / m) / 800))
+      : Math.min(best, Math.max(CROP.hr, Math.round(800 * best * m / iw) / 800));
+    if (hr !== CROP.hr) {
       CROP.hr = hr; $('#crop-ch').value = Math.round(800 * hr); moved = true;
-      const g = cropGeo(); cropLimits(g); s = g.bw / bandW;
+      const g = cropGeo(); cropLimits(g); s = g.bw / cropBandOf(m, hr);
     }
   }
   CROP.s = Math.min(CROP.smax, Math.max(CROP.smin, s)); CROP.x = X - ix * CROP.s; CROP.y = Y - iy * CROP.s; drawCrop();
@@ -2691,7 +2703,7 @@ function drawCrop() {
   // La photo couvre toujours le cadre (bande paysage en largeur, colonne portrait en hauteur).
   CROP.x = Math.min(g.L, Math.max(g.R - w, CROP.x)); CROP.y = Math.min(g.T, Math.max(g.B - h, CROP.y));
   const el = $('#crop-img'); el.style.width = w + 'px'; el.style.height = h + 'px'; el.style.transform = `translate(${CROP.x}px,${CROP.y}px)`;
-  $('#crop-zoom').value = Math.log(CROP.bandAbs * CROP.s / g.bw) / Math.log(8);
+  $('#crop-zoom').value = Math.log(CROP.mAbs / cropMeasure(g.bw / CROP.s, CROP.hr)) / Math.log(8);
   const ov = $('#crop-ov'); if (!ov) return;
   if (!CROP.cross) { ov.innerHTML = ''; return; }
   const cx = CROP.W / 2, pl = cx + g.dx - g.pw / 2, pr = cx + g.dx + g.pw / 2, by0 = g.BT, by1 = by0 + g.bh, f = v => v.toFixed(1);
@@ -2709,12 +2721,14 @@ function zoomCropAt(s, px, py) {
   if (!CROP.img) return; const X = px == null ? CROP.W / 2 : px, Y = py == null ? CROP.H / 2 : py;
   scaleCropAt(s, X, Y, (X - CROP.x) / CROP.s, (Y - CROP.y) / CROP.s);
 }
-/* Curseur : 0 = toute la largeur possible (portrait raccourci au besoin), 1 = zoom maximum. */
-function zoomCrop(v) { if (CROP.img) zoomCropAt(cropGeo().bw * Math.pow(8, v) / CROP.bandAbs); }
+/* Curseur : 0 = le plus grand dézoom (hauteur du portrait ajustée au besoin), 1 = zoom maximum. */
+function zoomCrop(v) {
+  if (CROP.img) zoomCropAt(cropGeo().bw / cropBandOf(CROP.mAbs / Math.pow(8, v), CROP.hr));
+}
 /* Hauteur du portrait : la largeur de photo couverte par le paysage ne change pas, le centre non plus. */
 function setCropHeight(h) {
   if (!CROP.img) return; const g0 = cropGeo(), bandW = g0.bw / CROP.s, cx = (CROP.W / 2 - CROP.x) / CROP.s, cy = (CROP.H / 2 - CROP.y) / CROP.s;
-  CROP.hr = h / 800; const g = cropGeo(); CROP.s = g.bw / bandW; CROP.x = CROP.W / 2 - cx * CROP.s; CROP.y = CROP.H / 2 - cy * CROP.s; drawCrop();
+  CROP.hr = Math.min(CROP_HR_MAX, h / 800); const g = cropGeo(); CROP.s = g.bw / bandW; CROP.x = CROP.W / 2 - cx * CROP.s; CROP.y = CROP.H / 2 - cy * CROP.s; drawCrop();
 }
 function closeCrop() { $('#crop').hidden = true; $('#crop-img').removeAttribute('src'); CROP.img = null; CROP.ptr.clear(); const ov = $('#crop-ov'); if (ov) ov.innerHTML = ''; unlockScroll(); }
 function finishCrop() {
