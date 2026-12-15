@@ -49,7 +49,7 @@ function openMake(kind, id, keep) {
   if (!keep) MK.cur = 0; // l'avancement ne survit pas à la fermeture
   sheetState = { type: mkType(kind), id };
   const fit = kind === 'r' ? fitOf(o) : null, rows = fit ? fit.rows : o.ings, k = servK(o), cfg = servCfg(o), amt = servAmt(o);
-  const a = analyze(o, ownedSet()), steps = (o.steps || []).filter(s => String(s).trim()), cur = Math.min(MK.cur, steps.length);
+  const a = analyze(o, ownedSet()), steps = (o.steps || []).filter(s => String(s).trim()).map(zZ), cur = Math.min(MK.cur, steps.length);
   /* En tête : verre et glace (recette) ou volume obtenu (préparation maison), bord du verre et garniture. */
   const facts = [];
   if (kind === 'r') {
@@ -60,14 +60,14 @@ function openMake(kind, id, keep) {
   } else if (o.makes && S.ings[o.makes]) facts.push('Donne : ' + S.ings[o.makes].name);
   const ingHTML = rows.map((row, i) => {
     const s = a.rows[i], note = s.st === 'sub' ? `<small class="mk-sub">À remplacer par ${esc(ingName(s.by))}</small>` : s.st === 'miss' ? '<small class="mk-miss">Manquant</small>' : s.st === 'home' ? '<small>Préparation maison</small>' : row.opt ? '<small>Facultatif</small>' : '';
-    return `<li class="${s.st}"><span class="mk-q">${esc(fmtQty(row, k))}</span><span class="mk-n">${esc(ingName(row.id))}${note}</span></li>`;
+    return `<li class="${s.st}"><span class="mk-q">${esc(fmtQty(row, k))}</span><span class="mk-n">${esc(rowName(row))}${note}</span></li>`;
   }).join('');
   /* Sous chaque étape, les quantités des ingrédients qu'elle cite, pour ne pas remonter à la liste. */
   const terms = mkTerms(rows);
   const stepsHTML = steps.map((t, i) => {
     const used = mkUsed(rows, terms, t);
     /* Un ingrédient remplacé (absent du bar, substitut présent) apparaît sous le nom du substitut, comme dans la liste. */
-    const nm = row => { const x = a.rows[rows.indexOf(row)]; return x && x.st === 'sub' ? ingName(x.by) : ingName(row.id); };
+    const nm = row => { const x = a.rows[rows.indexOf(row)]; return x && x.st === 'sub' ? (row.unit === ZEST ? zDe(ingName(x.by)) : ingName(x.by)) : rowName(row); };
     const q = used.length ? `<span class="mk-uses">${used.map(row => `<span><b>${esc(fmtQty(row, k))}</b> ${esc(nm(row))}</span>`).join('')}</span>` : '';
     const state = i < cur ? 'done' : i === cur ? 'now' : '';
     return `<li class="${state}"><button type="button" class="mk-step" data-act="make-step" data-v="${i}" aria-pressed="${i < cur}"${i === cur ? ' aria-current="step"' : ''}><span class="mk-num" aria-hidden="true">${i < cur ? '✓' : i + 1}</span><span class="mk-t">${mkStepHTML(t)}${q}</span></button></li>`;

@@ -1,11 +1,19 @@
 /* Zeste : logique de l'application. Les données de départ sont dans data.js. */
 'use strict';
 
-const APP_VERSION = '0.70.9';
+const APP_VERSION = '0.71.0';
 const KEY = 'zeste-v1';
-const UNITS = [['ml', 'mL'], ['cl', 'cL'], ['oz', 'oz (→ mL)'], ['cup', 'cup (→ mL)'], 'g', ['', 'sans unité'], 'trait', 'goutte', 'c. de bar', 'c. à café', 'c. à soupe', 'pièce', 'feuille', 'brin', 'quartier', 'tranche', 'pincée', 'à compléter'];
-const UNIT_LBL = { ml: 'mL', cl: 'cL', oz: 'oz' }; // unités affichées (SI : litre en L majuscule)
-const PLURAL_UNITS = ['trait', 'goutte', 'pièce', 'feuille', 'brin', 'quartier', 'tranche', 'pincée'];
+const UNITS = [['ml', 'mL'], ['cl', 'cL'], ['oz', 'oz (→ mL)'], ['cup', 'cup (→ mL)'], 'g', ['', 'sans unité'], 'trait', 'goutte', 'c. de bar', 'c. à café', 'c. à soupe', 'pièce', 'feuille', 'brin', 'quartier', 'tranche', ['zeste', 'Zeste'], 'pincée', 'à compléter'];
+const UNIT_LBL = { ml: 'mL', cl: 'cL', oz: 'oz', zeste: 'Zeste' }; // unités affichées (SI : litre en L majuscule ; Zeste avec la majuscule de l'appli)
+const PLURAL_UNITS = ['trait', 'goutte', 'pièce', 'feuille', 'brin', 'quartier', 'tranche', 'zeste', 'pincée'];
+/* Unité « Zeste » : l'ingrédient est le fruit (Pamplemousse), la fiche affiche « 1 Zeste de pamplemousse ». Compte à l'entier, au moins 1. */
+const ZEST = 'zeste';
+/* Tout « zeste » des textes de recette s'écrit avec la majuscule de l'appli : « Exprimer un Zeste de citron ». Pas « zester », « zesteur ». */
+const zZ = s => String(s == null ? '' : s).replace(/(?<![\p{L}\p{N}_])zeste(s?)(?![\p{L}\p{N}_])/gu, 'Zeste$1');
+/* « de pamplemousse », « d'orange » : nom de l'ingrédient en minuscule (sauf sigle ou nom propre en majuscules), après un Zeste. */
+const zDe = n => { n = String(n || ''); const l = /^\p{Lu}\p{Lu}/u.test(n) ? n : n.charAt(0).toLowerCase() + n.slice(1); return (/^[aeiouàâäéèêëîïôöûüœ]/i.test(l) ? "d'" : 'de ') + l; };
+/* Nom affiché à côté d'une quantité : « de pamplemousse » pour un Zeste, le nom de l'ingrédient sinon. */
+const rowName = row => row && row.unit === ZEST ? zDe(ingName(row.id)) : ingName(row.id);
 const ML = { ml: 1, cl: 10, trait: .9, goutte: .05, 'c. de bar': 5, 'c. à café': 5, 'c. à soupe': 15, 'à compléter': 60 };
 const DIL = { 'Shaker': .25, 'Verre à mélange': .2, 'Dans le verre': .1, 'Dans un pichet': .1, 'À la casserole': 0, 'Blender': .4 };
 /* « À compléter » : le verre est rempli jusqu'à sa contenance habituelle (glace comprise pour les verres servis sur glace),
@@ -617,8 +625,8 @@ function garnLabelKey(k) {
 }
 function garnLabel(r) {
   const a = garnLabelKey(r.garn), b = (r.garnish || '').trim();
-  if (a && b) return a + ', ' + b.charAt(0).toLowerCase() + b.slice(1);
-  return a || b;
+  if (a && b) return zZ(a + ', ' + b.charAt(0).toLowerCase() + b.slice(1));
+  return zZ(a || b);
 }
 /* Bord du verre : une clé de RIMS (sel, sucre…) ou un texte libre (ex. « Speculoos »), affiché tel quel. */
 const isRimKey = k => RIMS.some(x => x[0] === k);
@@ -701,7 +709,7 @@ document.addEventListener('error', e => {
 /* ---------- disponibilité, substitutions, dosage ---------- */
 // Un remplaçant est soit un identifiant (même dosage), soit { id, qty, unit } (autre dosage).
 const altId = a => typeof a === 'string' ? a : a.id;
-const altTxt = (a, k) => typeof a === 'string' || !a.qty ? ingName(altId(a)) : `${fmtQty(a, k)} ${ingName(a.id)}`;
+const altTxt = (a, k) => typeof a === 'string' || !a.qty ? ingName(altId(a)) : `${fmtQty(a, k)} ${rowName(a)}`;
 function rowStatusBase(row, owned) {
   if (owned.has(row.id)) return { st: 'ok' };
   for (const a of (row.alts || [])) if (owned.has(altId(a))) return { st: 'sub', by: altId(a) };
@@ -834,6 +842,7 @@ function fmtQty(row, k) {
     const ml = row.unit === 'cl' ? q * 10 : q, st = (v, s) => Math.max(s, Math.round(v / s) * s);
     if (row.unit === 'ml' || row.unit === 'cl') { const m = st(ml, ml < 15 ? 2.5 : ml < 100 ? 5 : ml < 1000 ? 10 : 50); q = row.unit === 'cl' ? m / 10 : m; }
     else if (row.unit === 'g') q = st(q, q < 20 ? 1 : q < 200 ? 5 : 10);
+    else if (row.unit === ZEST) q = Math.max(1, Math.round(q)); // un Zeste ne se coupe pas en deux
     else if (row.unit !== 'à compléter') q = st(q, q < 3 ? .5 : 1); // 30 feuilles, pas 30,5
   }
   if (row.unit === 'à compléter') return 'Compléter';
@@ -844,7 +853,8 @@ function fmtQty(row, k) {
     return ml >= 1000 ? fr(ml / 1000) + ' L' : fr(ml) + ' mL';
   }
   if (!row.unit) return fr(q); // sans unité : « 2 » concombre, « 1 » citron
-  return fr(q) + ' ' + (PLURAL_UNITS.includes(row.unit) ? plural(q, row.unit) : row.unit);
+  const u = UNIT_LBL[row.unit] || row.unit;
+  return fr(q) + ' ' + (PLURAL_UNITS.includes(row.unit) ? plural(q, u) : u);
 }
 const starsHTML = n => `<span class="stars" aria-label="${fmtRating(n)} sur 5"><span class="s-bg">★★★★★</span><span class="s-fg" style="width:${n / 5 * 100}%">★★★★★</span></span>`;
 const tfActive = ([a, b]) => a > 0 || b < 5;
@@ -996,7 +1006,7 @@ function renderResults() {
          Chaque mot cherché a un rang : 0 = dans le nom, 1 = dans l'auteur ou la source, 2 = dans un ingrédient, 3 = ailleurs (tags, garniture, notes…).
          Le rang de la recette est le pire de ses mots ; les résultats sont groupés par rang (cf. SEARCH_TIERS). */
       const toks = searchToks;
-      const nameT = toks(r.name + ' ' + (r.subtitle || '')), ingTs = r.ings.map(i => toks(ingName(i.id))), ingT = ingTs.flat();
+      const nameT = toks(r.name + ' ' + (r.subtitle || '')), ingTs = r.ings.map(i => toks((i.unit === ZEST ? 'zeste ' : '') + rowName(i))), ingT = ingTs.flat();
       const srcT = toks([r.author, r.source || ''].join(' '));
       const otherT = toks([isNA(r) ? 'sans alcool mocktail' : '', garnLabel(r), origLabel(r), r.method, ...r.tags, S.notes[r.id] ? S.notes[r.id].text : '', (parentOf(r) || {}).name || ''].join(' '));
       /* Rang de l'expression entière (mots qui se suivent, chacun pris en début de mot) et rang mot par mot. */
@@ -1287,7 +1297,7 @@ function openPrep(id, keep) {
     if (s2.st === 'home') info.push(homeLink(s2.prep, row.id));
     if (row.sub && ing) info.push(`Tout « ${esc(ing.cat)} » convient`);
     if (row.alts && row.alts.length) info.push(`Ou : ${esc(row.alts.map(x => altTxt(x, k)).join(' ; '))}`);
-    return `<li><span class="dot ${s2.st === 'ok' ? '' : s2.st}" aria-label="${{ ok: 'Dans le bar', sub: 'Substitut disponible', home: 'À faire maison', miss: 'Manquant', opt: 'Facultatif, absent' }[s2.st]}"></span><span class="q">${esc(fmtQty(row, k))}</span><span class="nm"><button class="ing-link" data-act="ing-info" data-id="${esc(row.id)}" title="Voir la fiche de cet ingrédient">${esc(ingName(row.id))}</button>${row.opt ? OPT_TAG : ''}${row.tip ? `<small class="ing-tip" title="Conseil">${esc(row.tip)}</small>` : ''}${info.length ? `<small>${info.join(' · ')}</small>` : ''}</span></li>`;
+    return `<li><span class="dot ${s2.st === 'ok' ? '' : s2.st}" aria-label="${{ ok: 'Dans le bar', sub: 'Substitut disponible', home: 'À faire maison', miss: 'Manquant', opt: 'Facultatif, absent' }[s2.st]}"></span><span class="q">${esc(fmtQty(row, k))}</span><span class="nm"><button class="ing-link" data-act="ing-info" data-id="${esc(row.id)}" title="Voir la fiche de cet ingrédient">${esc(rowName(row))}</button>${row.opt ? OPT_TAG : ''}${row.tip ? `<small class="ing-tip" title="Conseil">${esc(row.tip)}</small>` : ''}${info.length ? `<small>${info.join(' · ')}</small>` : ''}</span></li>`;
   }).join('');
   const mk = p.makes && S.ings[p.makes];
   sh.innerHTML = `
@@ -1297,14 +1307,14 @@ function openPrep(id, keep) {
       <header class="dhead o1"><span class="pbar" aria-hidden="true"></span><p class="eyebrow"><span class="orig">Préparation maison · ${esc(p.kind || 'Autres')}</span></p><h1>${esc(p.name)}</h1></header>
       <dl class="facts o2"><div><dt>Volume obtenu</dt><dd class="mono">≈ ${esc(mlTxt(amt))}</dd></div><div><dt>Ingrédient obtenu</dt><dd>${mk ? `<button class="ing-link" data-act="ing-info" data-id="${esc(p.makes)}">${esc(mk.name)}</button>` : '—'}</dd></div>${p.keep ? `<div class="wide"><dt>Conservation</dt><dd>${esc(p.keep)}</dd></div>` : ''}${p.source ? `<div class="wide"><dt>Source</dt><dd>${esc(p.source)}</dd></div>` : ''}</dl>
       ${freshPrepHTML(p)}
-      ${p.note ? `<section class="sec o5"><h2>Notes</h2><ul class="notes">${String(p.note).split('\n').map(x => x.trim()).filter(Boolean).map(x => `<li>${esc(x)}</li>`).join('')}</ul></section>` : ''}
+      ${p.note ? `<section class="sec o5"><h2>Notes</h2><ul class="notes">${zZ(p.note).split('\n').map(x => x.trim()).filter(Boolean).map(x => `<li>${esc(x)}</li>`).join('')}</ul></section>` : ''}
     </div>
     <div class="d-right cols dz">
       <section class="sec ings-sec o3"><div class="shead"><h2>Ingrédients</h2><div class="seg mini" role="group" aria-label="Unité">${['ml', 'cl', 'oz'].map(u => `<button data-act="unit" data-v="${u}" class="${S.unit === u ? 'on' : ''}" aria-pressed="${S.unit === u}">${UNIT_LBL[u]}</button>`).join('')}</div></div>
         ${servRow(p, 'pserv', 'pserv-set')}
         <ul class="ings">${rowsHTML}</ul>
         <p class="legend"><span><i class="dot"></i>Dans le bar</span><span><i class="dot sub"></i>Substitut dispo</span><span><i class="dot home"></i>À faire maison</span><span><i class="dot miss"></i>Manquant</span><span><i class="dot opt"></i>Facultatif</span></p></section>
-      ${p.steps.length ? `<section class="sec o4"><h2>Préparation</h2><ol class="steps">${p.steps.map(x => `<li><span>${esc(x)}</span></li>`).join('')}</ol></section>` : ''}
+      ${p.steps.length ? `<section class="sec o4"><h2>Préparation</h2><ol class="steps">${p.steps.map(x => `<li><span>${esc(zZ(x))}</span></li>`).join('')}</ol></section>` : ''}
     </div>
   </article></div>`;
   showSheet(); sh.scrollTop = st;
@@ -1913,6 +1923,7 @@ function fitQ(q, unit, k) {
   if (unit === 'ml' || unit === 'cl') { const ml = unit === 'cl' ? v * 10 : v, s = ml < 15 ? 2.5 : 5, out = Math.max(s, Math.round(ml / s) * s); return unit === 'cl' ? out / 10 : out; }
   if (unit === 'g') { const s = v < 20 ? 1 : 5; return Math.max(s, Math.round(v / s) * s); }
   if (unit === 'à compléter') return q;
+  if (unit === ZEST) return Math.max(1, Math.round(v));
   return v < .5 ? Math.max(.25, Math.round(v * 4) / 4) : v < 1.5 ? Math.round(v * 2) / 2 : Math.round(v); // ¼ de pincée reste ¼, pas ½
 }
 function fitRow(row, k) {
@@ -2149,7 +2160,7 @@ function openDetail(id, keep, back) {
     if (s.st === 'home') info.push(homeLink(s.prep, row.id));
     if (row.sub && ing) info.push(`Tout « ${esc(ing.cat)} » convient`);
     if (row.alts && row.alts.length) info.push(`Ou : ${esc(row.alts.map(a => altTxt(a, kServ)).join(' ; '))}`);
-    return `<li><span class="dot ${s.st === 'ok' ? '' : s.st}" aria-label="${{ ok: 'Dans le bar', sub: 'Substitut disponible', home: 'À faire maison', miss: 'Manquant', opt: 'Facultatif, absent' }[s.st]}"></span><span class="q">${esc(fmtQty(row, kServ))}</span><span class="nm"><button class="ing-link" data-act="ing-info" data-id="${esc(row.id)}" title="Voir la fiche de cet ingrédient">${esc(ingName(row.id))}</button>${row.opt ? OPT_TAG : ''}${row.tip ? `<small class="ing-tip" title="Conseil">${esc(row.tip)}</small>` : ''}${info.length ? `<small>${info.join(' · ')}</small>` : ''}</span></li>`;
+    return `<li><span class="dot ${s.st === 'ok' ? '' : s.st}" aria-label="${{ ok: 'Dans le bar', sub: 'Substitut disponible', home: 'À faire maison', miss: 'Manquant', opt: 'Facultatif, absent' }[s.st]}"></span><span class="q">${esc(fmtQty(row, kServ))}</span><span class="nm"><button class="ing-link" data-act="ing-info" data-id="${esc(row.id)}" title="Voir la fiche de cet ingrédient">${esc(rowName(row))}</button>${row.opt ? OPT_TAG : ''}${row.tip ? `<small class="ing-tip" title="Conseil">${esc(row.tip)}</small>` : ''}${info.length ? `<small>${info.join(' · ')}</small>` : ''}</span></li>`;
   }).join('');
   sh.innerHTML = `
   <div class="sheet-bar"><div class="sheet-bar-in"><button class="btn ghost back-c" data-act="back" aria-label="${back ? 'Retour à la collection' : 'Retour'}">‹ <span>${back ? 'Collection' : 'Retour'}</span></button><span class="grow"></span><button class="btn small primary" data-act="prepare" data-v="r" data-id="${esc(r.id)}" title="La recette en grand, étape par étape, écran allumé">Préparer</button>${ro ? '' : `<button class="btn small" data-act="share" data-id="${esc(r.id)}" aria-label="Partager" title="Partager">${SHARE_ICON}</button>`}${editBtn}${ADMIN.ok && isShared(r) && !r.community && !partyLens() ? `<button class="btn small ghost danger" data-act="retire" data-id="${esc(r.id)}">${UI.confirm === 'retire:' + r.id ? 'Confirmer le retrait' : 'Retirer'}</button>` : ''}${mine ? `<button class="btn small ghost danger" data-act="del" data-id="${esc(r.id)}">${del ? 'Confirmer' : 'Supprimer'}</button>` : ''}</div></div>
@@ -2176,8 +2187,8 @@ function openDetail(id, keep, back) {
         <p class="avail ${a.miss.length ? 'miss' : 'ok'}">${esc(availTxt)}</p>
         <ul class="ings">${rowsHTML}</ul>
         <p class="legend"><span><i class="dot"></i>${partyLens() ? esc(where.replace(/^c/, 'C')) : 'Dans le bar'}</span><span><i class="dot sub"></i>Substitut dispo</span><span><i class="dot home"></i>À faire maison</span><span><i class="dot miss"></i>Manquant</span><span><i class="dot opt"></i>Facultatif</span></p></section>
-      ${r.steps.length ? `<section class="sec o7"><h2>Préparation</h2><ol class="steps">${r.steps.map(s => `<li><span>${esc(s)}</span></li>`).join('')}</ol></section>` : ''}
-      ${r.note ? `<section class="sec o10"><h2>Notes de la recette</h2><ul class="notes">${String(r.note).split('\n').map(x => x.trim()).filter(Boolean).map(x => `<li>${esc(x)}</li>`).join('')}</ul></section>` : ''}
+      ${r.steps.length ? `<section class="sec o7"><h2>Préparation</h2><ol class="steps">${r.steps.map(s => `<li><span>${esc(zZ(s))}</span></li>`).join('')}</ol></section>` : ''}
+      ${r.note ? `<section class="sec o10"><h2>Notes de la recette</h2><ul class="notes">${zZ(r.note).split('\n').map(x => x.trim()).filter(Boolean).map(x => `<li>${esc(x)}</li>`).join('')}</ul></section>` : ''}
     </div>
     <div class="d-full o11">
       ${cmBlockHTML(r)}
@@ -2268,7 +2279,7 @@ async function drawCard(r, dark) {
   const taste = TASTE.some(([k]) => r.flavor && r.flavor[k] != null);
   const BH = 140, colH = taste ? 2 * PAD + 40 + TASTE.length * 40 : 300;
   /* Préparation : lignes à une taille donnée, et hauteur du bloc qu'elles demandent. La photo cède la place aux étapes, jusqu'à la colonne de droite. */
-  const steps = (r.steps || []).filter(Boolean), bottom = 1742, STW = cw - 2 * PAD - 54;
+  const steps = (r.steps || []).filter(Boolean).map(zZ), bottom = 1742, STW = cw - 2 * PAD - 54;
   const stepLines = fs => { ctx.font = `500 ${fs}px ${FB}`; return steps.map(t => fWrap(ctx, fGlue(t), STW)); };
   const stepNeed = fs => { const lh = Math.round(fs * 1.3); return 2 * PAD + 44 + stepLines(fs).reduce((a, l) => a + l.length * lh + 14, 0) - 14; };
   const stepMin = steps.length ? Math.min(stepNeed(36), 600) : 0;
@@ -2324,7 +2335,7 @@ async function drawCard(r, dark) {
     const cI = two && i >= perCol ? 1 : 0, x0 = M + PAD + cI * (colW + 30), yy = y + PAD + 40 + (i - cI * perCol) * RH + 36;
     if (i - cI * perCol >= 9) return;
     ctx.font = `500 27px ${FM}`; ctx.fillStyle = C.acc; ctx.fillText(fitText(ctx, qty[i], qw - 20), x0, yy);
-    ctx.font = `500 ${two ? 29 : 32}px ${FB}`; ctx.fillStyle = C.fg; ctx.fillText(fitText(ctx, ingName(row.id) + (row.opt ? ' (facultatif)' : ''), colW - qw), x0 + qw, yy);
+    ctx.font = `500 ${two ? 29 : 32}px ${FB}`; ctx.fillStyle = C.fg; ctx.fillText(fitText(ctx, rowName(row) + (row.opt ? ' (facultatif)' : ''), colW - qw), x0 + qw, yy);
   });
   if (garn || r.rim) {
     const yy = y + ingH - PAD - 4, t = [garn ? 'Garniture : ' + garn : '', r.rim ? 'Bord : ' + rimLabel(r.rim) : ''].filter(Boolean).join(' · ');
