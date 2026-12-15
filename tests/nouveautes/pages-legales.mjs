@@ -67,7 +67,11 @@ ok(await p.evaluate(() => UI.view) === 'privacy', 'le lien du formulaire ouvre C
 t = await p.textContent('#view');
 ok(/^Confidentialité/.test(await p.textContent('h1.view')) && await p.locator('#confidentialite').count() === 1, 'page Confidentialité');
 for (const [re, m] of [
-  [/aucune publicité et n'utilise ni traceur ni mesure d'audience/, 'sans pub ni traceur'],
+  [/aucune publicité et ne dépose aucun cookie/, 'sans pub ni cookie'],
+  [/Mesure d'audience[\s\S]*Umami[\s\S]*Union européenne/, 'mesure d\'audience Umami dans l\'UE'],
+  [/jamais quelle recette, ni le contenu de l'appli, ni un lien de party/, 'audience : ni recette ni lien'],
+  [/L'adresse IP n'est pas conservée/, 'audience : IP non conservée'],
+  [/Supabase, GitHub et Umami sont des sociétés américaines/, 'transfert Umami'],
   [/Le compte est facultatif/, 'compte facultatif'],
   [/Noé PERRIER, éditeur de Zeste/, 'responsable'],
   [/Sans compte[\s\S]*restent sur l'appareil/, 'sans compte'],

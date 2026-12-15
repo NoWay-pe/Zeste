@@ -22,6 +22,7 @@ Zeste est une application web installable (PWA). Elle fonctionne hors ligne et g
 | `accueil.js` | Accueil des nouveaux venus : présentation (bienvenue, installation selon l'appareil, grille du bar, compte), astuces montrées une fois, rappel d'installation |
 | `communaute.js` | Publications pour tous : recettes des membres dans le catalogue, « Publier pour tous », « Signaler », nom affiché, écran Modération, Conditions d'utilisation |
 | `tendances.js` | Tendances de l'accueil (« Les plus aimés », « Préparés en ce moment ») et réglage « Compter les étoiles et le carnet de ce compte dans les tendances » |
+| `audience.js` | Mesure d'audience sans cookie (Umami Cloud, UE) : un écran ou une fenêtre = une page vue, sans contenu ni lien ; opposition dans Confidentialité |
 | `qr.js` | QR code du lien d'invitation (encodeur SVG intégré, sans bibliothèque) |
 | `supabase/catalogue.sql` | Catalogue en ligne : tables, admins (`is_admin()`), règles de lecture publique et d'écriture admin, photos du catalogue (à lancer en premier) |
 | `supabase/securite.sql` | Corrections de l'Advisor de Supabase (décembre 2026) et liste des avertissements voulus, à lancer une fois après `catalogue.sql` |
