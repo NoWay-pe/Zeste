@@ -1,7 +1,7 @@
 /* Zeste : logique de l'application. Les données de départ sont dans data.js. */
 'use strict';
 
-const APP_VERSION = '0.70.7';
+const APP_VERSION = '0.70.8';
 const KEY = 'zeste-v1';
 const UNITS = [['ml', 'mL'], ['cl', 'cL'], ['oz', 'oz (→ mL)'], ['cup', 'cup (→ mL)'], 'g', ['', 'sans unité'], 'trait', 'goutte', 'c. de bar', 'c. à café', 'c. à soupe', 'pièce', 'feuille', 'brin', 'quartier', 'tranche', 'pincée', 'à compléter'];
 const UNIT_LBL = { ml: 'mL', cl: 'cL', oz: 'oz' }; // unités affichées (SI : litre en L majuscule)
@@ -534,7 +534,7 @@ function pubSection(r, old) {
   return `<section class="sec admin-pub"><h2>Catalogue en ligne</h2>
     <label class="chk-line" for="rf-pub"><input type="checkbox" id="rf-pub"${on ? ' checked' : ''}> Publier dans le catalogue en ligne</label>
     <p class="hint">Visible sur tous les appareils à leur prochaine ouverture. Une création perso est publiée comme « Cocktail Zeste ». Les ingrédients et les préparations maison créés pour elle sont publiés avec.</p>
-    <div class="pub-credit"><label class="field" for="rf-pc-by"><span>Photo : auteur (vide pour une photo Zeste)</span><input type="text" id="rf-pc-by" value="${esc(c.by || '')}" autocomplete="off"></label>
+    <div class="pub-credit"><label class="field" for="rf-pc-by"><span>Photo : auteur</span><input type="text" id="rf-pc-by" value="${esc(c.by || '')}" autocomplete="off"></label>
     <label class="field" for="rf-pc-lic"><span>Licence</span><input type="text" id="rf-pc-lic" value="${esc(c.lic || '')}" placeholder="ex. Licence Unsplash" autocomplete="off"></label>
     <label class="field" for="rf-pc-url"><span>Lien vers la photo d'origine</span><input type="url" id="rf-pc-url" value="${esc(c.url || '')}" placeholder="https://…" autocomplete="off"></label>
     <label class="field" for="rf-pc-st"><span>Statut de la photo</span><select id="rf-pc-st">${opts([['ok', 'Utilisable publiquement'], ['test', 'Essais seulement'], ['', 'À vérifier']], st || 'ok')}</select></label></div>
