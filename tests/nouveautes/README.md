@@ -107,3 +107,11 @@ sans doublon ni effet quand le champ est vidé.
 ```sh
 PLAYWRIGHT=/chemin/vers/node_modules/playwright node tests/nouveautes/recherche-filtre.mjs
 ```
+
+`zeste.mjs` : unité « Zeste » et majuscule de « Zeste » dans les textes (0.71.0).
+
+- Règles : « zeste(s) » des étapes, notes et garnitures prend la majuscule, pas « zester », « zesteur » ni « zestée » ;
+  « de pamplemousse », « d'orange » ; 1 Zeste / 2 Zestes, jamais de demi-Zeste en multipliant ou en ajustant au verre.
+- Recette saisie dans le formulaire (Pamplemousse, 1, Zeste) : enregistrée sur le fruit, fiche « 1 Zeste de pamplemousse »,
+  manquant sans pamplemousse dans le bar, disponible avec, nombre de verres, mode préparation, agrumes des courses (1/8 de fruit),
+  plus aucun « zeste » en minuscule dans le catalogue, ordinateur en thème sombre.

@@ -33,14 +33,14 @@ function iceGrams(r, fit) {
   g += ice === 'peu' ? 60 : ice === 'glacons' ? ml * (wine ? .25 : short ? .35 : .45) : ice === 'pilee' ? ml * (wine ? .3 : .55) : 0;
   return g;
 }
-/* Agrumes pour un verre (ou 150 mL d'une recette au volume), en fruits : { lime, lemon, orange }. Un quartier ou une tranche = 1/8 de fruit. */
+/* Agrumes pour un verre (ou 150 mL d'une recette au volume), en fruits : { lime, lemon, orange }. Un quartier, une tranche ou un Zeste = 1/8 de fruit. */
 function citrusOf(r, rows) {
   const o = { lime: 0, lemon: 0, orange: 0 }, b = batchBase(r), k = b ? BATCH_GLASS / b : 1;
   (rows || r.ings).forEach(row => {
     if (row.opt) return;
     const j = CITRUS_JUICE[row.id], f = CITRUS_FRUIT[row.id];
     if (j && ML[row.unit] != null && row.unit !== 'à compléter') o[j[0]] += qMid(row) * ML[row.unit] / j[1] * k;
-    else if (f) o[f] += qMid(row) * (['quartier', 'tranche'].includes(row.unit) ? 1 / 8 : 1) * k;
+    else if (f) o[f] += qMid(row) * (['quartier', 'tranche', 'zeste'].includes(row.unit) ? 1 / 8 : 1) * k;
   });
   const [cut, fruit, dry] = String(r.garn || '').split('-'), gf = { lime: 'lime', lemon: 'lemon', orange: 'orange' }[fruit];
   if (gf && !dry && ['wheel', 'wedge', 'zest'].includes(cut)) o[gf] += 1 / 8;

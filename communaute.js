@@ -401,9 +401,9 @@ function cmPreviewHTML(r) {
   return `<div class="mod-prev" style="--c:${okColor(r.color)}">
     ${r.photo ? `<img src="${esc(r.photo)}" alt="Photo de la recette" loading="lazy">` : '<p class="hint">Sans photo.</p>'}
     <div><h3>${esc(r.name)}</h3>${r.subtitle ? `<p class="subtitle">${esc(r.subtitle)}</p>` : ''}<p class="hint">${meta}</p>
-    <ul class="plain">${r.ings.map(i => `<li>${esc(fmtQty(i, 1))} ${esc(ingName(i.id))}${i.opt ? ' (facultatif)' : ''}</li>`).join('')}</ul>
-    ${r.steps.length ? `<ol>${r.steps.map(s => `<li>${esc(s)}</li>`).join('')}</ol>` : '<p class="hint">Sans étapes.</p>'}
-    ${r.note ? `<p class="hint">Notes : ${esc(r.note)}</p>` : ''}${r.tags.length ? `<p class="hint">Mood : ${r.tags.map(esc).join(', ')}</p>` : ''}</div></div>`;
+    <ul class="plain">${r.ings.map(i => `<li>${esc(fmtQty(i, 1))} ${esc(rowName(i))}${i.opt ? ' (facultatif)' : ''}</li>`).join('')}</ul>
+    ${r.steps.length ? `<ol>${r.steps.map(s => `<li>${esc(zZ(s))}</li>`).join('')}</ol>` : '<p class="hint">Sans étapes.</p>'}
+    ${r.note ? `<p class="hint">Notes : ${esc(zZ(r.note))}</p>` : ''}${r.tags.length ? `<p class="hint">Mood : ${r.tags.map(esc).join(', ')}</p>` : ''}</div></div>`;
 }
 function cmQueueCard(q) {
   const rm = q.kind === 'remove', live = CM.mrecs[q.recipe_id];
