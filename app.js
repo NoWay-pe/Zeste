@@ -1,7 +1,7 @@
 /* Zeste : logique de l'application. Les données de départ sont dans data.js. */
 'use strict';
 
-const APP_VERSION = '0.72.0';
+const APP_VERSION = '0.72.1';
 const KEY = 'zeste-v1';
 const UNITS = [['ml', 'mL'], ['cl', 'cL'], ['oz', 'oz (→ mL)'], ['cup', 'cup (→ mL)'], 'g', ['', 'sans unité'], 'trait', 'goutte', 'c. de bar', 'c. à café', 'c. à soupe', 'pièce', 'feuille', 'brin', 'quartier', 'tranche', ['zeste', 'Zeste'], 'pincée', 'à compléter'];
 const UNIT_LBL = { ml: 'mL', cl: 'cL', oz: 'oz', zeste: 'Zeste' }; // unités affichées (SI : litre en L majuscule ; Zeste avec la majuscule de l'appli)
@@ -1689,6 +1689,7 @@ function renderPrivacy(m) {
     <p>Chaque compte peut s'y opposer à tout moment, dans Données › Compte : la case « Compter les étoiles et le carnet de ce compte dans les tendances » se décoche, et le calcul de la nuit suivante ne le compte plus.</p>`)}
   ${sec('audience', "Mesure d'audience", `<p>Pour savoir combien de personnes utilisent Zeste, combien de temps, quels écrans servent et si l'on y revient, chaque écran ou fenêtre ouvert est compté par Umami, avec des données stockées dans l'Union européenne. Partent seulement : le nom de l'écran (« bar », « recette »… jamais quelle recette, ni le contenu de l'appli, ni un lien de party), la langue, la taille de l'écran, le navigateur, le système, le type d'appareil, le pays (déduit de l'adresse IP), le site d'où vient la visite et si l'appli est installée.</p>
     <p>Aucun cookie n'est déposé et rien n'est lié au compte. L'adresse IP n'est pas conservée : Umami s'en sert, avec le navigateur, pour calculer un identifiant de visiteur haché qui change chaque mois et ne permet pas de retrouver qui que ce soit. Seuls des totaux sont consultés. Le réglage « Ne pas me pister » (Do Not Track) du navigateur est respecté.</p>
+    <p class="hint">Les appareils de l'équipe (administration, modération) ne sont jamais comptés.</p>
     <div id="aud-panel">${audPanelHTML()}</div>`)}
   ${sec('', 'Pourquoi, et sur quelle base', `<ul class="plain">
     <li><b>Compte, synchronisation, party, e-mails de sécurité, publications</b> : pour fournir le service demandé (exécution du contrat).</li>
