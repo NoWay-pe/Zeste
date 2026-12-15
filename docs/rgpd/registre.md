@@ -80,7 +80,7 @@ La page « Confidentialité » de l'appli (`renderPrivacy` dans `app.js`) dit la
 | | |
 | --- | --- |
 | Finalité | Connaître la fréquentation : visites, durée, écrans utilisés, retour des visiteurs, appli installée ou non |
-| Base légale | Intérêt légitime, avec opposition sur l'appareil (Confidentialité › « Ne plus compter mes visites », clé `umami.disabled`) ; « Do Not Track » respecté |
+| Base légale | Intérêt légitime, avec opposition sur l'appareil (Confidentialité › « Ne plus compter mes visites », clé `umami.disabled`) ; « Do Not Track » respecté. Appareils de l'équipe (admin, modération) jamais comptés (clé `umami.disabled` = `equipe` dès la connexion d'un tel compte) |
 | Personnes | Visiteurs de zeste-cocktail.fr, avec ou sans compte |
 | Données | Nom de l'écran (jamais d'identifiant de recette, de contenu ni de lien), langue, taille d'écran, navigateur, système, type d'appareil, pays déduit de l'IP, origine du site référent, appli installée ou navigateur. Pas de cookie ; IP non conservée ; identifiant de visiteur haché (IP, navigateur, sel renouvelé chaque mois). Rien n'est lié au compte (`audience.js`) |
 | Destinataires | L'éditeur (tableau de bord Umami), totaux seulement |

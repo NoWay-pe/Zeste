@@ -75,6 +75,22 @@ await p.evaluate(() => navView('bar')); await wait(80);
 ok((await sent(p)).at(-1) === '/bar', 'envois repris');
 ok(!p.errors.length, 'pas d\'erreur JS ' + p.errors.join(' | '));
 
+// ---------- Appareils de l'équipe : admin, puis modérateur ----------
+for (const [who, on, offF] of [['admin', () => { ADMIN.ok = true; }, () => { ADMIN.ok = false; }], ['modérateur', () => { CM.mod = true; }, () => { CM.mod = false; }]]) {
+  const e = await page('http://localhost:54357/');
+  const n = (await sent(e)).length;
+  await e.evaluate(on); await e.evaluate(() => navView('bar')); await wait(80);
+  ok(await e.evaluate(() => localStorage.getItem('umami.disabled')) === 'equipe' && (await sent(e)).length === n, `${who} connecté : appareil marqué, écran non compté`);
+  await e.evaluate(() => navView('privacy')); await wait(100);
+  ok(/Appareil de l'équipe Zeste/.test(await e.textContent('#aud-panel')) && !(await e.locator('#aud-panel [data-act="aud-on"]').count()), `${who} : Confidentialité le dit, sans bouton pour recompter`);
+  if (who === 'admin') await e.screenshot({ path: OUT + '/confidentialite-equipe.png' });
+  await e.evaluate(offF); await e.evaluate(() => { navView('home'); navView('catalogue'); }); await wait(80);
+  ok((await sent(e)).length === n, `${who} déconnecté : l'appareil reste non compté`);
+  await e.evaluate(() => navView('privacy')); await wait(100);
+  ok(await e.locator('#aud-panel [data-act="aud-on"]').count() === 1, `${who} déconnecté : bouton pour recompter l'appareil`);
+  ok(!e.errors.length, 'pas d\'erreur JS ' + e.errors.join(' | '));
+}
+
 // ---------- Lien de recette et appli installée ----------
 const q = await page(`http://localhost:54357/#/recette/${rid}`);
 const qs = await q.evaluate(() => window.__sent);
