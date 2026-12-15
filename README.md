@@ -102,11 +102,12 @@ Supabase › Authentication › URL Configuration : Site URL `https://zeste-cock
   « Publier dans le catalogue en ligne » (recette, ingrédients et préparations maison créés sur l'appareil, photo et crédit) et la fiche un bouton « Retirer ».
   Une création perso publiée devient un « Cocktail Zeste ». Les droits sont vérifiés par la base (`is_admin()` et règles RLS).
 - Recadrage (toutes les photos, publiées ou gardées sur l'appareil) : le cadre reste fixe, la photo se déplace et se zoome (deux doigts, molette ou curseur) et doit couvrir
-  la croix. La colonne portrait peut glisser à gauche ou à droite dans le paysage pour un verre décentré : le décalage est gardé
+  la croix. Le portrait va de 600 à 1067 px de haut (à 1067, il est aussi large que le paysage). Dézoomer au-delà du minimum ajuste sa hauteur :
+  il raccourcit si c'est sa hauteur qui limite (photo plus large que 3:4), il s'élargit si c'est la largeur du paysage. La colonne portrait peut glisser à gauche ou à droite dans le paysage pour un verre décentré : le décalage est gardé
   dans la recette (`photoPx`, fraction de la largeur du fichier) et appliqué aux cadres en hauteur (`--px` dans app.css).
   Le portrait peut aussi monter ou descendre par rapport au paysage : la bande paysage n'est alors plus au milieu du fichier
   (`photoPy`, fraction de la hauteur), et les cadres en largeur suivent (`--py`).
-- Photos envoyées en mode admin : espace de stockage public `photos` de Supabase, au format en croix (800 × 600 à 1000) ;
+- Photos envoyées en mode admin : espace de stockage public `photos` de Supabase, au format en croix (800 × 600 à 1067) ;
   les photos déjà dans `photos/` restent servies par GitHub Pages. Le service worker garde les photos dans un cache à part
   (`photos-zeste`), conservé d'une version à l'autre.
 - Stockage : IndexedDB, sur l'appareil.
