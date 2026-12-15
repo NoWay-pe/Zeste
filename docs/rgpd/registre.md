@@ -1,7 +1,7 @@
 # Registre des traitements de Zeste
 
 D'après le modèle de registre simplifié de la CNIL. Responsable : Noé PERRIER, éditeur de Zeste, à titre personnel
-(contact@zeste-cocktail.fr). Pas de délégué à la protection des données (non obligatoire). Mis à jour le 10 décembre 2026 (publications pour tous ajoutées).
+(contact@zeste-cocktail.fr). Pas de délégué à la protection des données (non obligatoire). Mis à jour le 15 décembre 2026 (mesure d'audience ajoutée).
 La page « Confidentialité » de l'appli (`renderPrivacy` dans `app.js`) dit la même chose aux utilisateurs : les garder d'accord.
 
 ## 1. Comptes et synchronisation
@@ -75,7 +75,21 @@ La page « Confidentialité » de l'appli (`renderPrivacy` dans `app.js`) dit la
 | Sous-traitants | Supabase |
 | Durée | Totaux remplacés chaque nuit ; seules les entrées du carnet des 30 derniers jours comptent pour « Préparés en ce moment » |
 
+## 7. Mesure d'audience
+
+| | |
+| --- | --- |
+| Finalité | Connaître la fréquentation : visites, durée, écrans utilisés, retour des visiteurs, appli installée ou non |
+| Base légale | Intérêt légitime, avec opposition sur l'appareil (Confidentialité › « Ne plus compter mes visites », clé `umami.disabled`) ; « Do Not Track » respecté |
+| Personnes | Visiteurs de zeste-cocktail.fr, avec ou sans compte |
+| Données | Nom de l'écran (jamais d'identifiant de recette, de contenu ni de lien), langue, taille d'écran, navigateur, système, type d'appareil, pays déduit de l'IP, origine du site référent, appli installée ou navigateur. Pas de cookie ; IP non conservée ; identifiant de visiteur haché (IP, navigateur, sel renouvelé chaque mois). Rien n'est lié au compte (`audience.js`) |
+| Destinataires | L'éditeur (tableau de bord Umami), totaux seulement |
+| Sous-traitant | Umami Cloud (Umami Software, Inc.), données stockées dans l'Union européenne |
+| Transferts hors UE | Société américaine : accès possible depuis les États-Unis, encadré par ses conditions (DPA) |
+| Durée | Identifiant de visiteur : un mois. Statistiques : selon l'offre Umami |
+
 ## Une fois, hors du code
 
+- Accepter le DPA d'Umami (compte Umami Cloud) et vérifier que le site est bien dans la région UE.
 - Accepter le DPA de Supabase (tableau de bord, réglages de l'organisation, « Legal Documents » ; texte sur supabase.com/legal/dpa) et celui de Brevo (paramètres du compte), et garder la date ici.
 - Relire ce registre à chaque nouveau traitement.

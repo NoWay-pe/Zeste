@@ -1,7 +1,7 @@
 /* Zeste : logique de l'application. Les données de départ sont dans data.js. */
 'use strict';
 
-const APP_VERSION = '0.71.1';
+const APP_VERSION = '0.72.0';
 const KEY = 'zeste-v1';
 const UNITS = [['ml', 'mL'], ['cl', 'cL'], ['oz', 'oz (→ mL)'], ['cup', 'cup (→ mL)'], 'g', ['', 'sans unité'], 'trait', 'goutte', 'c. de bar', 'c. à café', 'c. à soupe', 'pièce', 'feuille', 'brin', 'quartier', 'tranche', ['zeste', 'Zeste'], 'pincée', 'à compléter'];
 const UNIT_LBL = { ml: 'mL', cl: 'cL', oz: 'oz', zeste: 'Zeste' }; // unités affichées (SI : litre en L majuscule ; Zeste avec la majuscule de l'appli)
@@ -899,7 +899,7 @@ function render() {
   else renderData(m);
   if (!DATA_VIEWS.includes(UI.view)) m.insertAdjacentHTML('beforeend', legalHTML());
   { const pb = partyBannerHTML(); if (pb && !['data', 'shop', ...DATA_VIEWS].includes(UI.view)) m.insertAdjacentHTML('afterbegin', pb); }
-  updateShopBadge(); partyBadge(); cmBadge();
+  updateShopBadge(); partyBadge(); cmBadge(); audScreen();
 }
 
 const SEARCH_ICON = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>';
@@ -1673,7 +1673,7 @@ function renderPrivacy(m) {
   const sec = (id, t, body) => `<section class="panel"${id ? ` id="${id}"` : ''}><h2>${t}</h2>${body}</section>`;
   m.innerHTML = `<h1 class="view">Confidentialité</h1>
   <div class="about" id="confidentialite">
-  ${sec('', 'En bref', `<p>Zeste n'affiche aucune publicité et n'utilise ni traceur ni mesure d'audience. Rien n'est chargé chez un tiers : les polices viennent de Zeste, les photos de sa base. Sans cookie de suivi, aucun bandeau de consentement n'est nécessaire.</p>
+  ${sec('', 'En bref', `<p>Zeste n'affiche aucune publicité et ne dépose aucun cookie. Une mesure d'audience anonyme (Umami, données stockées dans l'Union européenne) compte les visites et les écrans ouverts, et peut être refusée en un geste : voir <button type="button" class="linkish" data-act="aud-see">Mesure d'audience</button>. À part elle, rien n'est chargé chez un tiers : les polices viennent de Zeste, les photos de sa base. Sans cookie de suivi, aucun bandeau de consentement n'est nécessaire.</p>
     <p>Le compte est facultatif : sans lui, l'appli fonctionne entièrement sur l'appareil.</p>`)}
   ${sec('', 'Responsable', `<p>${EDITOR}, éditeur de Zeste. Pour toute question ou demande : <a href="mailto:${ZESTE_CONTACT}">${ZESTE_CONTACT}</a>.</p>`)}
   ${sec('', 'Sans compte', `<p>Les données (bar, listes, étoiles, avis, créations, photos, verrerie, carnet) restent sur l'appareil, dans le stockage du navigateur. Seul le catalogue de recettes est téléchargé depuis la base en ligne de Zeste.</p>
@@ -1687,23 +1687,29 @@ function renderPrivacy(m) {
     <p>À la suppression du compte, les recettes publiées restent dans le catalogue, sans le nom : « Création d'un ancien membre ». Les demandes en attente partent avec le compte. Détails dans les <button class="linkish" data-act="view" data-v="terms">Conditions d'utilisation</button>.</p>`)}
   ${sec('tendances', 'Tendances', `<p>Les rangées « Les plus aimés » et « Préparés en ce moment » de l'accueil sont calculées une fois par nuit, dans la base, à partir des étoiles et du carnet des comptes : seules les recettes du catalogue comptent (jamais les créations perso), et une recette n'apparaît qu'à partir de 5 comptes. Seuls des totaux sont publiés (nombre de comptes, moyenne des étoiles) : personne ne voit qui a noté ou préparé quoi. Sans compte, rien n'est compté.</p>
     <p>Chaque compte peut s'y opposer à tout moment, dans Données › Compte : la case « Compter les étoiles et le carnet de ce compte dans les tendances » se décoche, et le calcul de la nuit suivante ne le compte plus.</p>`)}
+  ${sec('audience', "Mesure d'audience", `<p>Pour savoir combien de personnes utilisent Zeste, combien de temps, quels écrans servent et si l'on y revient, chaque écran ou fenêtre ouvert est compté par Umami, avec des données stockées dans l'Union européenne. Partent seulement : le nom de l'écran (« bar », « recette »… jamais quelle recette, ni le contenu de l'appli, ni un lien de party), la langue, la taille de l'écran, le navigateur, le système, le type d'appareil, le pays (déduit de l'adresse IP), le site d'où vient la visite et si l'appli est installée.</p>
+    <p>Aucun cookie n'est déposé et rien n'est lié au compte. L'adresse IP n'est pas conservée : Umami s'en sert, avec le navigateur, pour calculer un identifiant de visiteur haché qui change chaque mois et ne permet pas de retrouver qui que ce soit. Seuls des totaux sont consultés. Le réglage « Ne pas me pister » (Do Not Track) du navigateur est respecté.</p>
+    <div id="aud-panel">${audPanelHTML()}</div>`)}
   ${sec('', 'Pourquoi, et sur quelle base', `<ul class="plain">
     <li><b>Compte, synchronisation, party, e-mails de sécurité, publications</b> : pour fournir le service demandé (exécution du contrat).</li>
     <li><b>Modération et signalements</b> : pour garder un catalogue sûr et répondre aux obligations d'un hébergeur de contenus (intérêt légitime, obligation légale).</li>
     <li><b>Tendances de l'accueil</b> : pour faire découvrir les recettes appréciées, à partir de totaux anonymes, avec opposition possible à tout moment (intérêt légitime).</li>
     <li><b>Effacement des comptes inutilisés depuis 2 ans</b> : pour ne pas garder de données sans raison (obligation légale de limiter la durée de conservation).</li>
+    <li><b>Mesure d'audience</b> : pour savoir comment Zeste est utilisé et l'améliorer, à partir de statistiques anonymes, avec opposition à tout moment (intérêt légitime).</li>
     <li><b>Limite des essais de code, journaux techniques</b> : pour protéger le service contre les abus (intérêt légitime).</li></ul>`)}
   ${sec('', 'Prestataires', `<ul class="plain">
     <li><b>Supabase</b> : base de données, comptes et photos, serveurs en Irlande (Union européenne).</li>
     <li><b>Brevo</b> (France) : envoi des e-mails du compte.</li>
     <li><b>GitHub</b> (États-Unis) : hébergement du site (GitHub Pages).</li>
+    <li><b>Umami</b> : mesure d'audience sans cookie, données stockées dans l'Union européenne.</li>
     <li><b>OVH</b> (France) : nom de domaine et boîte ${ZESTE_CONTACT}.</li></ul>
-    <p class="hint">Supabase et GitHub sont des sociétés américaines : un accès depuis les États-Unis reste possible, encadré par les clauses contractuelles types de la Commission européenne ou le cadre de protection des données UE–États-Unis. Aucune donnée n'est vendue ni cédée.</p>`)}
+    <p class="hint">Supabase, GitHub et Umami sont des sociétés américaines : un accès depuis les États-Unis reste possible, encadré par les clauses contractuelles types de la Commission européenne ou le cadre de protection des données UE–États-Unis. Aucune donnée n'est vendue ni cédée.</p>`)}
   ${sec('', 'Durées', `<ul class="plain">
     <li>Données du compte : jusqu'à la suppression du compte, ou après 2 ans sans utilisation. Dans ce cas, un e-mail prévient un mois avant l'effacement, et il suffit d'ouvrir Zeste avec le compte pour le garder. Compte jamais confirmé : 30 jours.</li>
     <li>Journal d'une party : 48 h après la fin. Code de party erroné : 1 h.</li>
     <li>Tendances : remplacées chaque nuit ; seules les préparations du carnet des 30 derniers jours comptent pour « Préparés en ce moment ».</li>
     <li>Recette publiée : tant qu'elle n'est pas retirée (le nom part avec le compte). Demandes traitées et signalements : 1 an.</li>
+    <li>Mesure d'audience : l'identifiant de visiteur change chaque mois ; les totaux, anonymes, restent consultables selon l'offre d'Umami.</li>
     <li>E-mails reçus à ${ZESTE_CONTACT} : le temps de traiter la demande.</li></ul>`)}
   ${sec('droits', 'Droits', `<p>Chacun peut accéder à ses données, les corriger, les effacer, les récupérer, s'opposer à un traitement ou en demander la limitation. La plupart se font directement dans l'appli : tout est visible et modifiable, Données › Sauvegarder donne une copie complète (fichier .json), et le compte se supprime en libre-service.</p>
     <p>Pour le reste, écrire à <a href="mailto:${ZESTE_CONTACT}">${ZESTE_CONTACT}</a> ; la réponse arrive sous un mois. En cas de désaccord, une réclamation peut être adressée à la CNIL (<a href="https://www.cnil.fr/fr/plaintes" target="_blank" rel="noopener">cnil.fr/fr/plaintes</a>).</p>`)}
@@ -1712,7 +1718,7 @@ function renderPrivacy(m) {
 }
 
 /* ---------- feuilles ---------- */
-function showSheet() { $('#sheet').hidden = false; lockScroll(); if (!makeOpen()) makeWake(false); }
+function showSheet() { $('#sheet').hidden = false; lockScroll(); if (!makeOpen()) makeWake(false); audScreen(); }
 function closeSheetRaw() { flushNote(); const sh = $('#sheet'); sh.hidden = true; sh.innerHTML = ''; sheetState = null; UI.confirm = null; makeWake(false); unlockScroll(); render(); }
 
 /* ---------- navigation et bouton « retour » du téléphone ----------
@@ -2929,6 +2935,7 @@ document.addEventListener('click', async e => {
   if (a.startsWith('intro-') && introAct(a, b)) return;
   if (a.startsWith('cm-') && await cmAct(a, b)) return;
   if (a.startsWith('tr-') && await trAct(a, b)) return;
+  if (a.startsWith('aud-') && audAct(a)) return;
   switch (a) {
     case 'view': navView(b.dataset.v); break;
     case 'new': openForm(null); break;
