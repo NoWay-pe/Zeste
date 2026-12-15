@@ -102,7 +102,8 @@ Supabase › Authentication › URL Configuration : Site URL `https://zeste-cock
   « Publier dans le catalogue en ligne » (recette, ingrédients et préparations maison créés sur l'appareil, photo et crédit) et la fiche un bouton « Retirer ».
   Une création perso publiée devient un « Cocktail Zeste ». Les droits sont vérifiés par la base (`is_admin()` et règles RLS).
 - Recadrage (toutes les photos, publiées ou gardées sur l'appareil) : le cadre reste fixe, la photo se déplace et se zoome (deux doigts, molette ou curseur) et doit couvrir
-  la croix. La colonne portrait peut glisser à gauche ou à droite dans le paysage pour un verre décentré : le décalage est gardé
+  le portrait. Plus étroite que le paysage, elle y laisse des côtés remplis de la couleur de son bord (moyenne de sa colonne de gauche,
+  de droite) ; si c'est la hauteur qui limite, dézoomer au maximum raccourcit d'abord le portrait (jusqu'à 600 px). La colonne portrait peut glisser à gauche ou à droite dans le paysage pour un verre décentré : le décalage est gardé
   dans la recette (`photoPx`, fraction de la largeur du fichier) et appliqué aux cadres en hauteur (`--px` dans app.css).
   Le portrait peut aussi monter ou descendre par rapport au paysage : la bande paysage n'est alors plus au milieu du fichier
   (`photoPy`, fraction de la hauteur), et les cadres en largeur suivent (`--py`).

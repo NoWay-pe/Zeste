@@ -1,7 +1,7 @@
 /* Zeste : logique de l'application. Les données de départ sont dans data.js. */
 'use strict';
 
-const APP_VERSION = '0.71.0';
+const APP_VERSION = '0.71.1';
 const KEY = 'zeste-v1';
 const UNITS = [['ml', 'mL'], ['cl', 'cL'], ['oz', 'oz (→ mL)'], ['cup', 'cup (→ mL)'], 'g', ['', 'sans unité'], 'trait', 'goutte', 'c. de bar', 'c. à café', 'c. à soupe', 'pièce', 'feuille', 'brin', 'quartier', 'tranche', ['zeste', 'Zeste'], 'pincée', 'à compléter'];
 const UNIT_LBL = { ml: 'mL', cl: 'cL', oz: 'oz', zeste: 'Zeste' }; // unités affichées (SI : litre en L majuscule ; Zeste avec la majuscule de l'appli)
@@ -2635,18 +2635,19 @@ function openCrop(src, st) {
   if (/^https?:/.test(src)) img.crossOrigin = 'anonymous';
   img.onload = () => {
     // Format en croix pour toutes les photos, publiées ou gardées sur l'appareil.
-    CROP.cross = true; CROP.src = src; CROP.img = img; CROP.ptr.clear();
+    CROP.cross = true; CROP.src = src; CROP.img = img; CROP.ptr.clear(); CROP.edges = cropEdges(img);
     CROP.hr = st && st.hr ? st.hr : 1.25; CROP.pxRel = st && st.pxRel ? st.pxRel : 0; CROP.pyRel = st && st.pyRel ? st.pyRel : 0;
     const f = $('#crop-frame'); f.classList.toggle('cross', CROP.cross); $('#crop-cross-rows').hidden = !CROP.cross;
     $('#crop-ch').value = Math.round(800 * CROP.hr); $('#crop-px').value = CROP.pxRel; $('#crop-py').value = CROP.pyRel;
-    $('#crop-hint').textContent = CROP.cross ? 'Faire glisser la photo pour centrer le verre ; le haut du verre (bord, garniture) doit rester dans le paysage. Zoomer à deux doigts ou avec le curseur ; dézoomer au maximum raccourcit le portrait.' : 'Faire glisser la photo pour choisir le cadrage, zoomer à deux doigts ou avec le curseur. Elle sera enregistrée au format 4:3.';
+    $('#crop-hint').textContent = CROP.cross ? 'Faire glisser la photo pour centrer le verre ; le haut du verre (bord, garniture) doit rester dans le paysage. Zoomer à deux doigts ou avec le curseur. Dézoomer au maximum raccourcit le portrait si besoin ; au-delà de la photo, les côtés du paysage prennent la couleur de son bord.' : 'Faire glisser la photo pour choisir le cadrage, zoomer à deux doigts ou avec le curseur. Elle sera enregistrée au format 4:3.';
     $('#crop-img').src = src; $('#crop').hidden = false; lockScroll();
     requestAnimationFrame(() => {
       CROP.W = f.clientWidth; CROP.H = f.clientHeight;
       const g = cropGeo(), iw = img.naturalWidth, ih = img.naturalHeight;
       cropLimits(g);
+      // À l'ouverture, la photo remplit aussi toute la largeur du paysage ; dézoomer ensuite laisse des côtés de couleur unie.
       if (st && st.bandW) { CROP.s = Math.max(CROP.smin, g.bw / st.bandW); CROP.x = CROP.W / 2 - st.cx * CROP.s; CROP.y = CROP.H / 2 - st.cy * CROP.s; }
-      else { CROP.s = CROP.smin; CROP.x = (CROP.W - iw * CROP.s) / 2; CROP.y = (CROP.H - ih * CROP.s) / 2; }
+      else { CROP.s = Math.max(CROP.smin, g.bw / iw); CROP.x = (CROP.W - iw * CROP.s) / 2; CROP.y = (CROP.H - ih * CROP.s) / 2; }
       drawCrop();
     });
   };
@@ -2658,15 +2659,29 @@ function openCrop(src, st) {
    celle du portrait le plus court (600 px, autant que le paysage), le zoom maximum montre 8 fois moins de largeur. */
 function cropLimits(g) {
   const iw = CROP.img.naturalWidth, ih = CROP.img.naturalHeight;
-  CROP.smin = Math.max((g.R - g.L) / iw, (g.B - g.T) / ih);
-  CROP.bandAbs = Math.min(iw, ih / .75); CROP.smax = g.bw * 8 / CROP.bandAbs;
+  // Le portrait reste toujours couvert ; les côtés du paysage peuvent dépasser de la photo (couleur du bord, voir cropEdges).
+  CROP.smin = Math.max(g.pw / iw, g.ph / ih);
+  // Raccourcir le portrait ne montre plus de photo que si c'est sa hauteur qui limite (photo plus large que 3:4).
+  const hrMin = cropTallLimit() ? .75 : CROP.hr;
+  CROP.bandAbs = Math.min(iw / (.75 * hrMin), ih / hrMin); CROP.smax = g.bw * 8 / CROP.bandAbs;
+}
+const cropTallLimit = () => CROP.img.naturalHeight / CROP.img.naturalWidth < 4 / 3;
+/* Couleur moyenne de la colonne de gauche et de celle de droite de la photo (1/32 de sa largeur chacune) :
+   elle remplit les côtés du paysage quand la photo est plus étroite que lui. */
+function cropEdges(img) {
+  try {
+    const c = document.createElement('canvas'); c.width = 32; c.height = 32; const x = c.getContext('2d', { willReadFrequently: true });
+    x.drawImage(img, 0, 0, 32, 32); const d = x.getImageData(0, 0, 32, 32).data;
+    const col = k => { let r = 0, g = 0, b = 0; for (let y = 0; y < 32; y++) { const i = (y * 32 + k) * 4; r += d[i]; g += d[i + 1]; b += d[i + 2]; } return `rgb(${Math.round(r / 32)},${Math.round(g / 32)},${Math.round(b / 32)})`; };
+    return [col(0), col(31)];
+  } catch (e) { return ['#000', '#000']; }
 }
 /* Échelle s demandée, le point (ix, iy) de la photo restant au point (X, Y) du cadre. Sous le minimum, le portrait
-   raccourcit (curseur Hauteur, jusqu'à 600 px) pour montrer plus de photo sans jamais laisser de vide.
+   raccourcit (curseur Hauteur, jusqu'à 600 px) pour montrer plus de photo, si c'est sa hauteur qui limite.
    Renvoie true si le cadre a changé (le geste à deux doigts repart alors de la nouvelle position). */
 function scaleCropAt(s, X, Y, ix, iy) {
   let moved = false;
-  if (s < CROP.smin && CROP.hr > .75) {
+  if (s < CROP.smin && CROP.hr > .75 && cropTallLimit()) {
     const bandW = cropGeo().bw / s, ih = CROP.img.naturalHeight;
     const hr = Math.max(.75, Math.min(CROP.hr, Math.floor(80 * ih / bandW) / 80)); // pas du curseur Hauteur : 10 px sur 800
     if (hr < CROP.hr) {
@@ -2682,18 +2697,24 @@ function drawCrop() {
   cropLimits(g);
   CROP.s = Math.min(CROP.smax, Math.max(CROP.smin, CROP.s));
   const w = i.naturalWidth * CROP.s, h = i.naturalHeight * CROP.s;
-  // La photo couvre toujours le cadre (bande paysage en largeur, colonne portrait en hauteur).
-  CROP.x = Math.min(g.L, Math.max(g.R - w, CROP.x)); CROP.y = Math.min(g.T, Math.max(g.B - h, CROP.y));
+  // La photo couvre toujours le portrait, et toute la largeur du paysage quand elle est assez large ; sinon elle ne sort pas du paysage.
+  const cx = CROP.W / 2, pl = cx + g.dx - g.pw / 2, pr = cx + g.dx + g.pw / 2;
+  if (w >= g.bw) CROP.x = Math.min(g.L, Math.max(g.R - w, CROP.x));
+  else CROP.x = Math.min(pl, Math.max(pr - w, Math.max(g.L, Math.min(g.R - w, CROP.x))));
+  CROP.y = Math.min(g.T, Math.max(g.B - h, CROP.y));
   const el = $('#crop-img'); el.style.width = w + 'px'; el.style.height = h + 'px'; el.style.transform = `translate(${CROP.x}px,${CROP.y}px)`;
   $('#crop-zoom').value = Math.log(CROP.bandAbs * CROP.s / g.bw) / Math.log(8);
   const ov = $('#crop-ov'); if (!ov) return;
   if (!CROP.cross) { ov.innerHTML = ''; return; }
-  const cx = CROP.W / 2, pl = cx + g.dx - g.pw / 2, pr = cx + g.dx + g.pw / 2, by0 = g.BT, by1 = by0 + g.bh, f = v => v.toFixed(1);
+  const by0 = g.BT, by1 = by0 + g.bh, f = v => v.toFixed(1);
+  // Côtés du paysage hors de la photo : couleur du bord, comme dans le fichier enregistré.
+  const side = (x0, x1, col) => x1 - x0 > .5 ? `<rect x="${f(x0)}" y="${f(by0)}" width="${f(x1 - x0)}" height="${f(g.bh)}" fill="${col}"/>` : '';
+  const fill = side(g.L, Math.min(CROP.x, g.R), CROP.edges[0]) + side(Math.max(CROP.x + w, g.L), g.R, CROP.edges[1]);
   const poly = [[pl, g.T], [pr, g.T], [pr, by0], [g.R, by0], [g.R, by1], [pr, by1], [pr, g.B], [pl, g.B], [pl, by1], [g.L, by1], [g.L, by0], [pl, by0]].map(([a, b]) => `${f(a)},${f(b)}`).join(' L');
   const lab = (x, y, txt, col) => `<text x="${f(x)}" y="${f(y)}" font-size="10" font-weight="500" letter-spacing=".04em" fill="${col}" filter="url(#crop-sh)">${txt}</text>`;
   ov.setAttribute('viewBox', `0 0 ${CROP.W} ${CROP.H}`);
   ov.innerHTML = `<defs><filter id="crop-sh" x="-10%" y="-40%" width="120%" height="180%"><feDropShadow dx="0" dy="0" stdDeviation="1.2" flood-color="#000" flood-opacity=".8"/></filter></defs>
-    <path d="M0,0H${CROP.W}V${CROP.H}H0Z M${poly}Z" fill="rgb(0 0 0 / .55)" fill-rule="evenodd"/>
+    ${fill}<path d="M0,0H${CROP.W}V${CROP.H}H0Z M${poly}Z" fill="rgb(0 0 0 / .55)" fill-rule="evenodd"/>
     <rect x="${f(pl)}" y="${f(g.T)}" width="${f(g.pw)}" height="${f(g.ph)}" fill="none" stroke="#fff" stroke-width="1.5"/>
     <rect x="${f(g.L)}" y="${f(by0)}" width="${f(g.bw)}" height="${f(g.bh)}" fill="none" stroke="#FFC21A" stroke-width="1.5" stroke-dasharray="6 4"/>
     ${lab(pl + 6, g.T + 14, 'PORTRAIT', '#fff')}${lab(g.L + 6, by1 - 7, 'PAYSAGE', '#FFC21A')}`;
@@ -2715,8 +2736,10 @@ function finishCrop() {
   if (!CROP.img) return;
   const g = cropGeo(), H = g.outH, k = 800 / g.bw * CROP.s; // pixels du fichier par pixel de la photo
   const c = document.createElement('canvas'), ctx = c.getContext('2d'); c.width = 800; c.height = H;
-  // Le fichier commence au bord gauche du paysage et au haut du portrait.
-  ctx.drawImage(CROP.img, (g.L - CROP.x) / CROP.s, (g.T - CROP.y) / CROP.s, 800 / k, H / k, 0, 0, 800, H);
+  // Le fichier commence au bord gauche du paysage et au haut du portrait. Côtés hors de la photo : couleur de son bord.
+  const e = CROP.edges || ['#000', '#000'];
+  ctx.fillStyle = e[0]; ctx.fillRect(0, 0, 400, H); ctx.fillStyle = e[1]; ctx.fillRect(400, 0, 400, H);
+  ctx.drawImage(CROP.img, (CROP.x - g.L) * 800 / g.bw, (CROP.y - g.T) * 800 / g.bw, CROP.img.naturalWidth * k, CROP.img.naturalHeight * k);
   let px = 0, py = 0;
   if (CROP.cross) {
     // Coins hors des deux cadres : couleur unie (moyenne des coins), qui ne pèse presque rien.
