@@ -337,7 +337,7 @@ input[type=radio]{accent-color:var(--accent)}
 .q{font-family:var(--font-mono);font-size:14px;text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
 .ings .nm{font-weight:600;min-width:0}
 .ings small{display:block;font-weight:400;color:var(--muted);font-size:13px}
-.ings small.tip{font-style:italic}
+.ings small.ing-tip{font-style:italic;font-size:12px;opacity:.85}
 .legend{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:12px;color:var(--muted)}
 .legend span{display:inline-flex;align-items:center;gap:6px}
 .taste{display:flex;flex-direction:column;gap:8px}
