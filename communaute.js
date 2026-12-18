@@ -314,7 +314,18 @@ function cmCommunityHTML(r) {
 function cmBlockHTML(r) {
   if (!r || r.host) return '';
   if (r.community) return cmCommunityHTML(r);
-  return cmCanPub(r) || r.pubId ? cmOwnHTML(r) : '';
+  if (cmCanPub(r) || r.pubId) return cmOwnHTML(r);
+  const why = cmWhyNot(r);
+  return why ? `<section class="sec cm-sec" id="cm-sec"><h2>Publier pour tous</h2><p class="hint">${why}</p></section>` : '';
+}
+/* Recette perso qui ne peut pas être publiée : dire pourquoi plutôt que de cacher le bloc sans explication. */
+function cmWhyNot(r) {
+  if (!isMine(r) || r.community || partyLens()) return '';
+  if (r.ver) return 'Publication impossible : cette recette est « ma version » d\'une recette existante, même renommée. Seule une création peut être publiée : « Créer une variante », plus bas, en fait une création à part, rattachée à l\'original, avec les mêmes ajustements.';
+  if (r.keptOf) return 'Publication impossible : cette recette a été gardée depuis une autre source (party ou publication), elle n\'est pas une création de ce compte.';
+  if (r.origin !== 'Original') return 'Publication impossible : la recette est indiquée comme « Classique ». Seule une création originale peut être publiée (Modifier, puis Original et Par moi).';
+  if (r.by === 'other') return 'Publication impossible : la recette est indiquée comme créée par quelqu\'un d\'autre. Seule une création de son auteur peut être publiée (Modifier, puis Par moi).';
+  return '';
 }
 async function cmSubmit(id, b) {
   let r = realS().recipes.find(x => x.id === id); if (!r) return;
