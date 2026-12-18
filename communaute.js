@@ -266,7 +266,7 @@ function cmPubForm(r) {
     : `<label class="field" for="cm-name-pub"><span>Nom affiché (2 à 30 caractères)</span><input type="text" id="cm-name-pub" maxlength="30" autocomplete="nickname" placeholder="Prénom, pseudo ou nom du bar"></label><p class="hint">Montré sur la recette : « Création de … ». Jamais l'adresse e-mail.</p>`;
   return `<p>Ce qui part : la recette telle qu'affichée ici (ingrédients, étapes, notes, profil de goût, mood)${r.photo ? ', sa photo' : ''} et le nom affiché. Ni les étoiles, ni l'avis, ni l'adresse e-mail.</p>
     ${name}
-    <label class="chk-line cm-ok" for="cm-ok"><input type="checkbox" id="cm-ok"> <span>Cette recette${r.photo ? ' et sa photo sont' : ' est'} de moi, ou j'ai le droit de ${r.photo ? 'les' : 'la'} partager.${r.photo ? " La photo n'est pas générée par une IA." : ''} J'accorde à Zeste une licence gratuite, non exclusive et sans limite de durée pour ${r.photo ? 'les' : 'la'} publier dans l'appli.</span></label>
+    <label class="chk-line cm-ok" for="cm-ok"><input type="checkbox" id="cm-ok"> <span>Cette recette${r.photo ? ' et sa photo sont' : ' est'} de moi, ou j'ai le droit de ${r.photo ? 'les' : 'la'} partager.${r.photo ? " La photo n'est pas générée par, ou en partie par, une IA autre que pour un travail de retouche." : ''} J'accorde à Zeste une licence gratuite, non exclusive et sans limite de durée pour ${r.photo ? 'les' : 'la'} publier dans l'appli.</span></label>
     <p class="hint">La modération de Zeste relit chaque recette avant qu'elle soit visible de tous. Une fois publiée, elle reste en ligne, même après la suppression du compte (sans le nom) ; son retrait se demande avec un motif. <button type="button" class="linkish" data-act="view" data-v="terms">Conditions d'utilisation</button></p>
     ${cmErrHTML}
     <div class="row-btns">${cmBtn('cm-pub-send', r.id, 'Envoyer à la modération', 'primary')}${cmBtn('cm-pub-cancel', r.id, 'Annuler')}</div>`;
@@ -471,16 +471,16 @@ function renderTerms(m) {
   <p class="legal-big">L'abus d'alcool est dangereux pour la santé. À consommer avec modération.</p>
   ${sec('Objet', `<p>Zeste est une appli gratuite de recettes de cocktails, éditée par ${EDITOR} (voir <button type="button" class="linkish" data-act="view" data-v="about">Mentions légales</button>). L'utiliser revient à accepter ces conditions. Elle s'adresse aux personnes majeures.</p>`)}
   ${sec('Compte', `<p>Le compte est facultatif. Il est personnel : son titulaire répond de ce qui est fait avec lui et garde son mot de passe pour lui. Il se supprime à tout moment depuis Données › Compte.</p>`)}
-  ${sec('Publier une recette', `<p>Avec un compte, une création perso peut être proposée à tous (« Publier pour tous »). Elle est signée du nom affiché choisi dans le compte, jamais de l'adresse e-mail. En la proposant, son auteur certifie que la recette et sa photo sont de lui, ou qu'il a le droit de les partager, et que la photo n'est pas générée par une IA (intelligence artificielle).</p>
+  ${sec('Publier une recette', `<p>Avec un compte, une création perso peut être proposée à tous (« Publier pour tous »). Elle est signée du nom affiché choisi dans le compte, jamais de l'adresse e-mail. En la proposant, son auteur certifie que la recette et sa photo sont de lui, ou qu'il a le droit de les partager, et que la photo n'est pas générée par, ou en partie par, une IA autre que pour un travail de retouche.</p>
     <p><b>Licence accordée à Zeste.</b> L'auteur garde ses droits et peut publier sa recette ailleurs. Il accorde à Zeste une licence gratuite, non exclusive et sans limite de durée pour reproduire et afficher la recette et sa photo dans l'appli (catalogue, fiches de partage), et pour les adapter à l'affichage (recadrage, réduction de la photo). Cette licence ne permet pas à d'autres de les réutiliser hors de Zeste.</p>`)}
   ${sec('Ce qui n\'est pas accepté', `<ul class="plain">
     <li>Une photo ou un texte dont l'auteur n'a pas les droits.</li>
-    <li>Une photo générée par une IA.</li>
+    <li>Une photo générée par, ou en partie par, une IA.</li>
     <li>Un contenu illégal, haineux, violent, sexuel, ou qui vise une personne.</li>
     <li>Des données personnelles d'autrui (nom, adresse, photo d'une personne sans son accord).</li>
     <li>Une recette dangereuse, ou qui pousse à boire vite ou beaucoup.</li>
     <li>Un nom affiché qui se fait passer pour quelqu'un d'autre, ou utilise un mot réservé (Zeste, admin, modérateur…).</li>
-    <li>La publicité, et la copie d'un classique déjà au catalogue.</li></ul>`)}
+    <li>La publicité et la copie d'un classique déjà au catalogue.</li></ul>`)}
   ${sec('Modération', `<p>Chaque recette est relue par la modération de Zeste avant d'être visible de tous. Elle peut être validée, renvoyée pour correction, ou refusée avec un motif ; l'auteur voit la décision dans l'appli. Une modification repasse par la modération, la version publiée restant en ligne en attendant. Un nom affiché contraire à ces règles peut être remis à zéro.</p>`)}
   ${sec('Signaler', `<p>Chacun peut signaler une recette publiée (bouton « Signaler » sur sa fiche, avec un compte) ou écrire à <a href="mailto:${ZESTE_CONTACT}">${ZESTE_CONTACT}</a>. Après plusieurs signalements de comptes différents, la recette est masquée en attendant la décision de la modération, qui peut la réafficher ou la retirer.</p>`)}
   ${sec('Retrait', `<p>Une recette publiée ne se retire pas librement : son auteur en demande le retrait depuis sa fiche, avec un motif, et la modération répond. Le retrait est toujours accepté si la recette enfreint les droits de quelqu'un, ou pour un motif personnel sérieux (harcèlement, données personnelles). Ceux qui avaient gardé la recette dans une liste en gardent une copie sur leur appareil.</p>
