@@ -1,7 +1,7 @@
 /* Zeste : logique de l'application. Les données de départ sont dans data.js. */
 'use strict';
 
-const APP_VERSION = '0.72.3';
+const APP_VERSION = '0.72.4';
 const KEY = 'zeste-v1';
 const UNITS = [['ml', 'mL'], ['cl', 'cL'], ['oz', 'oz (→ mL)'], ['cup', 'cup (→ mL)'], 'g', ['', 'sans unité'], 'trait', 'goutte', 'c. de bar', 'c. à café', 'c. à soupe', 'pièce', 'feuille', 'brin', 'quartier', 'tranche', ['zeste', 'Zeste'], 'pincée', 'à compléter'];
 const UNIT_LBL = { ml: 'mL', cl: 'cL', oz: 'oz', zeste: 'Zeste' }; // unités affichées (SI : litre en L majuscule ; Zeste avec la majuscule de l'appli)
@@ -2470,7 +2470,10 @@ function openForm(id, variantOf, keep, ver) {
   /* On ne reprend que ce qui fait la recette : ingrédients, préparation, méthode, verre, garniture, couleur et profil de goût. */
   if (base) {
     ['ings', 'steps', 'method', 'glass', 'garn', 'garnish', 'rim', 'color', 'flavor'].forEach(k => { r[k] = clone(base[k]); });
-    Object.assign(r, { parent: base.id }, keep || { name: base.name + ' (variante)' });
+    /* Variante d'une « ma version » : le contenu ajusté vient de la version, mais elle est rattachée à l'original (une version n'est
+       qu'une copie, une variante d'elle serait la variante d'une recette que personne d'autre n'a). */
+    const orig = !ver && base.ver && base.parent ? S.recipes.find(x => x.id === base.parent) : null;
+    Object.assign(r, { parent: (orig || base).id }, keep || { name: (orig || base).name + ' (variante)' });
     /* Ma version : copie complète de la recette (origine, notes, photo comprises), à ajuster. */
     if (ver) {
       ['subtitle', 'origin', 'by', 'author', 'source', 'url', 'tags', 'note', 'batch', 'easy', 'photo', 'photoPx', 'photoPy'].forEach(k => { if (base[k] !== undefined) r[k] = clone(base[k]); else delete r[k]; });
