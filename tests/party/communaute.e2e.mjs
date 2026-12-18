@@ -110,7 +110,13 @@ await lea.evaluate(() => {
   save();
 });
 await lea.evaluate(() => openDetail('r-lea3'));
-ok(!(await lea.$('#cm-sec')), 'recette d\'un autre barman : pas de « Publier pour tous »');
+ok(/Publication impossible.*quelqu'un d'autre/.test(await sec(lea)) && !(await lea.$('[data-act="cm-pub-open"]')), 'recette d\'un autre barman : pas de bouton, raison dite');
+await lea.evaluate(() => { S.recipes.push({ id: 'r-lea4', name: 'Renommée', origin: 'Original', by: 'me', ver: true, parent: 'margarita', method: 'Shaker', glass: 'Coupe', garn: '', rim: '', color: '#FFC21A', photo: '', flavor: {}, tags: [], ings: [{ id: 'vodka', qty: 4, unit: 'cl' }], steps: [], note: '' }); closeSheetRaw(); openDetail('r-lea4'); });
+ok(/Publication impossible.*ma version.*même renommée/.test(await sec(lea)) && !(await lea.$('[data-act="cm-pub-open"]')), 'ma version renommée : pas de bouton, raison dite');
+await lea.$eval('#cm-sec', e => e.scrollIntoView({ block: 'center' })); await shot(lea, '0-ma-version');
+await lea.evaluate(() => { closeSheetRaw(); openDetail('margarita'); });
+ok(!(await lea.$('#cm-sec')), 'recette du catalogue : rien sur la publication');
+await lea.evaluate(() => { S.recipes = S.recipes.filter(r => r.id !== 'r-lea4'); save(); });
 await lea.evaluate(() => { closeSheetRaw(); openDetail('r-lea2'); });
 await click(lea, '[data-act="cm-pub-open"]'); await lea.waitForSelector('#cm-sec .warn');
 ok(/Sirop de Léa/.test(await sec(lea)) && !(await lea.$('[data-act="cm-pub-send"]')), 'ingrédient créé sur l\'appareil : publication bloquée, à remplacer');
