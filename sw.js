@@ -1,10 +1,10 @@
 /* Zeste : fonctionnement hors ligne.
    Changer VERSION à chaque mise en ligne : les appareils proposent alors la mise à jour. */
-const VERSION = 'zeste-0.72.4';
+const VERSION = 'zeste-0.73.0';
 const ASSETS = [
   './', 'index.html', 'app.css', 'app.js', 'compte.js', 'qr.js', 'party.js', 'fiche.js', 'proches.js', 'prepa.js', 'gaspi.js', 'glace.js', 'carnet.js', 'accueil.js', 'communaute.js', 'tendances.js', 'audience.js', 'data.js', 'infos.js', 'manifest.webmanifest',
   'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable-192.png', 'icons/icon-maskable-512.png', 'icons/apple-touch-icon.png', 'icons/favicon-32.png',
-  "fonts/big-shoulders-display-latin-700-normal.woff2",  "fonts/big-shoulders-display-latin-800-normal.woff2",  "fonts/figtree-latin-400-normal.woff2",  "fonts/figtree-latin-500-normal.woff2",  "fonts/figtree-latin-600-normal.woff2",  "fonts/figtree-latin-700-normal.woff2",  "fonts/ibm-plex-mono-latin-400-normal.woff2",  "fonts/ibm-plex-mono-latin-500-normal.woff2"
+  "fonts/big-shoulders-display-latin-700-normal.woff2",  "fonts/big-shoulders-display-latin-800-normal.woff2",  "fonts/karla-latin-400-normal.woff2",  "fonts/karla-latin-500-normal.woff2",  "fonts/karla-latin-600-normal.woff2",  "fonts/karla-latin-700-normal.woff2",  "fonts/spline-sans-mono-latin-400-normal.woff2",  "fonts/spline-sans-mono-latin-500-normal.woff2",  "fonts/pridi-latin-600-lettres.woff2"
 ];
 
 self.addEventListener('install', e => {

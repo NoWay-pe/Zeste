@@ -16,54 +16,56 @@
   unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;
 }
 @font-face {
-  font-family: 'Figtree';
+  font-family: 'Karla';
   font-style: normal;
   font-display: swap;
   font-weight: 400;
-  src: url(fonts/figtree-latin-400-normal.woff2) format('woff2');
-  unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;
+  src: url(fonts/karla-latin-400-normal.woff2) format('woff2');
 }
 @font-face {
-  font-family: 'Figtree';
+  font-family: 'Karla';
   font-style: normal;
   font-display: swap;
   font-weight: 500;
-  src: url(fonts/figtree-latin-500-normal.woff2) format('woff2');
-  unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;
+  src: url(fonts/karla-latin-500-normal.woff2) format('woff2');
 }
 @font-face {
-  font-family: 'Figtree';
+  font-family: 'Karla';
   font-style: normal;
   font-display: swap;
   font-weight: 600;
-  src: url(fonts/figtree-latin-600-normal.woff2) format('woff2');
-  unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;
+  src: url(fonts/karla-latin-600-normal.woff2) format('woff2');
 }
 @font-face {
-  font-family: 'Figtree';
+  font-family: 'Karla';
   font-style: normal;
   font-display: swap;
   font-weight: 700;
-  src: url(fonts/figtree-latin-700-normal.woff2) format('woff2');
-  unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;
+  src: url(fonts/karla-latin-700-normal.woff2) format('woff2');
 }
 @font-face {
-  font-family: 'IBM Plex Mono';
+  font-family: 'Spline Sans Mono';
   font-style: normal;
   font-display: swap;
   font-weight: 400;
-  src: url(fonts/ibm-plex-mono-latin-400-normal.woff2) format('woff2');
-  unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;
+  src: url(fonts/spline-sans-mono-latin-400-normal.woff2) format('woff2');
 }
 @font-face {
-  font-family: 'IBM Plex Mono';
+  font-family: 'Spline Sans Mono';
   font-style: normal;
   font-display: swap;
   font-weight: 500;
-  src: url(fonts/ibm-plex-mono-latin-500-normal.woff2) format('woff2');
-  unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;
+  src: url(fonts/spline-sans-mono-latin-500-normal.woff2) format('woff2');
 }
-/* Fractions (¼ ⅓ ½ ⅔ ¾ ⅛) : la police mono les dessine minuscules, voire pas du tout (⅓ ⅔ ⅛) sur ordinateur. On les confie à une police système lisible. */
+/* Pridi pour le seul nom « Zeste » (logo et images à partager) : lettres latines sans accents, pour un fichier léger. */
+@font-face {
+  font-family: 'Pridi';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 600;
+  src: url(fonts/pridi-latin-600-lettres.woff2) format('woff2');
+  unicode-range: U+0020, U+0041-005A, U+0061-007A;
+}
 @font-face{font-family:'Frac';src:local('Segoe UI'),local('Helvetica Neue'),local('Arial'),local('Roboto'),local('Noto Sans'),local('DejaVu Sans');unicode-range:U+00BC-00BE,U+2150-215F;size-adjust:118%}
 /* ---------- base ---------- */
 /* Mise en page : une colonne sur téléphone (barre d'onglets en bas), une barre latérale et des blocs en colonnes sur grand écran. */
@@ -74,8 +76,9 @@
   --accent:#8A2F6E; --accent-fg:#FFFFFF; --amber:#B97812; --ok:#2C7A4B; --warn:#A86200; --miss:#B03636;
   --pip-mix:#1C171A; --pip-off:#DDD5DA;
   --font-display:"Big Shoulders Display","Arial Narrow",Impact,sans-serif;
-  --font-body:"Figtree",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
-  --font-mono:"Frac","IBM Plex Mono",ui-monospace,Menlo,Consolas,monospace;
+  --font-body:"Karla",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  --font-brand:"Pridi",Georgia,serif;
+  --font-mono:"Frac","Spline Sans Mono",ui-monospace,Menlo,Consolas,monospace;
   --rail:232px; --maxw:1440px;
 }
 @media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
@@ -116,7 +119,7 @@ h3.lbl,.field>span,.flabel{font:600 11px var(--font-body);letter-spacing:.08em;t
 /* ---------- coque de l'appli ---------- */
 .topbar{position:sticky;top:env(safe-area-inset-top,0px);z-index:20;background:var(--bg);border-bottom:1px solid var(--line);padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
 .topbar-in{max-width:var(--maxw);margin:0 auto;display:flex;align-items:center;gap:12px;padding-block:10px}
-.brand{font-family:var(--font-display);font-weight:800;font-size:26px;letter-spacing:.05em;text-transform:uppercase;line-height:1;display:flex;align-items:center;gap:8px;color:var(--accent)}
+.brand{font-family:var(--font-brand);font-weight:600;font-size:25px;letter-spacing:-.01em;line-height:1;display:flex;align-items:center;gap:8px;color:var(--accent)}
 main{padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:18px calc(100px + env(safe-area-inset-bottom,0px))}
 .wrap{max-width:var(--maxw);margin:0 auto;display:flex;flex-direction:column;gap:16px}
 
