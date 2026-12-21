@@ -257,8 +257,8 @@ async function ficheDraw(f, named, dark) {
   const W = 1080, H = 1920, M = 60, G = 22, cw = W - 2 * M, A = f.accent, ah = hexToHsl(A)[0];
   const C = cardPalette(A, dark);
   const css = getComputedStyle(document.documentElement), fam = k => css.getPropertyValue(k).trim() || 'sans-serif';
-  const FD = fam('--font-display'), FB = fam('--font-body');
-  await Promise.all([`800 100px ${FD}`, `500 30px ${FB}`, `600 30px ${FB}`, `700 30px ${FB}`].map(x => document.fonts.load(x, 'Zeste 0123 ' + f.host).catch(() => { })));
+  const FD = fam('--font-display'), FB = fam('--font-body'), FZ = fam('--font-brand');
+  await Promise.all([`800 100px ${FD}`, `500 30px ${FB}`, `600 30px ${FB}`, `700 30px ${FB}`, `600 46px ${FZ}`].map(x => document.fonts.load(x, 'Zeste 0123 ' + f.host).catch(() => { })));
   const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
   const ctx = cv.getContext('2d'); ctx.textBaseline = 'alphabetic';
   /* Étincelle à quatre branches : repère des faits sans chiffre. */
@@ -401,7 +401,7 @@ async function ficheDraw(f, named, dark) {
   const fy = 1822;
   ctx.save(); ctx.translate(M, fy - 37); ctx.scale(1.9, 1.9); ctx.strokeStyle = C.fg; ctx.lineWidth = 2.2; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
   ctx.stroke(new Path2D('M3 5h18L12 15z')); ctx.stroke(new Path2D('M12 15v6M8 21h8')); ctx.restore();
-  ctx.font = `800 46px ${FD}`; ctx.fillStyle = C.fg; ctx.fillText('ZESTE', M + 56, fy);
+  ctx.font = `600 46px ${FZ}`; ctx.fillStyle = C.fg; ctx.fillText('Zeste', M + 56, fy);
   const site = (location.host + location.pathname).replace(/(index\.html)?$/, '').replace(/\/$/, '');
   ctx.font = `600 26px ${FB}`; ctx.fillStyle = C.muted; ctx.textAlign = 'right'; ctx.fillText(fitText(ctx, site, cw - 260), W - M, fy - 3); ctx.textAlign = 'left';
   const vol = f.est && laid.some(r => r.cells.some(c => ['spirit', 'duel', 'citrus'].includes(c.x.k)));
