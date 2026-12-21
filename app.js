@@ -1662,7 +1662,7 @@ function renderAbout(m) {
   </section>
   ${photos}
   ${keepAboutHTML()}
-  <section class="panel"><h2>Polices</h2><p>Big Shoulders Display, Karla, Spline Sans Mono et Pridi, sous licence SIL Open Font License.</p></section>
+  <section class="panel"><h2>Polices</h2><p>Big Shoulders Display, Karla, Spline Sans Mono et Pridi, sous licence SIL Open Font License (<a href="fonts/OFL.txt" target="_blank" rel="noopener">auteurs et texte de la licence</a>).</p></section>
   <section class="panel"><h2>Appli</h2><p class="hint">Zeste, version ${APP_VERSION}.</p>
     ${reportHTML()}
     <div class="row-btns"><button class="btn small" data-act="view" data-v="data">← Données</button><button class="btn small" data-act="view" data-v="privacy">Confidentialité</button></div></section>
