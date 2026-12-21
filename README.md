@@ -24,7 +24,8 @@ entre les appareils. Le catalogue de départ est lu dans une base Supabase.
 
 ## Technique en bref
 
-- JavaScript, HTML et CSS sans framework ni dépendance, publiés par GitHub Pages depuis la branche `main`.
+- JavaScript, HTML et CSS sans framework ni dépendance, publiés sur GitHub Pages par le workflow « Mise en ligne » à chaque poussée sur `main`
+  (copie minifiée, sources du dépôt inchangées).
 - Données de l'appareil dans IndexedDB ; service worker pour le hors ligne et les mises à jour.
 - Supabase (Postgres, Auth, Storage, région UE) pour le catalogue, les comptes, la party et les publications ;
   droits tenus par la base (RLS, fonctions `security definer`). E-mails envoyés par Brevo.
@@ -56,7 +57,7 @@ La documentation pour les développeurs est dans [`docs/`](docs/README.md) :
 
 1. Changer `APP_VERSION` dans `app.js` **et** `VERSION` dans `sw.js` (même numéro).
 2. Lancer d'abord dans Supabase les scripts SQL dont la version a besoin.
-3. Fusionner sur `main` : GitHub Pages met le site à jour en une minute environ, et les appareils proposent la mise à jour.
+3. Fusionner sur `main` : le workflow « Mise en ligne » publie le site en deux minutes environ, et les appareils proposent la mise à jour.
 
 Détails dans [docs/deploiement.md](docs/deploiement.md).
 

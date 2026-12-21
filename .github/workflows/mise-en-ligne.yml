@@ -1,0 +1,38 @@
+# Zeste : mise en ligne sur GitHub Pages (https://zeste-cocktail.fr) à chaque poussée sur main.
+# Le site publié est une copie construite par scripts/construire-site.sh : JavaScript et CSS minifiés, sans carte source.
+# Les fichiers du dépôt restent lisibles et ne sont jamais modifiés par ce workflow.
+# Réglage nécessaire une fois : Settings › Pages › Build and deployment › Source : « GitHub Actions ».
+name: Mise en ligne
+on:
+  push:
+    branches: [main]
+  workflow_dispatch: {}     # bouton « Run workflow » pour remettre le site en ligne à la demande
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: pages
+  cancel-in-progress: false  # une mise en ligne commencée va au bout
+jobs:
+  construction:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - name: Construction du site minifié
+        run: scripts/construire-site.sh _site
+      - uses: actions/configure-pages@v6
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: _site
+  mise-en-ligne:
+    needs: construction
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment:
+      name: github-pages
+      url: ${{ steps.deploiement.outputs.page_url }}
+    steps:
+      - id: deploiement
+        uses: actions/deploy-pages@v5

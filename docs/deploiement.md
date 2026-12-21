@@ -1,7 +1,25 @@
 # Déploiement
 
-Zeste est un site statique publié par GitHub Pages à partir de la branche `main`. Le dépôt garde les sources lisibles : une éventuelle
-étape de préparation des fichiers (minification) se fait au moment du déploiement, jamais dans les fichiers du dépôt.
+Zeste est un site statique publié sur GitHub Pages par le workflow « Mise en ligne » (`.github/workflows/mise-en-ligne.yml`),
+à chaque poussée sur `main` (bouton « Run workflow » aussi). Réglage GitHub nécessaire : Settings › Pages › Build and deployment ›
+Source : « GitHub Actions ». Le domaine `zeste-cocktail.fr` est gardé dans ces réglages (le fichier `CNAME` est aussi publié).
+
+Le dépôt garde les sources lisibles : la minification se fait au moment du déploiement, jamais dans les fichiers du dépôt,
+et le développement ne demande aucune étape de construction.
+
+## Copie minifiée
+
+`scripts/construire-site.sh` construit le site publié dans `_site/` (ignoré par git) :
+
+- copie du dépôt sans ce qui ne sert qu'au développement (`tests/`, `scripts/`, `supabase/`, `docs/`, `README.md`, `LICENSE`) ;
+- tous les `*.js` de la racine et `app.css` minifiés par esbuild (version figée dans le script), sans carte source,
+  avec une mention de droits en tête. Les noms de premier niveau, partagés entre fichiers, ne sont pas renommés ;
+- polices (`fonts/`, `OFL.txt` compris), icônes et photos copiées telles quelles ;
+- garde-fous : échec si `APP_VERSION`, `VERSION` de `sw.js`, `CNAME`, `fonts/OFL.txt` ou un fichier listé dans `sw.js` manque,
+  ou si une carte source apparaît.
+
+Pour voir la version minifiée en local : `scripts/construire-site.sh /tmp/site`, puis servir `/tmp/site`.
+Les tests se lancent sur les sources du dépôt (`tests/nouveautes/audience.mjs` lit le texte de `sw.js`, que la minification change).
 
 ## Publier une nouvelle version
 
@@ -9,7 +27,7 @@ Zeste est un site statique publié par GitHub Pages à partir de la branche `mai
 2. Dans `sw.js`, changer `VERSION` (par exemple `zeste-0.15.1`), et `APP_VERSION` dans `app.js`.
    Numérotation : versions 0.x pendant le développement ; la 1.0 sera la première mise en ligne publique.
    Si les recettes ou ingrédients de départ changent, augmenter `DATA_VERSION` dans `data.js` : les appareils récupèrent alors les nouveautés sans toucher aux recettes modifiées par l'utilisateur.
-3. Pousser sur la branche `main`. GitHub Pages met le site à jour en une minute environ.
+3. Pousser sur la branche `main`. Le workflow « Mise en ligne » publie le site en deux minutes environ.
 
 Les appareils qui ont déjà l'appli affichent alors « Une nouvelle version de Zeste est prête », avec un bouton pour mettre à jour.
 
