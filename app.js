@@ -1,7 +1,7 @@
 /* Zeste : logique de l'application. Les données de départ sont dans data.js. */
 'use strict';
 
-const APP_VERSION = '0.73.0';
+const APP_VERSION = '0.73.1';
 const KEY = 'zeste-v1';
 const UNITS = [['ml', 'mL'], ['cl', 'cL'], ['oz', 'oz (→ mL)'], ['cup', 'cup (→ mL)'], 'g', ['', 'sans unité'], 'trait', 'goutte', 'c. de bar', 'c. à café', 'c. à soupe', 'pièce', 'feuille', 'brin', 'quartier', 'tranche', ['zeste', 'Zeste'], 'pincée', 'à compléter'];
 const UNIT_LBL = { ml: 'mL', cl: 'cL', oz: 'oz', zeste: 'Zeste' }; // unités affichées (SI : litre en L majuscule ; Zeste avec la majuscule de l'appli)

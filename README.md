@@ -51,9 +51,16 @@ Zeste est une application web installable (PWA). Elle fonctionne hors ligne et g
 2. Dans `sw.js`, changer `VERSION` (par exemple `zeste-0.15.1`), et `APP_VERSION` dans `app.js`.
    Numérotation : versions 0.x pendant le développement ; la 1.0 sera la première mise en ligne publique.
    Si les recettes ou ingrédients de départ changent, augmenter `DATA_VERSION` dans `data.js` : les appareils récupèrent alors les nouveautés sans toucher aux recettes modifiées par l'utilisateur.
-3. Pousser sur la branche `main`. GitHub Pages met le site à jour en une minute environ.
+3. Pousser sur la branche `main`. Le workflow « Mise en ligne » (`.github/workflows/mise-en-ligne.yml`) construit une copie minifiée du site
+   (`scripts/construire-site.sh` : JavaScript et CSS minifiés par esbuild, sans carte source, mention de droits en tête) et la publie sur GitHub Pages en deux minutes environ.
+   Les fichiers du dépôt restent tels quels : on les lit et on les modifie normalement, aucune étape de construction n'est nécessaire pour développer.
+   Pour voir la version minifiée en local : `scripts/construire-site.sh /tmp/site`.
 
 Les appareils qui ont déjà l'appli affichent alors « Une nouvelle version de Zeste est prête », avec un bouton pour mettre à jour.
+
+## Droits
+
+Tous droits réservés (voir `LICENSE`) : le dépôt est public seulement pour l'hébergement GitHub Pages gratuit.
 
 ## Adresse du site
 
