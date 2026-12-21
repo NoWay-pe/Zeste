@@ -2627,7 +2627,7 @@ function closePick() { $('#pick').hidden = true; unlockScroll(); const b = PICK.
 const CROP = { ptr: new Map() };
 /* Recadrage : le cadre reste fixe au centre, la photo se déplace (un doigt) et se zoome (deux doigts, molette ou curseur).
    La photo couvre toujours le cadre : on ne peut pas laisser de vide.
-   Toutes les photos (catalogue en mode admin, ou gardées sur l'appareil) au format « en croix » (voir README) : bande paysage 800 × 600 au centre
+   Toutes les photos (catalogue en mode admin, ou gardées sur l'appareil) au format « en croix » (voir docs/photos.md) : bande paysage 800 × 600 au centre
    et colonne portrait (3:4) de 600 à 1067 px de haut (à 1067, aussi large que le paysage), qui peut glisser à gauche ou à droite à l'intérieur du paysage
    pour un verre décentré (décalage gardé dans la recette : photoPx), et le paysage monter ou descendre dans le portrait (photoPy). Coins hors des deux cadres : couleur unie.
    La photo d'origine et le réglage restent en mémoire tant que la recette n'est pas enregistrée (« Recadrer »). */
