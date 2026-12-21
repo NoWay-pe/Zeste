@@ -91,6 +91,7 @@
 {"abv":0,"base":"Crème fouettée","family":"Épicerie","id":"creme-fouettee","keep_days":3,"name":"Crème fouettée","position":362,"retired":false,"subfamily":"","updated_at":"2026-12-10T14:12:30.617126+00:00"}
 {"abv":15,"base":"Liqueur de fruits rouges","family":"Liqueurs","id":"creme-fraise","keep_days":null,"name":"Crème de fraise","position":235,"retired":false,"subfamily":"Fruits rouges & cassis","updated_at":"2026-12-05T18:40:43.767532+00:00"}
 {"abv":0,"base":"Crème","family":"Épicerie","id":"creme-liquide","keep_days":4,"name":"Crème liquide","position":180,"retired":false,"subfamily":"","updated_at":"2026-12-10T14:12:30.617126+00:00"}
+{"abv":0,"base":"Crème","family":"Épicerie","id":"creme-liquide-entiere","keep_days":4,"name":"Crème liquide entière","position":374,"retired":false,"subfamily":"","updated_at":"2026-12-15T16:56:16.36127+00:00"}
 {"abv":18,"base":"Liqueur de châtaigne","family":"Liqueurs","id":"creme-marron","keep_days":null,"name":"Crème de marron","position":263,"retired":false,"subfamily":"Café, cacao & noix","updated_at":"2026-12-05T18:40:43.767532+00:00"}
 {"abv":21,"base":"Crème de menthe","family":"Liqueurs","id":"creme-menthe","keep_days":null,"name":"Crème de menthe verte","position":57,"retired":false,"subfamily":"Herbes & fleurs","updated_at":"2026-12-01T19:09:21.43755+00:00"}
 {"abv":24,"base":"Crème de menthe","family":"Liqueurs","id":"creme-menthe-blanche","keep_days":null,"name":"Crème de menthe blanche","position":58,"retired":false,"subfamily":"Herbes & fleurs","updated_at":"2026-12-01T19:09:21.43755+00:00"}
